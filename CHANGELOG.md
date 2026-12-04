@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `sea-arena-solve`: root conjuncts `x = t` whose atom `x` nothing else
+  reads are not encoded, and a model gets `x` from `t` (`--free-defs`);
+  the CNF is simplified by units and equivalent literals, each step
+  checked against its clauses, before CaDiCaL (`--no-units`,
+  `--units-rounds`, `--no-equivs`), with `V.solve_unsat_sound_units`.
 - CaDiCaL lookup in one place (`ArenaReplay/Cadical.lean`), for
   `sea-arena-vcheck` and `sea-arena-solve`: `SEA_ARENA_CADICAL` (must
   exist when set; `ARENA_CADICAL` is still read), `cadical` next to the

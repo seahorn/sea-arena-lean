@@ -4,8 +4,9 @@
 
 """sea-arena-solve on tests/solve (expected.txt: file, verdict and, when
 given, the most CNF clauses, and the most under --no-expand), each again with --no-expand, with
---expand-depth 1, with --bool-share 0 (no Boolean expansion) and with --bool-share 1000000 (the same
-verdict) and with --test-corrupt (a flipped model, a proof without its
+--expand-depth 1, with --bool-share 0 (no Boolean expansion), with --bool-share 1000000, with
+--free-defs 0 (no free definitions dropped), with --no-equivs (units only) and with --no-units (no
+simplification of the CNF; the same verdict) and with --test-corrupt (a flipped model, a proof without its
 last step): the checks must reject (verdict unknown, exit 1). An expected kind
 instead of a verdict (bad-wide: limit.width) is a term file the reader refuses: exit 2.
 
@@ -14,8 +15,27 @@ The clause bound pins the encoding's use of constants and expansions
 dozen clauses; a multiplier over a variable is about 100,000), and of Boolean nodes
 (unsat-sext, sat-sext: sign_extend as an expression; unsat-boolexp, sat-boolexp, sat-boolchain: every connective and comparison expanded into the
 BoolExpr; with a variable and an equivalence per Boolean node they are about twice as large).
+unsat-freedef and sat-freedef pin the free definitions (a root `x = t` whose atom x has no
+other use is not encoded; a sat model gets x := t): two 64-bit multipliers, one behind a chain of
+two definitions, would be about 100,000 clauses (about 50,000 with one pass); sat-freedef's model
+check needs the extended model (x, y, a Boolean atom, a negated one, an iff), and --test-corrupt
+flips the extension too. unsat-notfree (x = x + 1) and unsat-shareddef (the root x = 5 also read
+under a negation) are roots that must stay.
+unsat-units and sat-units pin the CNF simplified by unit propagation and equivalent literals:
+x < 4 and y < 1000 fix most bits of a 32-bit multiplier's operands (about 12,400 clauses without,
+8,400 with units, 5,700 with units and equivalences); x = 5 and x + y = 100 fix x and y (3,400
+clauses without, 146 with units, 64 with both), so the simplified CNF has neither, and the model
+check needs the replaced variables' values. A conflict of unit propagation (unsat-shl, unsat-twoatoms, unsat-sext, unsat-shareddef) is
+refuted by an LRAT proof built from the trail, without the SAT solver.
 sat-boolchain is a chain of shared Boolean nodes that, expanded without the sharing bound, the
-bit-blaster would walk 2^40 times: it must finish within the time limit."""
+bit-blaster would walk 2^40 times: it must finish within the time limit.
+unsat-sharedatom (`x = 5` and `x < 3` as separate roots over bv8) is refuted through an atom that
+the free-definition search must keep because another root reads it. sat-extonly (`x = y` as the
+only root) is a free definition whose model comes only from the extension, so --test-corrupt must
+reject it. unsat-dupatom and unsat-dupatom-self repeat an atom line (one atom for the name and
+sort), and sat-chainrev has definitions that are chained in the opposite order to the file.
+Every run passes --self-check: the CNF the loop simplified must equal `V.simplify` of its steps
+(the CNF of the theorem `solve_unsat_sound_units`), else the solver exits 2 with an internal error."""
 import re
 import os
 import subprocess
@@ -27,7 +47,7 @@ DIR = os.path.join(ROOT, "tests", "solve")
 
 
 def verdict(f, extra):
-    p = subprocess.run(["timeout", "60", EXE] + extra + [os.path.join(DIR, f)], capture_output=True, text=True)
+    p = subprocess.run(["timeout", "60", EXE, "--self-check"] + extra + [os.path.join(DIR, f)], capture_output=True, text=True)
     v = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("verdict: ")]
     m = re.search(r"cnf-clauses=(\d+)", p.stdout)
     return (v[0] if v else "none"), p.returncode, (int(m.group(1)) if m else None)
@@ -45,7 +65,7 @@ for l in open(os.path.join(DIR, "expected.txt")):
     n += 1
     if exp not in ("sat", "unsat"):
         # a file the reader refuses: `error: [<kind>]`, exit 2, no verdict
-        p = subprocess.run(["timeout", "60", EXE, os.path.join(DIR, f)], capture_output=True, text=True)
+        p = subprocess.run(["timeout", "60", EXE, "--self-check", os.path.join(DIR, f)], capture_output=True, text=True)
         good = p.returncode == 2 and p.stdout.startswith(f"error: [{exp}]") and "verdict: " not in p.stdout
         bad += 0 if good else 1
         print(f"{'ok ' if good else 'BAD'} {f}: refused with {exp} (rc {p.returncode})")
@@ -55,11 +75,11 @@ for l in open(os.path.join(DIR, "expected.txt")):
     vn, rcn, cln = verdict(f, ["--no-expand"])
     okn = vn == exp and rcn == rc and (most_noexp is None or (cln is not None and cln <= most_noexp))
     # expansions at most one deep: the same verdict
-    p1 = subprocess.run(["timeout", "60", EXE, "--expand-depth", "1", os.path.join(DIR, f)],
+    p1 = subprocess.run(["timeout", "60", EXE, "--self-check", "--expand-depth", "1", os.path.join(DIR, f)],
                         capture_output=True, text=True).stdout
     m1 = re.search(r"expand-depth=(\d+)", p1)
     okn = okn and ("verdict: " + exp) in p1 and m1 is not None and int(m1.group(1)) <= 1
-    for extra in (["--bool-share", "0"], ["--bool-share", "1000000"]):
+    for extra in (["--bool-share", "0"], ["--bool-share", "1000000"], ["--free-defs", "0"], ["--no-equivs"], ["--no-units"]):
         vb, rcb, _ = verdict(f, extra)
         okn = okn and vb == exp and rcb == rc
     vc, rcc, _ = verdict(f, ["--test-corrupt"])
@@ -69,14 +89,22 @@ for l in open(os.path.join(DIR, "expected.txt")):
     print(f"{'ok ' if ok and okn and okc else 'BAD'} {f}: {v} (rc {rc}, {cl} clauses"
           f"{'' if most is None else f', at most {most}'}); --no-expand: {vn} ({cln} clauses{'' if most_noexp is None else f', at most {most_noexp}'}); "
           f"corrupted: {vc} (rc {rcc})")
-# the CaDiCaL lookup: a SEA_ARENA_CADICAL that does not exist is an error (exit 2),
+# the CaDiCaL lookup, when CaDiCaL is to run: a SEA_ARENA_CADICAL that does not exist is an error (exit 2),
 # a good one is used and reported
 sat = os.path.join(DIR, "sat-bool.terms")
 env = dict(os.environ, SEA_ARENA_CADICAL="/nonexistent/cadical")
-p = subprocess.run(["timeout", "60", EXE, sat], capture_output=True, text=True, env=env)
+p = subprocess.run(["timeout", "60", EXE, "--self-check", sat], capture_output=True, text=True, env=env)
 good = p.returncode == 2 and "SEA_ARENA_CADICAL" in p.stderr and "does not exist" in p.stderr and "verdict: " not in p.stdout
 n += 1
 bad += 0 if good else 1
 print(f"{'ok ' if good else 'BAD'} SEA_ARENA_CADICAL=/nonexistent: error (rc {p.returncode})")
+# the lookup is lazy: a query that unit propagation refutes needs no CaDiCaL, so it runs
+# (and prints no `cadical:` line) even when SEA_ARENA_CADICAL names a missing file
+p = subprocess.run(["timeout", "60", EXE, "--self-check", os.path.join(DIR, "unsat-shl.terms")],
+                   capture_output=True, text=True, env=env)
+good = p.returncode == 20 and "verdict: unsat" in p.stdout and "cadical:" not in p.stdout
+n += 1
+bad += 0 if good else 1
+print(f"{'ok ' if good else 'BAD'} unsat-shl with SEA_ARENA_CADICAL=/nonexistent: no lookup (rc {p.returncode})")
 print(f"solve tests: {n - bad}/{n} pass")
 sys.exit(1 if bad else 0)

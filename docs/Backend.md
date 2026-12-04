@@ -24,15 +24,21 @@ in `ArenaReplay/V/Solve.lean`):
 
 1. read: `Terms.read`, `Sem.ofFile`, `loadSteps` (the store), roots of
    sort bool (`rootsBool`);
-2. encode: `rootsFormula`: from the roots, the fallback's `gather`
+2. encode: `rootsFormula`: the roots' conjuncts but the free
+   definitions (`freeDefs`, below); from them, the fallback's `gather`
    (through the nodes' own arguments, no view, nothing free): a node
    that is not expanded is a bit-vector variable with its operator over
    its arguments as a local constraint (`opDef`); the atoms of one name
    and sort are one variable; foreign nodes get Ackermann's constraints;
    the formula is the conjunction of the roots and the constraints;
 3. bit-blast (`BVLogicalExpr.bitblast`), CNF (`relabelNat'`,
-   `AIG.toCNF`), DIMACS;
-4. SAT: CaDiCaL (looked up by `ArenaReplay/Cadical.lean`: the
+   `AIG.toCNF`); simplify: rounds of unit propagation and
+   equivalent-literal substitution on the CNF (untrusted search, each
+   step checked: `simplify`, below); a conflict of unit propagation is
+   refuted by an LRAT proof built from its trail, without step 4;
+   DIMACS;
+4. SAT: CaDiCaL (looked up by `ArenaReplay/Cadical.lean`, only when it
+   is run: the
    file named by `SEA_ARENA_CADICAL` (`ARENA_CADICAL` of v0.1.0 still
    works) if set, which must exist; else `cadical` next to the
    executable; else the Lean toolchain's, under `$ELAN_HOME` or
@@ -43,7 +49,9 @@ in `ArenaReplay/V/Solve.lean`):
 5. unsat: Std's `parseLRATProof`, Lean's `LRAT.trim` (untrusted, as in
    `bv_decide`), Std's `LRAT.check` against the CNF of step 3;
    sat: the model's bits of each atom's variable (DIMACS variable = AIG
-   atom + AIG size + 1) give an interpretation (`other` = `Unit`), and
+   atom + AIG size + 1; a variable that a unit or an equivalence
+   replaced gets its value from it) give an interpretation (`other` = `Unit`), extended by
+   the free definitions, and
    `evalNodes` evaluates every node of the file (`Sem.evalOp` per node,
    memoized by id) and the roots.
 
@@ -54,7 +62,7 @@ and sizes are printed as `time.*` and `solve.*` lines, flushed as they
 come.
 
 Options: `--no-expand` (constants only, no expansions), `--expand-depth
-D`, `--bool-share T` (below), `--no-trim` (check the untrimmed proof),
+D`, `--bool-share T`, `--free-defs P`, `--no-units`, `--units-rounds R`, `--no-equivs` (below), `--no-trim` (check the untrimmed proof),
 `--keep-cnf PATH`, `--test-corrupt` (tests only: flips the model and
 drops the proof's last step, so both checks must reject).
 
@@ -64,16 +72,24 @@ In `just axioms`; standard axioms only.
 
 - `V.solve_unsat_sound`: if `ofFile steps roots = .ok tf`,
   `loadSteps {} steps.toList = .ok S`, `rootsBool S roots.toList`,
-  `rootsFormula S roots.toList order D T = some (φ, g)` (any expansion
-  order, depth bound D and sharing bound T) and
+  `rootsFormula S roots.toList order D T sel = some (φ, g)` (any expansion
+  order, depth bound D, sharing bound T and set of dropped root
+  conjuncts `sel`) and
   `LRAT.check proof (AIG.toCNF φ.bitblast.relabelNat'.1) = true`, then
   `TermFile.wf tf` and `∀ I, meaning I tf = false`: the file's roots are
   unsatisfiable. The proof reuses the fallback's: every constraint holds
   under an assignment that agrees with an interpretation (`gather_ok`,
   `ackC_valid`, `agreeAll_exists`), a root that holds has its bit set,
-  every expansion has its node's value (`MSound`), and Std's theorems
+  every expansion has its node's value (`MSound`), every kept root
+  conjunct holds (`keptRoots_ok`: the arguments of a root `and` hold,
+  and dropping conjuncts keeps the rest), and Std's theorems
   turn the checked proof into the formula's unsatisfiability (as
   `refutes_ok`).
+- `V.solve_unsat_sound_units`: the same, with the LRAT proof checked
+  against `simplify (AIG.toCNF φ.bitblast.relabelNat'.1) cs` for any
+  list of steps `cs` (`unsat_of_simplify`: a refutation of the
+  simplified CNF refutes the CNF). `sea-arena-solve` cites it when it
+  simplified the CNF, and `solve_unsat_sound` when no step applied.
 - `V.solve_sat_sound`: if `evalNodes I S steps.toList {} = some M` and
   the roots are true in M, then `meaning I tf = true` (every memo entry
   is its node's `Sem.denote`; `evalG` is `Sem.evalOp` with a guard on
@@ -151,6 +167,82 @@ bit-vector `ite` (the bitwise select reads the variable's bit), atoms,
 foreign nodes, arguments of foreign nodes, and nodes beyond
 `--expand-depth`.
 
+### Free definitions
+
+A root conjunct `x = t` (`=` or `iff`, x on either side), where x is an
+atom that no other node reachable from the roots uses and t does not
+contain, is satisfied by giving x the value of t. The root `x` alone
+(x := true) and `not x` (x := false) are the same with a constant. Root
+elimination in the arena rewriter keeps such definitions on purpose (they
+make its rewrite an equivalence); z3's solve-eqs removes them again.
+
+`freeDefs` (`Solve.lean`) finds them: the roots' conjuncts (`rootConj`: a
+root `and` is replaced by its arguments, recursively, each node once),
+use counts per node and per atom key (name and sort; the atoms of one key
+are one variable) over the nodes reachable from the conjuncts, and a
+conjunct is dropped when it is used once (as a conjunct) and its atom
+key once (by it). Dropping it removes its uses, recursively for the nodes
+it alone reached; that can free the atom of another conjunct (`x = y`,
+then `y = t`), so the search repeats over the conjuncts, at most P
+passes (`--free-defs P`; 0: none dropped and no flattening, the encoding
+of v0.1.0). `solve.nodes` prints `free-defs=` and `free-def-passes=`.
+
+Soundness of `unsat` needs nothing of this: a refutation of any subset of
+the root conjuncts refutes the roots (`keptRoots_ok`), so
+`solve_unsat_sound` holds for every `sel`. A `sat` model is extended
+before the model check: the dropped definitions, the last dropped first,
+give their atom the value of t (or the constant) under the model
+(`extendModel` in `SolveMain.lean`, untrusted, memoized). A definition's t
+reads only atoms of definitions dropped after it, so one memo serves all.
+The model check then evaluates every node of the file as before
+(`solve_sat_sound`). `--test-corrupt` flips the extended values too.
+
+### Units and equivalences
+
+After `AIG.toCNF`, the CNF is simplified in rounds (`Units.lean`; the
+search in `SolveMain.lean` is untrusted, each step is checked):
+
+- units: unit propagation (`bcpTrail`) gives the literals fixed at level
+  0, each with the index of its reason clause. `checkTrail` checks them
+  in order: the reason contains the literal and every other literal of
+  it is false under the literals before. `reduce` drops each clause with
+  a true literal and removes the false literals from the others.
+- equivalences: a pair of binary clauses `(x ∨ y)`, `(¬x ∨ ¬y)` makes x
+  and ¬y equivalent; `findEquivs` joins them in a union-find, the larger
+  variable under the smaller. `checkEquivs` checks the equivalences in
+  order, each against its two clauses read through the earlier ones (so
+  a chain is one step), and `subst` reads every variable through them; a
+  clause that becomes a tautology is dropped and a repeated literal is
+  kept once.
+
+Every assignment that satisfies the CNF satisfies the checked units and
+equivalences, and so the simplified CNF (`simplify_sat`); a step that
+does not check leaves the CNF as it is. CaDiCaL and the LRAT check get
+the simplified CNF. A round is units then equivalences; after the first
+round, the next starts only if unit propagation finds new units (the
+substitution's collapsed clauses), at most R rounds (`--units-rounds R`,
+default 16, not tuned; on the corpus no query used more than 3).
+A model of the simplified CNF lacks the replaced variables; the model
+reading gives them their values, the last replaced first (a unit's
+value, an equivalent literal's value), and the model check is unchanged.
+When unit propagation reaches a conflict, the reasons in order and the
+falsified clause are the hints of one LRAT step, the empty clause,
+checked against the CNF of the steps so far. `--no-equivs` keeps the
+units only, `--no-units` turns all of this off; `solve.size` prints
+`cnf-clauses-blasted=` (before), `units=`, `equivs=` and `rounds=`.
+
+This is what z3's post-blast solve-eqs does on our output, bit = constant
+and bit = bit, on clauses instead of on the bit-blasted formula. It does
+not rebuild the AIG: a gate with one constant input becomes an
+equivalence, which the next step removes, but two gates that become
+equal after a substitution stay two (z3's `aig` pass after solve-eqs
+merges them). Substituting the fixed atom bits into the formula and
+blasting it again was measured on the largest queries (untrusted) and not
+kept: on the largest queries of the development corpus it gave about the
+same CNF size as the units (592k clauses against 597k, from 679k on the
+largest), and its substitution unfolds the shared expressions into
+trees (on one query it did not finish in 4 minutes).
+
 ### Soundness of the expansions
 
 `MSound` says each expansion has its node's value wherever every
@@ -167,6 +259,50 @@ The checker's fallback uses no expansions. Its completeness theorems
 `step_e_complete`) are about the constants-only encoding. Expanding
 there would need `node_agree` for expanded nodes (open).
 
+## Measured: free definitions, units and equivalences
+
+On the 311 rewritten queries of the development corpus (after the size
+rules and root elimination), with a 60 s SAT limit and two jobs, against
+v0.1.0. Ratios are of sums / geometric means of (b+1)/(a+1).
+
+- Verdicts: the same on all 311 (156 unsat, 155 sat); every LRAT check
+  and every model check passed.
+- Free definitions: 6,415 dropped in 173 queries, 203 of them in `def`
+  (with F2 on, few definitions are kept). No query has a chain: the first
+  pass drops all of them, and the repeated search costs one more pass
+  over the conjuncts. Alone they give CNF clauses 0.98 / 0.92 (`ss0`
+  0.97 / 0.86).
+- Units, then equivalences: units give 0.86 / 0.64 on top of the free
+  definitions, and equivalences 0.91 / 0.73 on top of the units. Of the
+  30.7M blasted clauses, 22% are removed; 31 queries are refuted by unit
+  propagation alone (z3's psolve-aig reduces 34 to one clause). Most
+  queries stop in the second round, whose unit propagation finds nothing
+  new; one query used three rounds.
+- All three together: CNF clauses 0.77 / 0.43, or 0.77 / 0.32 for the
+  CNF the SAT solver gets (a query refuted by unit propagation counts 0);
+  LRAT steps after trimming (unsat queries) 0.82 / 0.31. The
+  simplification costs about as much as the bit-blast, 7% of the total
+  time. SAT time 1.06 / 1.00 and total time 1.11 / 1.02. One sat query
+  accounts for the SAT sum: CaDiCaL is about three times slower on its
+  simplified CNF, under every seed, and slow on both CNFs when the
+  variables are renumbered at random, so the blasted CNF's variable
+  order is a lucky one there. Without that query: SAT time 0.97, total
+  time 1.04 (sums).
+- Against z3: our CNF over z3's naive-aig goes from 1.60 / 1.94 to
+  1.23 / 0.63, over z3's psolve-aig (post-blast solve-eqs, then `aig`)
+  from 2.07 / 6.04 to 1.59 / 1.95.
+
+The simplification is on by default for its size (the CNF and the LRAT
+proof that is checked), not for speed: total time is about 4% higher.
+Making the simplification itself cheaper is future work.
+
+What remains against z3's psolve-aig: the base encoding (before any
+simplification our CNF is 1.6 times z3's naive-aig: the bit-blaster,
+not solve-eqs; not studied here), and the AIG rebuild after the
+substitution (z3's `aig` merges gates that become equal; on the
+outlier queries z3 reduces the formula to one clause where hundreds to
+thousands of clauses remain here).
+
 ## What is trusted
 
 - The Lean kernel for the theorems, with the standard axioms.
@@ -178,15 +314,18 @@ there would need `node_agree` for expanded nodes (open).
   now, the composition of two runs by hand: sea-arena-vcheck's claim and
   sea-arena-solve's verdict, joined by `unsat_of_claim`.
 
-Untrusted: CaDiCaL, `LRAT.trim`, the arena rewriter (C++, the producer of the term files),
-sea-arena-elab, the model reading.
+Untrusted: CaDiCaL, `LRAT.trim`, the search for units and equivalences
+(`bcpTrail`, `findEquivs`; each step is checked), the model reading
+(with the free definitions' extension), the arena rewriter (C++, the producer of the term files),
+sea-arena-elab.
 
 ## Tests
 
 `tests/solve` (`scripts/run-solve-tests.py`, part of `just test`): each
 file's verdict, and again with `--no-expand`, `--expand-depth 1`,
-`--bool-share 0` and `--bool-share 1000000` (the same verdict), and with
-`--test-corrupt` (both checks must reject: verdict `unknown`, exit 1).
+`--bool-share 0`, `--bool-share 1000000`, `--free-defs 0`,
+`--no-equivs` and `--no-units` (the same verdict), and with `--test-corrupt` (both checks must reject: verdict
+`unknown`, exit 1).
 Clause bounds in `tests/solve/expected.txt` pin the encoding:
 
 - unsat-mulconst: `x * 1` and `x * 4` against `x` and `x << 2` at 64
@@ -199,6 +338,26 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   without the bound T it would be walked 2^40 times; it must finish
   within the test's time limit.
 - unsat-sext, sat-sext: `sign_extend` as an expression.
+- unsat-freedef, sat-freedef: free definitions, one behind a chain of
+  two (two 64-bit multipliers dropped: about 1,700 clauses instead of
+  about 100,000); the sat case needs the extended model (bv atoms, a
+  Boolean atom, a negated one, an `iff`). unsat-notfree (`x = x + 1`) and
+  unsat-shareddef (a root `x = 5` also read under a negation) must keep
+  their roots.
+- unsat-units, sat-units: the CNF simplified by units and equivalences
+  (`x < 4` and `y < 1000` fix most operand bits of a 32-bit multiplier:
+  about 5,700 clauses instead of 12,400, 8,400 with units only; `x = 5`
+  and `x + y = 100` fix x and y: 64 clauses instead of 3,400, and the
+  model check needs the replaced variables' values). unsat-shl,
+  unsat-twoatoms, unsat-sext and unsat-shareddef are refuted by unit
+  propagation alone.
+- unsat-sharedatom (`x = 5` and `x < 3` as separate roots), sat-extonly
+  (`x = y` as the only root: the model comes from the extension alone),
+  unsat-dupatom, unsat-dupatom-self (a repeated atom line), sat-chainrev
+  (definitions chained against the file order).
+- Every run passes `--self-check`: the simplified CNF must equal
+  `V.simplify` of the recorded steps, the CNF that
+  `solve_unsat_sound_units` is about.
 
 ## Planned: `sea_bv_decide`
 

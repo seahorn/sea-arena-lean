@@ -11,3 +11,14 @@ sat-boolchain.terms sat 1200 1800
 unsat-sext.terms unsat 100 1000
 sat-sext.terms sat 60 200
 bad-wide.terms limit.width
+unsat-freedef.terms unsat 2000 2000
+sat-freedef.terms sat 500 500
+unsat-notfree.terms unsat
+unsat-shareddef.terms unsat
+unsat-units.terms unsat 6500 6500
+sat-units.terms sat 100 100
+unsat-sharedatom.terms unsat
+sat-extonly.terms sat
+unsat-dupatom.terms unsat
+unsat-dupatom-self.terms unsat
+sat-chainrev.terms sat

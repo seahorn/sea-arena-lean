@@ -1,0 +1,6 @@
+sea-terms 1
+0 atom bv16 "x"
+1 num bv16 1
+2 bvadd bv16 0 1
+3 = bool 0 2
+assert 3

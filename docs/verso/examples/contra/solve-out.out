@@ -1,6 +1,6 @@
 $ sea-arena-solve q.out.terms
-solve.nodes: file=1 roots=1 formula=1 constraints=0 expanded=0 expanded-bool=1 bool-share=16 expand-depth=1 atoms=0 apps=0 terms=1
-solve.size: aig=1 cnf-vars=1 cnf-clauses=2
-solve.lrat: bytes=6 steps=1 trimmed=1
+solve.nodes: file=1 roots=1 formula=1 constraints=0 expanded=0 expanded-bool=1 bool-share=16 expand-depth=1 atoms=0 apps=0 terms=1 free-defs=0 free-def-passes=0
+solve.size: aig=1 cnf-clauses=2 cnf-clauses-blasted=2 units=1 equivs=0 rounds=1 units-conflict=1
+solve.lrat: bytes=0 steps=1 trimmed=1
 claim: the roots of q.out.terms are unsatisfiable (V.solve_unsat_sound)
 verdict: unsat

@@ -121,7 +121,7 @@ The certified back end.
 
 ```fixture "usage/sea-arena-solve.out"
 $ sea-arena-solve
-usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--keep-cnf PATH] [--test-corrupt] FILE.terms
+usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--free-defs P] [--no-units] [--units-rounds R] [--no-equivs] [--keep-cnf PATH] [--test-corrupt] FILE.terms
        sea-arena-solve --version
   verdict unsat (exit 20), sat (exit 10), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)
 ```
@@ -132,7 +132,14 @@ usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand
 * `--expand-depth D`: at most `D` expansions nested in one expression
   (default 4096).
 * `--bool-share T`: expand a Boolean node only if the bit-blaster would
-  walk it at most `T` times (default 16).
+  walk it at most `T` times (default 16, not tuned).
+* `--free-defs P`: leave out the root conjuncts `x = t` whose atom `x`
+  nothing else reads, searching at most `P` times (default 1000000, not tuned; `0`:
+  none).
+* `--no-units`: do not simplify the CNF (units and equivalent literals).
+* `--units-rounds R`: at most `R` rounds of the simplification (default
+  16, not tuned).
+* `--no-equivs`: units only, no equivalent literals.
 * `--no-trim`: check CaDiCaL's proof untrimmed.
 * `--keep-cnf PATH`: keep the CNF in DIMACS.
 * `--test-corrupt`: corrupt the model or the proof, to test that the

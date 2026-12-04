@@ -39,6 +39,10 @@ import ArenaReplay
 #print axioms ArenaReplay.V.step_e_complete
 #print axioms ArenaReplay.V.bvExpr_eval
 #print axioms ArenaReplay.V.expand_sound
+#print axioms ArenaReplay.V.keptRoots_ok
 #print axioms ArenaReplay.V.solve_unsat_sound
+#print axioms ArenaReplay.V.unsat_of_reduceBy
+#print axioms ArenaReplay.V.unsat_of_simplify
+#print axioms ArenaReplay.V.solve_unsat_sound_units
 #print axioms ArenaReplay.V.solve_sat_sound
 #print axioms ArenaReplay.V.unsat_of_claim

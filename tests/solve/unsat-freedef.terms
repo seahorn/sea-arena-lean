@@ -1,0 +1,13 @@
+sea-terms 1
+0 atom bv64 "a"
+1 atom bv64 "b"
+2 atom bv64 "x2"
+3 bvmul bv64 0 1
+4 = bool 2 3
+5 atom bv64 "x1"
+6 bvmul bv64 2 0
+7 = bool 5 6
+8 bvult bool 0 1
+9 bvult bool 1 0
+10 and bool 4 7 8 9
+assert 10
