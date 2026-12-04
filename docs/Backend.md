@@ -32,8 +32,12 @@ in `ArenaReplay/V/Solve.lean`):
    the formula is the conjunction of the roots and the constraints;
 3. bit-blast (`BVLogicalExpr.bitblast`), CNF (`relabelNat'`,
    `AIG.toCNF`), DIMACS;
-4. SAT: CaDiCaL (the binary shipped with the Lean toolchain;
-   `ARENA_CADICAL` names another) with `bv_decide`'s flags (`--lrat
+4. SAT: CaDiCaL (looked up by `ArenaReplay/Cadical.lean`: the
+   file named by `SEA_ARENA_CADICAL` (`ARENA_CADICAL` of v0.1.0 still
+   works) if set, which must exist; else `cadical` next to the
+   executable; else the Lean toolchain's, under `$ELAN_HOME` or
+   `$HOME/.elan`; else `cadical` on `PATH`. The tool prints
+   `cadical: env|exe-dir|toolchain|path`) with `bv_decide`'s flags (`--lrat
    --binary=true --quiet --shrink=0 --unsat`), `-t S` when a limit is
    given;
 5. unsat: Std's `parseLRATProof`, Lean's `LRAT.trim` (untrusted, as in

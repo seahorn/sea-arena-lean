@@ -19,6 +19,7 @@ path = [
   "**.svg",
   "**.png",
   "LICENSE",
+  "AUTHORS",
   "lean-toolchain",
   "**/lean-toolchain",
   "docs/verso/examples/**",

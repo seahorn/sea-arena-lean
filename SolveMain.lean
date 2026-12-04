@@ -29,13 +29,6 @@ import Std.Sat.CNF.Dimacs
 import Lean.Meta.Tactic.BVDecide.LRAT.Trim
 open ArenaReplay ArenaReplay.Sem Std.Tactic.BVDecide Std.Sat
 
-def cadicalPath : IO String := do
-  if let some p ← IO.getEnv "ARENA_CADICAL" then return p
-  if let some home ← IO.getEnv "HOME" then
-    let p := s!"{home}/.elan/toolchains/leanprover--lean4---v{Lean.versionString}/bin/cadical"
-    if ← System.FilePath.pathExists p then return p
-  return "cadical"
-
 /-- A child that dies with this process (`setpriv --pdeathsig KILL`, as
 sea-arena-vcheck). -/
 def dieWithParent (cmd : String) (args : Array String) : IO (String × Array String) := do
@@ -134,6 +127,7 @@ def say (s : String) : IO Unit := do
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-solve"); return 0
   let some (opts, path) := parseArgs {} argv | IO.eprint usage; return 2
+  try discard findCadical catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
   let t0 ← IO.monoNanosNow
   let data ← try IO.FS.readBinFile path catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
   -- read: the trusted reader and conversion, the store
@@ -188,6 +182,7 @@ def main (argv : List String) : IO UInt32 := do
     | none => #[]
   let (cmd, args) ← dieWithParent (← cadicalPath)
     (#[cnfPath.toString, proofPath.toString, "--lrat", "--binary=true", "--quiet", "--shrink=0", "--unsat"] ++ lim)
+  if let some l ← cadicalLine then say l
   let out ← IO.Process.output { cmd := cmd, args := args }
   let t6 ← IO.monoNanosNow
   say s!"time.sat: {secs t5 t6}"

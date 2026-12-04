@@ -2,6 +2,8 @@
 
 Format version 1: the term files and arena logs as produced by sea-mlir's
 arena rewriter, the elaborated log as written by `sea-arena-elab`.
+The tools reject any other version; `<tool> --version` prints the release
+and these versions.
 
 This document specifies the three inputs that the tools of this
 repository accept: the term format `sea-terms 1`, the arena certificate

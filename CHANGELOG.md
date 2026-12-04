@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- CaDiCaL lookup in one place (`ArenaReplay/Cadical.lean`), for
+  `sea-arena-vcheck` and `sea-arena-solve`: `SEA_ARENA_CADICAL` (must
+  exist when set; `ARENA_CADICAL` is still read), `cadical` next to the
+  executable, the toolchain's (honouring `ELAN_HOME`), `PATH`. The tools
+  print a `cadical: <how>` line.
+- GitHub Pages: `.github/workflows/pages.yml` builds the manual and
+  deploys it to https://seahorn.github.io/sea-arena-lean/.
+- README rewritten and shortened; AUTHORS added; corpus runs and the
+  differential tests moved to docs/Replay.md.
+
 ## 0.1.0
 
 First public release.

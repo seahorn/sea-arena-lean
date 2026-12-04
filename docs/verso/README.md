@@ -1,7 +1,8 @@
 # The sea-arena-lean manual
 
-A [Verso](https://github.com/leanprover/verso) manual for sea-arena-lean:
-why a rewriter's certificates matter, one rewrite followed through every
+A [Verso](https://github.com/leanprover/verso) manual for sea-arena-lean,
+published at https://seahorn.github.io/sea-arena-lean/ by
+`.github/workflows/pages.yml`. It covers why a rewriter's certificates matter, one rewrite followed through every
 tool, the three formats, what is proved and trusted, the certified back
 end, and the command-line reference.
 

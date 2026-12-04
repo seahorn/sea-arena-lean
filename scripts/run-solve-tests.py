@@ -69,5 +69,14 @@ for l in open(os.path.join(DIR, "expected.txt")):
     print(f"{'ok ' if ok and okn and okc else 'BAD'} {f}: {v} (rc {rc}, {cl} clauses"
           f"{'' if most is None else f', at most {most}'}); --no-expand: {vn} ({cln} clauses{'' if most_noexp is None else f', at most {most_noexp}'}); "
           f"corrupted: {vc} (rc {rcc})")
+# the CaDiCaL lookup: a SEA_ARENA_CADICAL that does not exist is an error (exit 2),
+# a good one is used and reported
+sat = os.path.join(DIR, "sat-bool.terms")
+env = dict(os.environ, SEA_ARENA_CADICAL="/nonexistent/cadical")
+p = subprocess.run(["timeout", "60", EXE, sat], capture_output=True, text=True, env=env)
+good = p.returncode == 2 and "SEA_ARENA_CADICAL" in p.stderr and "does not exist" in p.stderr and "verdict: " not in p.stdout
+n += 1
+bad += 0 if good else 1
+print(f"{'ok ' if good else 'BAD'} SEA_ARENA_CADICAL=/nonexistent: error (rc {p.returncode})")
 print(f"solve tests: {n - bad}/{n} pass")
 sys.exit(1 if bad else 0)

@@ -51,13 +51,6 @@ over it answers no proof, so the step is rejected and counted as
 `limit-hit`); none: no limit (`--sat-conflicts 0` or `unlimited`). -/
 initialize fbConflicts : IO.Ref (Option Nat) ← IO.mkRef (some defaultConflicts)
 
-def cadicalPath : IO String := do
-  if let some p ← IO.getEnv "ARENA_CADICAL" then return p
-  if let some home ← IO.getEnv "HOME" then
-    let p := s!"{home}/.elan/toolchains/leanprover--lean4---v{Lean.versionString}/bin/cadical"
-    if ← System.FilePath.pathExists p then return p
-  return "cadical"
-
 /-- The command line of a child that dies with this process: under
 `setpriv --pdeathsig KILL` when it is there. -/
 def dieWithParent (cmd : String) (args : Array String) : IO (String × Array String) := do
@@ -173,6 +166,7 @@ def printFb : IO Unit := do
   let m ← fbByClass.get
   let bc := String.join (["ac", "lin", "slice", "bool", "subst", "eval", "fact"].map fun k => s!" {k}={m.getD k 0}")
   IO.println s!"fallback: sat-calls={← fbCalls.get} unsat={← fbUnsat.get} limit-hit={← fbLimitHits.get} max-conflicts={← fbMaxConflicts.get} time={secs 0 (← fbNanos.get)} by-class:{bc}"
+  if let some l ← cadicalLine then IO.println l
 
 def procsOf (survey : Bool) (cfg : V.FbCfg) : V.Procs :=
   if survey then surveyProcs else V.Procs.vcheckWith cadicalOracle cfg
@@ -217,6 +211,8 @@ def main (argv : List String) : IO UInt32 := do
     | r => some (cfg, lim, r)
   let some (cfg, lim, argv) := flags {} (some defaultConflicts) argv | IO.eprint usage; return 2
   fbConflicts.set lim
+  if cfg.fallback then
+    try discard findCadical catch e => IO.eprintln s!"sea-arena-vcheck: {e}"; return 2
   if let ["--unbound", p] := argv then
     let bytes ← try IO.FS.readBinFile p catch e => IO.eprintln s!"sea-arena-vcheck: {e}"; return 2
     match runUnbound survey cfg bytes with

@@ -29,7 +29,8 @@ repository alone.
 
 The outputs leave out the lines `time.*` and `mem.*`, which report
 timings and memory and change from run to run, and the `tool.version:`
-line of `sea-terms`, which names the build of the rewriter.
+line of `sea-terms`, which names the build of the rewriter, and the
+`cadical:` line, which says where the SAT solver was found.
 
 # The query
 

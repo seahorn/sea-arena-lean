@@ -1,174 +1,93 @@
-# sea-arena-lean
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="sea-arena-lean: certified checking of term rewriting for SMT" width="640">
+</p>
 
-Checkers, written and proved in Lean 4, for the certificate logs of the
-arena rewriter of [sea-mlir](https://github.com/seahorn/sea-mlir). The
-arena rewriter produces the term files and logs these tools read; it
-will be in a later sea-mlir release. The formats are specified here, in
-docs/Format.md, and the examples and tests use term files and logs that
-are checked in.
+<p align="center">
+  <b>A certified term rewriter for SMT: untrusted rewriting, verified checking.</b><br>
+  Every rewrite step carries a certificate that a Lean-proved checker decides
+</p>
 
-The manual, with a worked example, is in `docs/verso`; `just docs` builds it (see `docs/verso/README.md`).
+<p align="center">
+  <a href="https://seahorn.github.io/sea-arena-lean/"><img src="https://img.shields.io/badge/docs-seahorn.github.io%2Fsea--arena--lean-blue" alt="Documentation"></a>
+  <a href="https://github.com/seahorn/sea-arena-lean/releases/latest"><img src="https://img.shields.io/github/v/release/seahorn/sea-arena-lean" alt="Latest release"></a>
+  <a href="https://github.com/seahorn/sea-arena-lean/actions/workflows/ci.yml"><img src="https://github.com/seahorn/sea-arena-lean/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0%20WITH%20LLVM--exception-green" alt="License: Apache-2.0 WITH LLVM-exception"></a>
+  <a href="lean-toolchain"><img src="https://img.shields.io/badge/Lean-v4.35.0-lightgrey" alt="Lean v4.35.0"></a>
+</p>
 
-The arena rewriter simplifies a bit-vector query and writes a log of the
-steps it took. A checker reads the log together with the query before and
-after the rewrite (two term files) and either accepts the claim that the
-two queries are equivalent or rejects the log with the first step it
-cannot justify. This repository has:
+---
 
-- `sea-arena-vcheck`, the certified checker. It checks an elaborated log
-  (below). Its code is the subject of a soundness theorem,
-  `V.check_sound`: when it accepts, the input and output term files are
-  equivalent under every interpretation. Every rule class of the
-  rewriter is a verified decision procedure, with a complete fallback
-  behind it: the step's terms are bit-blasted with Std's bit-blaster, an
-  untrusted SAT solver (CaDiCaL) is asked for a refutation, and Std's
-  verified LRAT checker checks it.
-- `sea-arena-elab`, an untrusted elaborator from the arena's log to an
-  elaborated log, which a checker can check without a union-find
-  (docs/ElaboratedLog.md).
-- `sea-arena-echeck`, an untrusted checker of elaborated logs, and
-  `sea-arena-replay`, an untrusted compiled replay of the arena's log
-  itself, both differential references for the certified checker.
-- `sea-arena-solve`, a certified decision procedure for one term file:
-  `unsat` is checked by Std's verified LRAT checker, `sat` by evaluating
-  the file under the model (docs/Backend.md).
+SAT solvers have certified proofs (DRAT, LRAT). SMT preprocessing and
+term rewriting usually do not: the simplifier is trusted. Here the
+[sea-mlir](https://github.com/seahorn/sea-mlir) arena rewriter, which is
+DAG-aware and untrusted, logs each step with a certificate, and
+`sea-arena-vcheck`, written and proved in Lean 4, decides every step.
+Its theorem `V.check_sound`: when it accepts, the input and output
+queries are equivalent under every interpretation.
 
-The project uses only Lean's standard library (Lean 4.35.0, see
-`lean-toolchain`); it has no Mathlib dependency and no build dependency
-on sea-mlir.
+## 🌊 What a certified rewrite looks like
 
-## Trust
+`and(x = 5, x + y = 7)` over 8-bit vectors becomes `and(x = 5, y = 2)`:
 
-The theorems are checked by Lean's kernel. `just axioms` prints the
-axioms of every main theorem (`scripts/axioms.lean`) and fails unless
-they are among `propext`, `Classical.choice` and `Quot.sound`: no
-`sorryAx` and no `Lean.ofReduceBool` in the proofs. The executables run
-the compiled code of the very functions the theorems are about
-(`V.check`, Std's `LRAT.check`, the encoding), so the Lean compiler and
-runtime are trusted, which is the same trust `Lean.ofReduceBool` and
-`bv_decide` ask for. Also trusted: the semantics of the term language
-(`ArenaReplay/Sem`, docs/Semantics.md), the term-file reader
-`Terms.read`, which is not proved, and the executables' glue code
-(reading files, printing verdicts). Not trusted: the log readers, the
-elaborator, the SAT solver, the rewriter. docs/Proof.md, "Proved,
-assumed, trusted", has the details.
+```
+fact 0  and(x = 5, x + y = 7) ≡ and(x = 5, 5 + y = 7)  by subst    x = 5 is the conjunct at index 0
+fact 1  5 + y ≡ y + 5                                  by ac(bvadd) same multiset of summands
+fact 2  (y + 5 = 7) ≡ (y = 2)                          by lin       7 - 5 = 2 (mod 2^8)
+claim   and(x = 5, x + y = 7) ≡ and(x = 5, y = 2)      by facts 0, 1, 2
+```
 
-## Formats
+A forged `y = 3` fails fact 2: `lin` rejects it, and so does the SAT
+fallback. The real files are JSON lines (`docs/Format.md`) and the
+manual shows them in full.
 
-| input | header | specification |
-|---|---|---|
-| term file | `sea-terms 1` | docs/Format.md, section 1 |
-| arena log | `{"t":"arena","version":1,...}` | docs/Format.md, section 2 |
-| elaborated log | `{"t":"arena-elab","version":1}` | docs/Format.md, section 3 |
-
-Format version 1: the term files and arena logs as produced by sea-mlir's
-arena rewriter, the elaborated log as written by `sea-arena-elab`.
-
-The tools reject any other version. `<tool> --version` prints the
-release and these versions.
-
-## Build
+## 🐠 Quick start
 
 Install [elan](https://github.com/leanprover/elan); it fetches the
-toolchain named in `lean-toolchain`. Then:
+toolchain in `lean-toolchain`, the only dependency.
 
 ```sh
-lake build        # or: just build
-```
-
-The executables are in `.lake/build/bin/`. The SAT solver of the
-fallback and of `sea-arena-solve` is the CaDiCaL binary that ships with
-the Lean toolchain; `ARENA_CADICAL` names another one.
-
-## Run
-
-A rewrite by sea-mlir's arena rewriter writes three files: the log
-`run.log`, the input `run.in.terms` and the output `run.out.terms`.
-To check them:
-
-```sh
-B=.lake/build/bin
-$B/sea-arena-elab --input run.in.terms --output run.out.terms run.log -o run.elab
-$B/sea-arena-vcheck --input run.in.terms --output run.out.terms run.elab
-```
-
-sea-arena-vcheck prints `key: value` lines ending in a verdict. Exit code
-0 means `checked` (the theorem applies with no hypothesis), 1 rejected,
-2 usage error or unreadable file, 3 unbound (`--unbound`: steps only, no
-claim), 4 partial (`--survey` only). docs/Proof.md, "The executable",
-lists the flags.
-
-```sh
-$B/sea-arena-solve run.out.terms   # exit 20 unsat, 10 sat, 0 unknown, 1 a failed check
-```
-
-docs/Replay.md describes sea-arena-replay, sea-arena-elab and
-sea-arena-echeck, their output and their known deviations from the
-Python reference.
-
-## Test
-
-```sh
+lake build
+B=.lake/build/bin; D=docs/verso/examples/walk
+$B/sea-arena-vcheck --input $D/q.in.terms --output $D/q.out.terms $D/q.elab   # verdict: checked
 just test
 ```
 
-builds, runs `just axioms`, then the unit logs (`tests/logs`), the
-elaborator and checker tests (`tests/elab`, including planted faults)
-and the back end's tests (`tests/solve`). It needs only the Lean
-toolchain, Python 3 and `just`.
+The SAT solver is CaDiCaL, found through `SEA_ARENA_CADICAL`, then next
+to the executable, then in the Lean toolchain, then on `PATH`.
 
-For developers with a sea-mlir checkout: the tests can also compare
-every unit log with sea-mlir's Python reference checker, `arena-check.py`,
-which comes with the arena rewriter and is not in a sea-mlir release
-yet. Set `ARENA_CHECK` to that file, or `SEA_MLIR` to the checkout:
-
-```sh
-SEA_MLIR=path/to/sea-mlir just test
-python3 scripts/run-tests.py --py path/to/arena-check.py   # one script
-```
-
-Without either variable the tests print a `skip:` line for the
-differential and run the rest; CI runs them so.
-
-## Corpus runs
-
-The `sweep`, `faults`, `elab-sweep`, `elab-faults` and `vcheck-sweep`
-recipes run the tools over a directory of logs named by `ARENA_CORPUS`
-(`ARENA_JOBS` parallel jobs, default 2; output under `ARENA_OUT`,
-default `build/sweep`). A corpus is a directory of `NAME.log` files, each
-with `NAME.in.terms` and `NAME.out.terms` next to it, as sea-mlir's arena
-rewriter writes them, one rewrite per query; a log may refer to its input
-file by hash (docs/Format.md, "The input by reference"). The `corpus/`
-directory is ignored by git, for a local corpus. The recipes that compare
-against the Python reference are for developers with a sea-mlir checkout;
-they stop with a message when neither `ARENA_CHECK` nor `SEA_MLIR` is set.
-
-## Relation to sea-mlir
-
-sea-mlir (github.com/seahorn/sea-mlir) is the producer: its arena
-rewriter (C++) writes the term files and the logs, and comes with the
-Python reference checker `arena-check.py`. The arena rewriter will be in
-a later sea-mlir release. This repository depends on none of it to build
-or to run: it specifies the formats it reads (docs/Format.md), its tests
-and examples use checked-in files, and the Python checker is an optional
-differential reference for developers with a sea-mlir checkout.
-
-## Documents
-
-| document | content |
+| tool | role |
 |---|---|
-| docs/Format.md | the three formats: term files, arena logs, elaborated logs |
-| docs/Proof.md | the certified checker, its theorem, the verified classes, the fallback |
-| docs/Semantics.md | the term language and its meaning: the statement of the theorem |
-| docs/ElaboratedLog.md | the elaborator and the design of the elaborated log |
-| docs/Backend.md | sea-arena-solve: pipeline, encoding, theorems |
-| docs/Replay.md | the untrusted tools, their output and data structures |
+| `sea-arena-vcheck` | certified checker: verified procedures per rule class, a SAT fallback behind each |
+| `sea-arena-solve` | certified decision procedure for one term file |
+| `sea-arena-elab` | untrusted elaborator from an arena log to an elaborated log |
+| `sea-arena-echeck`, `sea-arena-replay` | untrusted differential references |
 
-The documents name development milestones M0 to M5: M0 the replay, M1
-the elaborator, M2 the certified checker, M3 its verified classes, M4
-the binding of the claim to the term files, M5 the fallback.
+## 🐢 Trust
 
-## License
+`just axioms` fails unless the main theorems use only `propext`,
+`Classical.choice` and `Quot.sound`. The executables run the compiled
+code the theorems are about, so the Lean compiler and runtime are
+trusted, as for `bv_decide`; so are the term language's semantics
+(`ArenaReplay/Sem`), the term-file reader and the glue. Not trusted: the
+rewriter, the elaborator, the SAT solver. `docs/Proof.md` has the details.
 
-Apache License v2.0 with LLVM Exceptions (`LICENSE`). Each source file
-carries an SPDX header; `REUSE.toml` covers the files that cannot.
+## Documentation
+
+The [manual](https://seahorn.github.io/sea-arena-lean/) (source in
+`docs/verso`) has a worked example, the formats and the reference. Also
+`docs/`: `Format.md`, `Proof.md`, `Semantics.md`, `ElaboratedLog.md`,
+`Backend.md`, `Replay.md`.
+
+## Authors and license
+
+Arie Gurfinkel (University of Waterloo) leads the project and designed
+it. It was developed with the AI coding agent **Claude** (Claude Code, by
+Anthropic), which wrote much of the code, tests, documentation and Lean
+proofs under his direction; see [`AUTHORS`](AUTHORS). This work is
+supported by Anthropic through the Claude Team plan for scientists.
+Anthropic does not endorse this project; Claude is a trademark of
+Anthropic.
+
+Apache License v2.0 with LLVM Exceptions (SPDX
+`Apache-2.0 WITH LLVM-exception`): [`LICENSE`](LICENSE). Each source file
+carries an SPDX header; `REUSE.toml` covers the rest.

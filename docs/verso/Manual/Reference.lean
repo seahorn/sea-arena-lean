@@ -143,6 +143,24 @@ unknown (the time limit), `1` a failed proof or model check (a bug in an
 untrusted part, never a wrong verdict), `2` usage error or unreadable
 file. The status codes `10` and `20` are those of SAT solvers.
 
+# Finding CaDiCaL
+
+`sea-arena-vcheck` (for its fallback) and `sea-arena-solve` run CaDiCaL,
+an untrusted SAT solver whose answers are checked. They look for it in
+this order:
+
+1. the file named by `SEA_ARENA_CADICAL` (`ARENA_CADICAL`, the name in
+   release 0.1.0, is read when that is not set). When the variable is
+   set, the file must exist; otherwise the tool stops with an error and
+   exit status `2`;
+2. `cadical` in the directory of the running executable;
+3. the `cadical` of the Lean toolchain, under `$ELAN_HOME` or, when that
+   is not set, `$HOME/.elan`;
+4. `cadical` on `PATH`.
+
+The tools print which one they used as a line `cadical: env`,
+`cadical: exe-dir`, `cadical: toolchain` or `cadical: path`.
+
 # Development tools
 
 Two more executables check certificates without a proof of soundness.

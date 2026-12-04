@@ -23,7 +23,8 @@ tools wrote.
 An output file starts with the command line (`$ tool args`), then what the
 tool printed on stdout and stderr. Lines `time.*` and `mem.*` (timings and
 peak memory, different on every run) and the `tool.version:` line of
-`sea-terms` (the rewriter's build) are dropped; the manual says so. The
+`sea-terms` (the rewriter's build) and the `cadical:` line (which CaDiCaL
+was found: it depends on the machine) are dropped; the manual says so. The
 `time=` field of the `fallback:` line is kept, and --check ignores its
 value. The exit status of each command is checked against the expected
 one below.
@@ -102,7 +103,7 @@ RUNS = [
               'sea-arena-replay']
 ]
 
-DROP = re.compile(r'^(time\.|mem\.|tool\.version:)')
+DROP = re.compile(r'^(time\.|mem\.|tool\.version:|cadical:)')
 
 
 def run_tool(exe, args, cwd):

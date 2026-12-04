@@ -16,7 +16,7 @@ The Python reference checker, `arena-check.py`, is part of sea-mlir's
 arena rewriter, which will be in a later sea-mlir release
 (github.com/seahorn/sea-mlir). This document names its functions where
 a Lean tool follows one; the differential tests against it are for
-developers with a sea-mlir checkout (README.md, "Test").
+developers with a sea-mlir checkout (this document, "Tests against the Python reference").
 
 ## sea-arena-replay
 
@@ -265,3 +265,38 @@ literals: the check that the view is the information the classes need.
   structure whose fields are projected while it is alive
   (`{ p with f := p.f.push x }` on a nested structure): destructure it
   first.
+
+## Tests against the Python reference
+
+`just test` needs only the Lean toolchain, Python 3 and `just`. For
+developers with a sea-mlir checkout, the tests can also compare every
+unit log with sea-mlir's Python reference checker, `arena-check.py`,
+which comes with the arena rewriter and is not in a sea-mlir release
+yet. Set `ARENA_CHECK` to that file, or `SEA_MLIR` to the checkout:
+
+```sh
+SEA_MLIR=path/to/sea-mlir just test
+python3 scripts/run-tests.py --py path/to/arena-check.py   # one script
+```
+
+Without either variable the tests print a `skip:` line for the
+differential and run the rest; CI runs them so.
+
+## Corpus runs
+
+The `sweep`, `faults`, `elab-sweep`, `elab-faults` and `vcheck-sweep`
+recipes run the tools over a directory of logs named by `ARENA_CORPUS`
+(`ARENA_JOBS` parallel jobs, default 2; output under `ARENA_OUT`,
+default `build/sweep`). A corpus is a directory of `NAME.log` files, each
+with `NAME.in.terms` and `NAME.out.terms` next to it, as sea-mlir's arena
+rewriter writes them, one rewrite per query; a log may refer to its input
+file by hash (docs/Format.md, "The input by reference"). The `corpus/`
+directory is ignored by git, for a local corpus. The recipes that compare
+against the Python reference are for developers with a sea-mlir checkout;
+they stop with a message when neither `ARENA_CHECK` nor `SEA_MLIR` is set.
+
+## Milestones
+
+The documents name development milestones M0 to M5: M0 the replay, M1
+the elaborator, M2 the certified checker, M3 its verified classes, M4
+the binding of the claim to the term files, M5 the fallback.

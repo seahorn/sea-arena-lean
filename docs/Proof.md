@@ -497,7 +497,8 @@ of each class (`ac`, `lin`, `slice`, `bool`, `subst`, `eval`, `fact`; the
 executable passes one oracle and counts its calls per class); a
 `SatOracle` (`CNF Nat → Array LRAT.IntAction`) is an untrusted SAT
 solver; the executable's is CaDiCaL (the one shipped with the Lean
-toolchain, as `bv_decide` uses it; `ARENA_CADICAL` names another), called
+toolchain, as `bv_decide` uses it; `SEA_ARENA_CADICAL` names another,
+docs/Backend.md), called
 through the CNF in DIMACS and its binary LRAT proof, parsed by Std's
 parser. Every answer is checked; the theorems hold for every oracle. A
 step both reject is reported as `class C and the fallback reject the
@@ -882,7 +883,7 @@ every accepted log, since every class is verified),
 `partial` (the theorem under the classes listed as unchecked; only
 `--survey` gives it now), `rejected`. Exit code: 0 only for `checked`, 4 for `partial`, 1
 rejected, 2 usage or unreadable file, 3 unbound; a gate that requires
-`checked` can key on exit code 0. `--unbound
+`checked` can key on exit code 0. The executable prints `key: value` lines ending in the verdict. `--unbound
 ELAB_LOG` checks the steps alone (no files, no claim, verdict `unbound`;
 for tests of single steps; outside the theorem). `--survey` is a
 measurement outside the theorems: the verified procedures run on every

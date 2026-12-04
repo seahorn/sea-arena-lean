@@ -2,6 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 import ArenaReplay.Version
+import ArenaReplay.Cadical
 import ArenaReplay.Json
 import ArenaReplay.Step
 import ArenaReplay.JsonLog
