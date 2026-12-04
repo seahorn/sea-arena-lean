@@ -22,7 +22,10 @@ Two checks, either suffices:
   (of any sort), = and distinct are interpreted within depth D of the sides
   (D = 1..6), every other Boolean node is an atom (by identity) and so is a
   compare of two node values that is not decided (an atom keyed by the pair
-  of values). At most 4096 assignments per depth. The work is shared along
+  of values). Each depth first runs with the nodes within depth D + 1 of
+  both a and b left closed (a subterm both sides share is an atom, not
+  expanded), then, if that fails, with them opened. At most 4096
+  assignments per try. The work is shared along
   the tree: what a node of the tree finds under its partial assignment (the
   values of nodes, and how many leading arguments of an `and` / `or` do not
   decide it) holds under every extension, so the subtrees resume from it.
@@ -367,10 +370,23 @@ def openSet (S : Store) (V : View) : Nat → List Nat → HashSet Nat → HashSe
       else (acc.1.insert n, ((S[n]?.map (·.args.toList)).getD []).map (rd V) ++ acc.2)) (o, [])
     openSet S V d p.2 p.1
 
-/-- The tree at depth D. -/
-def boolTree (S : Store) (V : View) (dec : Dec) (a b D : Nat) : Bool :=
-  let X : BCtx := { S, V, dec, opened := openSet S V (D + 1) [a, b] {}, asg := {} }
+/-- The tree with the opened nodes given. -/
+def boolTreeWith (S : Store) (V : View) (dec : Dec) (a b : Nat) (opened : HashSet Nat) : Bool :=
+  let X : BCtx := { S, V, dec, opened, asg := {} }
   (explore X (S.size + 1) a b (boolLeaves + 1) {} {} 0).isSome
+
+/-- The nodes within depth D + 1 of a and within depth D + 1 of b. -/
+def sharedSet (S : Store) (V : View) (a b D : Nat) : HashSet Nat :=
+  let rb := openSet S V (D + 2) [b] {}
+  (openSet S V (D + 2) [a] {}).filter rb.contains
+
+/-- The tree at depth D: first with the nodes shared by both sides as
+atoms (when one of them would be opened), then with them opened. -/
+def boolTree (S : Store) (V : View) (dec : Dec) (a b D : Nat) : Bool :=
+  let o := openSet S V (D + 1) [a, b] {}
+  let sh := sharedSet S V a b D
+  let o' := o.filter fun n => !sh.contains n
+  (o'.size < o.size && boolTreeWith S V dec a b o') || boolTreeWith S V dec a b o
 
 /-! ## ite-push -/
 
@@ -1686,12 +1702,21 @@ end
 
 /-! ## The class bool is sound -/
 
+/-- The tree is sound whatever nodes are opened. -/
+theorem boolTreeWith_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {dec : Dec}
+    (hd : ∀ I, DecOk S I dec) {a b : Nat} {opened : HashSet Nat} (h : boolTreeWith S V dec a b opened = true)
+    (I : Interp) : val I (tm S a) = val I (tm S b) := by
+  unfold boolTreeWith at h
+  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
+  exact explore_ok (X := { S, V, dec, opened, asg := {} }) hS hV _ _ _ _ _ hc I (hd I)
+    (fun _ _ h => by simp at h) (BMemoOk.empty _ _)
+
 theorem boolTree_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {dec : Dec} (hd : ∀ I, DecOk S I dec)
     {a b D : Nat} (h : boolTree S V dec a b D = true) (I : Interp) : val I (tm S a) = val I (tm S b) := by
-  unfold boolTree at h
-  obtain ⟨c, hc⟩ := Option.isSome_iff_exists.mp h
-  exact explore_ok (X := { S, V, dec, opened := _, asg := {} }) hS hV _ _ _ _ _ hc I (hd I)
-    (fun _ _ h => by simp at h) (BMemoOk.empty _ _)
+  simp only [boolTree, Bool.or_eq_true, Bool.and_eq_true] at h
+  rcases h with ⟨-, h⟩ | h
+  · exact boolTreeWith_ok hS hV hd h I
+  · exact boolTreeWith_ok hS hV hd h I
 
 theorem boolD_sound (d : Nat) : ClassSound (boolProcD d) := by
   intro x hS hF hV _ hab h

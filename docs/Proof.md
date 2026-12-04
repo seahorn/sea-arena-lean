@@ -403,7 +403,12 @@ value, false on two numerals, else decided by a cited fact, else the
 atom of the pair of values (`BKey.eq`, looked up either way round). An
 atom not in the assignment stops the leaf (`need`); the tree splits on
 it, false then true, and every leaf must give a and b one value; at
-most 4096 leaves per depth. The assignment is a `HashMap`; fuel bounds
+most 4096 leaves per try. Each depth has up to two tries (`boolTree`):
+first the nodes within depth D + 1 of both a and b (`sharedSet`, by
+read node) are taken out of the opened set, so a subterm both sides
+share is an atom (a Boolean) or itself (another sort) and is not
+expanded; when that fails, or when no shared node is opened, the tree
+runs with every node within depth D opened, as before. The assignment is a `HashMap`; fuel bounds
 the depth. The memo (`BMemo`) goes down the tree: a node of the tree
 evaluates a, then b when a has a value, with the memo of the node
 above, and a needed atom returns the memo to both subtrees. It holds the
@@ -427,7 +432,9 @@ the branch whose atom value I gives (`Cons` extends, the memo handed
 down holds); it ends at a leaf that agrees, so a and b have one value
 under I. Neither proof
 depends on which nodes are opened, on D or on the bounds: those affect
-completeness only.
+completeness only. So `boolTreeWith_ok` holds for any opened set, and
+`boolTree_ok` takes the try that accepted (shared nodes out of the set,
+or the full set); `bool_sound` keeps its statement.
 
 The cited facts (`decOf`, `decOf_ok`): a hint that is `ne [p, q]` decides
 the compare of the values of p and q (read) false, `diff [p, q] [c]`
@@ -803,7 +810,7 @@ false, and what M5 does:
 | slice `segs`, lin `form` | fuel, busy mark (a cycle of the view) | fallback |
 | lin: only linear forms, `zero_low` | incompleteness of the procedure | fallback |
 | bool `pgo` (ite-push) | memo cap 100,000 entries, fuel 3 · size + 3 | fallback |
-| bool tree | depth ≤ 6, 4096 leaves per depth, cited facts: only `ne` / `diff` | fallback |
+| bool tree | depth ≤ 6, two tries per depth (shared nodes as atoms, then opened), 4096 leaves per try, cited facts: only `ne` / `diff` | fallback |
 | linF (f steps) | only `diff` and `ne`, linear forms | `fallbackF` (also `range`) |
 | class eval (`ev`) | fuel (store size + 1), a cycle of the view (`el.cycle`), a node without ground value (`e.eval`: atoms, foreign nodes, sort `other`) | fallback (`P.eval`) |
 | fallback `gather` | fuel store size + 1 | enough (`formula_some`) |
@@ -935,7 +942,14 @@ with class steps is `partial`, exit 4); a plain run is never `partial`.
 bool's own tests: tests/elab/ok-bool-laws.elab and rej-bool-* (wrong
 branch, ite-push with swapped arms or another condition, a wrong split,
 a wrong or unrelated cited fact, a wrong de Morgan), decided alike by the
-reference on the views.
+reference on the views. The shared-node tries: ok-bool-shared and
+ok-bool-shared-absorb (a 22-way `or` on both sides, decided with it as
+one atom), ok-bool-shared-open (true only by the shared node's
+structure, decided by the second try), rej-bool-shared-wrong and
+rej-bool-shared-open-wrong (false steps around a shared node), and
+fb-bool-shared-wide (true only by the structure of a 22-way shared node:
+the class rejects it, the fallback decides it). An ok- log of tests/elab
+is decided by the classes alone (`--no-fallback` gives its verdict).
 
 ## Open
 

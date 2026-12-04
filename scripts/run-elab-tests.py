@@ -202,6 +202,11 @@ def main():
                 if (n.startswith("ok-") and not acc) or (n.startswith("bad-") and acc) or \
                         (exe == "sea-arena-vcheck" and ((n.startswith("fb-") and not acc) or (n.startswith("rej-") and acc))):
                     msgs.append("name says %s" % n.split("-")[0])
+                # an ok- log is decided by the class procedures alone
+                if exe == "sea-arena-vcheck" and n.startswith("ok-"):
+                    nofb = summary(run([os.path.join(BIN, exe), "--no-fallback"] + ref + [os.path.join(edir, f)]))
+                    if nofb != got:
+                        msgs.append("--no-fallback gives %s" % nofb)
                 # the fallback (M5): an fb- log has a true step the class
                 # procedures reject and the fallback accepts; a rej- log is
                 # rejected alike with and without the fallback
