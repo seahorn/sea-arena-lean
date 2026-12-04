@@ -31,6 +31,7 @@ bad-wide-terms: limit.width -
 fb-ac-op: unbound
 fb-app-congruence: unbound
 fb-bool-deep: unbound
+fb-bool-shared-wide: unbound
 fb-eval-atoms: unbound
 fb-eval-cycle: unbound
 fb-fact-range: unbound
@@ -46,6 +47,9 @@ ok-ac-laws: unbound
 ok-bind-empty: checked
 ok-bool-laws: unbound
 ok-bool-nary: unbound
+ok-bool-shared: unbound
+ok-bool-shared-absorb: unbound
+ok-bool-shared-open: unbound
 ok-checked: checked
 ok-explicit: checked
 ok-input-ref: checked
@@ -69,6 +73,11 @@ rej-bool-nary-mid: e.class 11
 rej-bool-ne-true: e.class 21
 rej-bool-push-cond: e.class 20
 rej-bool-push-swap: e.class 20
+rej-bool-shared-ite: e.class 9
+rej-bool-shared-open-wrong: e.class 12
+rej-bool-shared-polar: e.class 11
+rej-bool-shared-sub: e.class 9
+rej-bool-shared-wrong: e.class 56
 rej-bool-split: e.class 17
 rej-bool-xor-parity: e.class 19
 rej-fb-app-result-sort: e.class 6
