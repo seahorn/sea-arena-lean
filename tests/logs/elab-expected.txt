@@ -32,6 +32,8 @@ bad-terms-sort: d.sort 3
 bad-unknown-op: d.arity 2
 bad-unknown-width: f.sort 7
 bad-used: x.used 4
+ok-cmp: elaborated | partial | kept d=54 v=3 e=8 c=0 t=1 f=0 q=1
+ok-cmp-shared: elaborated | partial | kept d=22 v=1 e=3 c=0 t=1 f=0 q=1
 ok-cong: elaborated | partial | kept d=9 v=1 e=1 c=1 t=0 f=0 q=1
 ok-const-array: elaborated | unbound | kept d=6 v=1 e=1 c=1 t=1 f=0 q=1
 ok-const-array-nodomain: elaborated | unbound | kept d=0 v=0 e=0 c=0 t=0 f=0 q=1

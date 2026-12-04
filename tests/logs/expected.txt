@@ -32,6 +32,8 @@ bad-terms-sort: d.sort 3
 bad-unknown-op: d.arity 2
 bad-unknown-width: f.sort 7
 bad-used: x.used 4
+ok-cmp: partial
+ok-cmp-shared: partial
 ok-cong: partial
 ok-const-array: partial
 ok-const-array-nodomain: partial

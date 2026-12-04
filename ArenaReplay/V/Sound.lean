@@ -691,11 +691,11 @@ def FactSound (p : FactIn → Bool) : Prop :=
 /-- The hypothesis of the theorem: every class procedure is sound. -/
 def Procs.Sound (P : Procs) : Prop :=
   (∀ o, ClassSound (P.ac o)) ∧ ClassSound P.lin ∧ ClassSound P.slice ∧ ClassSound P.bool ∧
-    FactSound P.linF ∧ ClassSound P.eval ∧ ClassSound P.subst
+    FactSound P.linF ∧ ClassSound P.eval ∧ ClassSound P.subst ∧ ClassSound P.cmp
 
 /-- The checker without unverified classes needs no hypothesis. -/
 theorem Procs.none_sound : Procs.none.Sound := by
-  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     intro x <;> simp [Procs.none]
 
 /-! ## The checker's state -/
@@ -947,7 +947,15 @@ theorem step_ok {P : Procs} (hP : P.Sound) {c c' : CS} {ls : Nat × EStep} (hc :
         · simp at h
         next hok =>
         simp only [Except.ok.injEq] at h; subst h
-        exact ⟨hc.addFact (f := .eq a b) (hP.2.2.2.2.2.2 ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok hh hsides (by simpa using hok)) _,
+        exact ⟨hc.addFact (f := .eq a b) (hP.2.2.2.2.2.2.1 ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok hh hsides (by simpa using hok)) _,
+          Sub.refl _⟩
+      | cmp =>
+        simp only at h
+        split at h
+        · simp at h
+        next hok =>
+        simp only [Except.ok.injEq] at h; subst h
+        exact ⟨hc.addFact (f := .eq a b) (hP.2.2.2.2.2.2.2 ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok hh hsides (by simpa using hok)) _,
           Sub.refl _⟩
     · simp at h
     · simp at h

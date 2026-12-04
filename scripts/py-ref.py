@@ -6,7 +6,7 @@
 
 Imports the Python checker (--checker PATH) and replays one log without the
 SMT-LIB binding. --scope full runs every rule class; --scope m0 runs only
-cong and eval and counts ac/lin/slice/bool/subst (and f-step lin) as unchecked,
+cong and eval and counts ac/lin/slice/bool/subst/cmp (and f-step lin) as unchecked,
 the scope of the Lean M0 replay. Prints the checker's `key: value` lines
 plus the agreement keys that the Lean replay prints too:
 
@@ -95,7 +95,7 @@ def main():
                 skipped[cls] = skipped.get(cls, 0) + 1
                 return None
             return f
-        for c in ("ac", "lin", "slice", "bool", "subst"):
+        for c in ("ac", "lin", "slice", "bool", "subst", "cmp"):
             if c in ac.RULE_CLASSES:
                 ac.RULE_CLASSES[c] = skip(c)
         ac.ATOM_CLASSES["lin"] = skip("fact.lin")

@@ -14,6 +14,10 @@ import ArenaReplay
 #print axioms ArenaReplay.V.linF_sound
 #print axioms ArenaReplay.V.bool_sound
 #print axioms ArenaReplay.V.subst_sound
+#print axioms ArenaReplay.V.cmp_sound
+#print axioms ArenaReplay.V.crun_final
+#print axioms ArenaReplay.V.cexplore_covers
+#print axioms ArenaReplay.V.cAtom_ok
 #print axioms ArenaReplay.V.eqh_ok
 #print axioms ArenaReplay.V.hyp_ok
 #print axioms ArenaReplay.V.pushTop_ok

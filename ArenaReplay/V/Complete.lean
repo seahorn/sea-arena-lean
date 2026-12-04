@@ -1060,7 +1060,7 @@ theorem fallbackF_complete (sat : SatOracle) (hO : OracleComplete sat) (x : Fact
 
 /-- With the fallback on and complete oracles, every procedure of
 `Procs.vcheckWith` accepts every true step on a well-formed state: an e
-step of any class (ac(op), lin, slice, bool, subst, and eval, whose steps the
+step of any class (ac(op), lin, slice, bool, subst, cmp, and eval, whose steps the
 evaluator rejects go to `eval`) and an f step of the right shape over
 bit-vectors of one width. The class procedures in front and their
 configuration (`fast`, `boolDepth`) do not matter. -/
@@ -1069,7 +1069,8 @@ theorem vcheckWith_complete (sat : String → SatOracle) (hO : ∀ k, OracleComp
     (∀ x : ClassIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view → EqN x.store x.a x.b →
       (∀ o, (Procs.vcheckWith sat cfg).ac o x = true) ∧ (Procs.vcheckWith sat cfg).lin x = true ∧
       (Procs.vcheckWith sat cfg).slice x = true ∧ (Procs.vcheckWith sat cfg).bool x = true ∧
-      (Procs.vcheckWith sat cfg).eval x = true ∧ (Procs.vcheckWith sat cfg).subst x = true) ∧
+      (Procs.vcheckWith sat cfg).eval x = true ∧ (Procs.vcheckWith sat cfg).subst x = true ∧
+      (Procs.vcheckWith sat cfg).cmp x = true) ∧
     (∀ x : FactIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
       (x.args.size, x.ints.size) = atomShape x.k → bvOneWidth x.store x.args.toList = true →
       AtomHolds x.store x.k x.args x.ints → (Procs.vcheckWith sat cfg).linF x = true) := by
@@ -1091,7 +1092,7 @@ theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete
     (hV : readView c.store c.facts line view.toList {} = .ok V) (heq : EqN c.store a b) :
     ∃ c', step (Procs.vcheckWith sat cfg) c (line, .e a b cls rule hints adv view) = .ok c' := by
   have hVok := readView_ok hc.facts (ViewOk.empty _) hV
-  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6⟩ := (vcheckWith_complete sat hO cfg hfb).1
+  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7⟩ := (vcheckWith_complete sat hO cfg hfb).1
     ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok heq
   unfold step
   simp only [hq, Bool.false_eq_true, ↓reduceIte, CS.node, ha, hb, hs, bne_self_eq_false, hh,
@@ -1105,5 +1106,6 @@ theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete
   | slice => simp [hc3]
   | bool => simp [hc4]
   | subst => simp [hc6]
+  | cmp => simp [hc7]
 
 end ArenaReplay.V

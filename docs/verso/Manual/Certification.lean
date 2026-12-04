@@ -308,7 +308,7 @@ unchecked:
 binding: 1 roots; input q.in.terms, output q.out.terms
 claim: q.in.terms is equivalent to q.out.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
 verdict: checked
-fallback: sat-calls=4 unsat=3 limit-hit=0 max-conflicts=16 time=0.036 by-class: ac=1 lin=1 slice=0 bool=0 subst=2 eval=0 fact=0
+fallback: sat-calls=4 unsat=3 limit-hit=0 max-conflicts=16 time=0.036 by-class: ac=1 lin=1 slice=0 bool=0 subst=2 cmp=0 eval=0 fact=0
 ```
 
 _Theorem._ Soundness holds for every oracle, whatever it answers:

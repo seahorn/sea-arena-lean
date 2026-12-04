@@ -390,7 +390,7 @@ a term equal to that root.
 
 The class of an `e` step is its `class` field when that is a nonempty
 string, else the first dot-separated component of `rule`. It is one of
-`cong`, `eval`, `ac(op)`, `lin`, `slice`, `bool`, `subst` (a lower-case
+`cong`, `eval`, `ac(op)`, `lin`, `slice`, `bool`, `subst`, `cmp` (a lower-case
 name with an optional parenthesized parameter). Another class is
 `e.rule-unknown`, unless the step's rule label is given to
 `--allow-unchecked`: then the step is trusted and counted, and the
@@ -419,6 +419,9 @@ docs/Proof.md and then a SAT fallback within its conflict limit.
   of an equation into an `ite`.
 - `subst`: and(a_1..a_n) = and(b_1..b_n) by substitution of the defining
   conjunct a_k, k given by `adv`.
+- `cmp`: not / and / or of comparisons (an order, `=` or `distinct`) of
+  numerals with views of one base term t (t, t plus a numeral, an
+  extract of either), decided over every value of t.
 
 docs/Proof.md, "The verified classes", states each procedure as the
 certified checker runs it on an elaborated log. `sea-arena-replay`
@@ -536,7 +539,7 @@ its sides. So no fact relates `255 : bv8` to `255 : bv16`.
 
 The class of an `e` step is one of `ac(op)` (op one of `and`, `or`,
 `xor`, `bvadd`, `bvmul`, `bvand`, `bvor`, `bvxor`), `lin`, `slice`,
-`bool`, `subst`, `eval`; of an `f` step, `lin`. Anything else is
+`bool`, `subst`, `cmp`, `eval`; of an `f` step, `lin`. Anything else is
 `el.class`: congruence is not a class here (it is `c` and `t` steps), and
 there is no unchecked label.
 
@@ -616,7 +619,7 @@ reads the files for the sorts they fix and for the input by reference.
 None of the tools replays the rewriter's rule programs (`rules`, `rid`,
 `bind`).
 
-- `sea-arena-echeck` checks only `eval`; it counts ac/lin/slice/bool/subst
+- `sea-arena-echeck` checks only `eval`; it counts ac/lin/slice/bool/subst/cmp
   `e` steps and `f` steps without checking them (verdict `partial`).
 - `sea-arena-elab` does not bind `q` to the term files either.
 - `sea-arena-echeck` accepts a foreign `d` step without arguments in an

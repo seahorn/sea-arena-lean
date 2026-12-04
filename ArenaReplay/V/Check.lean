@@ -10,7 +10,7 @@ that runs (`sea-arena-vcheck`) and the code the soundness theorem
 The checker keeps a node store (id -> the node's term and argument ids),
 the table of facts (fact id -> an equality of two nodes, or an f atom) and
 the memo of eval values. Every step is checked locally against the cited
-facts (docs/ElaboratedLog.md). The classes ac, lin, slice, bool and subst are
+facts (docs/ElaboratedLog.md). The classes ac, lin, slice, bool, subst and cmp are
 parameters (`Procs`): their soundness is a hypothesis of the theorem
 (`Procs.Sound`), discharged per class by M3. The class eval is built in
 and proved: it evaluates by the semantics' own operator table
@@ -258,7 +258,7 @@ structure FactIn where
 /-- The class of an e step. -/
 inductive EClass where
   | ac (o : Op)
-  | lin | slice | bool | eval | subst
+  | lin | slice | bool | eval | subst | cmp
   deriving Inhabited
 
 /-- The class procedures that are parameters of the checker. `verified`
@@ -274,6 +274,8 @@ structure Procs where
   linF : FactIn → Bool
   /-- the class subst (substitution of a defining conjunct) -/
   subst : ClassIn → Bool := fun _ => false
+  /-- the class cmp (comparisons of one base term with numerals) -/
+  cmp : ClassIn → Bool := fun _ => false
   /-- eval-labelled steps the built-in evaluator (`ev`) rejects (M5: the
   fallback; none by default) -/
   eval : ClassIn → Bool := fun _ => false
@@ -286,12 +288,12 @@ structure Procs where
 /-- Accepts every class step (the classes are counted, not checked). -/
 def Procs.unverified : Procs :=
   { ac := fun _ _ => true, lin := fun _ => true, slice := fun _ => true, bool := fun _ => true,
-    linF := fun _ => true, subst := fun _ => true }
+    linF := fun _ => true, subst := fun _ => true, cmp := fun _ => true }
 
 /-- Rejects every class step: the checker without hypotheses. -/
 def Procs.none : Procs :=
   { ac := fun _ _ => false, lin := fun _ => false, slice := fun _ => false, bool := fun _ => false,
-    linF := fun _ => false, subst := fun _ => false }
+    linF := fun _ => false, subst := fun _ => false, cmp := fun _ => false }
 
 /-- P with the procedures of the classes it does not call verified
 replaced by rejection. -/
@@ -300,12 +302,13 @@ def Procs.restrict (P : Procs) : Procs :=
     slice := fun x => P.verified .slice && P.slice x, bool := fun x => P.verified .bool && P.bool x,
     linF := fun x => P.verifiedF && P.linF x, eval := fun x => P.verified .eval && P.eval x,
     subst := fun x => P.verified .subst && P.subst x,
+    cmp := fun x => P.verified .cmp && P.cmp x,
     verified := P.verified, verifiedF := P.verifiedF,
     withFallback := P.withFallback }
 
 def EClass.name : EClass → String
   | .ac o => s!"ac({((Op.byWord.find? (·.2 == o)).map (·.1)).getD "?"})" | .lin => "lin" | .slice => "slice" | .bool => "bool" | .eval => "eval"
-  | .subst => "subst"
+  | .subst => "subst" | .cmp => "cmp"
 
 /-- The verb of a class rejection: the class alone, or the class and the
 fallback behind it. -/
@@ -448,6 +451,7 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
           let ok := match cls with
             | .ac o => P.ac o inp | .lin => P.lin inp | .slice => P.slice inp | .bool => P.bool inp
             | .subst => P.subst inp
+            | .cmp => P.cmp inp
             | .eval => false
           if !ok then .error (rej line "e.class" s!"e {c.facts.size}: class {cls.name}{fbRej P}the step")
           else .ok { c.addFact (.eq a b) with

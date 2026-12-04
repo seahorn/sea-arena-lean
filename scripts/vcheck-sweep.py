@@ -78,7 +78,7 @@ def main():
           % (len(res), ok_e, ok_v, len(diff), " ".join(diff[:10])))
     print("time.check total: echeck %.2f s  vcheck %.2f s" % (te, tv))
     print("fallback: sat-calls %d in %d logs" % (sum(r[5] for r in res), sum(1 for r in res if r[5])))
-    keys = ("limit-hit", "ac", "lin", "slice", "bool", "subst", "eval", "fact")
+    keys = ("limit-hit", "ac", "lin", "slice", "bool", "subst", "cmp", "eval", "fact")
     print("fallback: " + " ".join("%s=%d" % (k, sum(r[6].get(k, 0) for r in res)) for k in keys))
     print("time.check largest: echeck %.3f s (%s)  vcheck %.3f s (%s)" % (me + mv))
     return 0 if not diff and ok_v == len(res) else 1

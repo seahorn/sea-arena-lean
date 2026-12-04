@@ -503,6 +503,45 @@ def walkSubst (s : St) (a b : UInt32) (adv : Array Int) (w : Walk) : Walk := Id.
     else w := (w.markL x).markL y
   return w
 
+/-- cmp (arena-check.py `check_cmp`): not / and / or read as structures
+down to the atoms; an atom (an order, = or distinct) as a structure, its
+numeral as a literal, its other argument as cmp_atom reads it: an extract
+as a structure over its argument, a bvadd of a node and one numeral as a
+structure (the numeral a literal), the base a leaf. -/
+def walkCmp (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
+  let mut w := w
+  let mut stack := #[a, b]
+  let isCmp (o : UInt8) : Bool := o == Op.eq || o == Op.distinct || (Op.bvult ≤ o && o ≤ Op.bvsge)
+  -- a bvadd of two with exactly one numeral: read as base + offset
+  let baseAdd (q : UInt32) : Bool :=
+    opOf s q == Op.bvadd && arityOf s q == 2 && (hasConst s (cargOf s q 0) != hasConst s (cargOf s q 1))
+  while h : stack.size > 0 do
+    let n := stack[stack.size - 1]
+    stack := stack.pop
+    let o := opOf s n
+    if hasConst s n then w := w.markL n
+    else if o == Op.not || o == Op.and || o == Op.or then
+      let (nw, w') := w.mark n RI
+      w := w'
+      if nw then
+        for j in [0:arityOf s n] do stack := stack.push (cargOf s n j)
+    else if isCmp o && arityOf s n == 2 then
+      w := (w.mark n RI).2
+      for j in [0:2] do
+        let y := cargOf s n j
+        if hasConst s y then w := w.markL y
+        else
+          let q ← if opOf s y == Op.extract && arityOf s y == 1 then
+              w := (w.mark y RI).2
+              pure (cargOf s y 0)
+            else pure y
+          if baseAdd q then
+            w := (w.mark q RI).2
+            w := (w.markL (cargOf s q 0)).markL (cargOf s q 1)
+          else w := w.markL q
+    else w := w.markL n
+  return w
+
 /-- The view triples of a class step from its walk: each node's handle and
 the fact node = handle, where they differ. A node whose class has a
 constant reads as the class's literal node (unless N); a node whose
@@ -572,7 +611,7 @@ def acParam (label : String) : String :=
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 /-- The class an e step has in the elaborated log: `ac(op)`, `lin`,
-`slice`, `bool`, `subst` or `eval` (a closed list, docs/ElaboratedLog.md). -/
+`slice`, `bool`, `subst`, `cmp` or `eval` (a closed list, docs/ElaboratedLog.md). -/
 def classOut (st : Step) : String :=
   match St.ruleClass st with
   | some "ac" => s!"ac({acParam (classLabel st)})"
@@ -615,6 +654,8 @@ def viewE (s : St) (el : El) (st : Step) (cls : String) : Array UInt32 × El := 
     w := walkEval s #[a, b] w
   else if cls == "subst" then
     w := walkSubst s a b st.adv w
+  else if cls == "cmp" then
+    w := walkCmp s a b w
   else return (#[], el)
   viewOf s el w (cls != "eval") (cls != "eval")
 

@@ -9,7 +9,7 @@
 The design check of docs/ElaboratedLog.md, "Class steps": every class step
 of an elaborated log names the terms it is about only through its view, and
 a class must decide it comparing nodes by identity. This script runs the
-reference checker's classes (ac, lin, slice, bool, subst, eval; lin of f steps)
+reference checker's classes (ac, lin, slice, bool, subst, cmp, eval; lin of f steps)
 on exactly that: a checker object whose union-find is the view (find(n) is
 the view's handle of n, else n), whose class constants are the literals of
 the handles, whose current and d arguments of a handle are its d arguments

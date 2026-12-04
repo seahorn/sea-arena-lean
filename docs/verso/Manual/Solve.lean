@@ -203,7 +203,7 @@ unchecked:
 binding: 1 roots; input q.in.terms, output q.out.terms
 claim: q.in.terms is equivalent to q.out.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
 verdict: checked
-fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0
 ```
 
 and the output is trivially unsatisfiable, with a one-step proof:
