@@ -35,7 +35,12 @@ only root) is a free definition whose model comes only from the extension, so --
 reject it. unsat-dupatom and unsat-dupatom-self repeat an atom line (one atom for the name and
 sort), and sat-chainrev has definitions that are chained in the opposite order to the file.
 Every run passes --self-check: the CNF the loop simplified must equal `V.simplify` of its steps
-(the CNF of the theorem `solve_unsat_sound_units`), else the solver exits 2 with an internal error."""
+(the CNF of the theorem `solve_unsat_sound_units`), else the solver exits 2 with an internal error.
+
+The last step runs tests/solve/edge/Edge.lean (`lake env lean`, from the repo root): the untrusted search
+(`bcpTrail`, `findEquivs`) and `V.reduceBy`, `V.substBy` on edge CNFs (empty CNF or clause, duplicate
+binaries, tautologies, repeated units, large variables, variable 0, an equivalence chain). Its stdout (the
+trail, the conflict, the equivalences with their cited clause indices) must equal tests/solve/edge/expected.txt."""
 import re
 import os
 import subprocess
@@ -106,5 +111,12 @@ good = p.returncode == 20 and "verdict: unsat" in p.stdout and "cadical:" not in
 n += 1
 bad += 0 if good else 1
 print(f"{'ok ' if good else 'BAD'} unsat-shl with SEA_ARENA_CADICAL=/nonexistent: no lookup (rc {p.returncode})")
+# edge CNFs for the untrusted search: exact output
+p = subprocess.run(["lake", "env", "lean", os.path.join("tests", "solve", "edge", "Edge.lean")],
+                   capture_output=True, text=True, cwd=ROOT)
+good = p.returncode == 0 and p.stdout == open(os.path.join(DIR, "edge", "expected.txt")).read()
+n += 1
+bad += 0 if good else 1
+print(f"{'ok ' if good else 'BAD'} edge/Edge.lean: output equals edge/expected.txt (rc {p.returncode})")
 print(f"solve tests: {n - bad}/{n} pass")
 sys.exit(1 if bad else 0)
