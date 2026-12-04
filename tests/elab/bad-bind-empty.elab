@@ -1,0 +1,14 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":100,"op":"atom","sort":"bool","text":"p","args":[]}
+{"t":"d","id":1,"op":"num","sort":"bv8","val":"3","args":[]}
+{"t":"d","id":0,"op":"ite","sort":"bv8","args":[100,1,1]}
+{"t":"d","id":2,"op":"num","sort":"bv8","val":"1","args":[]}
+{"t":"d","id":3,"op":"bvadd","sort":"bv8","args":[0,2]}
+{"t":"d","id":4,"op":"atom","sort":"bv8","text":"w","args":[]}
+{"t":"d","id":5,"op":"=","sort":"bool","args":[3,4]}
+{"t":"e","a":0,"b":1,"class":"bool","rule":"bool.ite-same"}
+{"t":"d","id":6,"op":"num","sort":"bv8","val":"4","args":[]}
+{"t":"e","a":3,"b":6,"class":"eval","rule":"eval.fold","view":[0,1,0]}
+{"t":"d","id":7,"op":"=","sort":"bool","args":[6,4]}
+{"t":"c","a":5,"b":7,"args":[1,-1]}
+{"t":"q","in":[],"out":[],"by":[]}

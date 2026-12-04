@@ -1,0 +1,10 @@
+# Logs on which the Python reference differs from M0 by design; the Python
+# comparison is skipped for them.
+#
+# bad-foreign-sort, bad-other-bool: an older arena-check.py differs (it did not count a foreign symbol's result sort as part of its identity, nor `other` as a known sort). Drop these entries once every reference in use has the fix.
+bad-foreign-sort
+bad-other-bool
+# bad-unknown-width: an f step over a node of sort ? (legacy binding only;
+# the terms binding fixes every ?). M0 gives such a node no width (f.sort);
+# the reference reads its class's sort (node_width) and accepts.
+bad-unknown-width

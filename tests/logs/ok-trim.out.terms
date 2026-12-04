@@ -1,0 +1,7 @@
+sea-terms 1
+; the claim of ok-trim.log: the output
+4 num bv8 0
+1 atom bv8 "y"
+8 bvadd bv8 4 1
+9 = bool 8 1
+assert 9

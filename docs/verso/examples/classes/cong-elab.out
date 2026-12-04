@@ -1,0 +1,7 @@
+$ sea-arena-elab --input cong.in.terms --output cong.out.terms cong.log -o cong.elab
+input: steps d=9 e=4 x=8 merges=0 f=0 bytes=1190
+elab.all: d=9 v=2 e=4 c=1 t=1 f=0 q=1
+elab.kept: d=9 v=1 e=3 c=1 t=1 f=0 q=1
+elab.views: steps=4 entries=2
+elab.bytes: 953
+verdict: elaborated

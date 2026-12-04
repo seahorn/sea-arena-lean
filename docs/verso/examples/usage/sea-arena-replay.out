@@ -1,0 +1,3 @@
+$ sea-arena-replay
+usage: sea-arena-replay [--allow-unchecked LABEL]... [--parse-only] [--input IN.terms --output OUT.terms] LOG
+       sea-arena-replay --version

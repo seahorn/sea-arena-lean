@@ -1,0 +1,4 @@
+sea-terms 1
+0 atom bool "p"
+1 app bool "c"
+assert 0

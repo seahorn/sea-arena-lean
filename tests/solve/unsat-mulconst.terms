@@ -1,0 +1,12 @@
+sea-terms 1
+0 atom bv64 "x"
+1 num bv64 1
+2 bvmul bv64 0 1
+3 num bv64 4
+4 bvmul bv64 0 3
+5 num bv64 2
+6 bvshl bv64 0 5
+7 distinct bool 4 6
+8 distinct bool 2 0
+9 or bool 7 8
+assert 9

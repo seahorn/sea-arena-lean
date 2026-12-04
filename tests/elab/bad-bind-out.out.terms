@@ -1,0 +1,6 @@
+sea-terms 1
+; the claim of ok-explicit.elab: the output
+6 num bv8 5
+4 atom bv8 "w"
+7 = bool 6 4
+assert 7

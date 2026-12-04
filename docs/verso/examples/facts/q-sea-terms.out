@@ -1,0 +1,4 @@
+$ sea-terms q.terms --rewrite=dag --arena-log=q
+input: q.terms format=terms roots=1
+rewrite: policy=dag fired=2 nodes-before=9 nodes-after=8
+arena-log: q steps=23

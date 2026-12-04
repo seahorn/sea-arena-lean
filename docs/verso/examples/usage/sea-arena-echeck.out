@@ -1,0 +1,5 @@
+$ sea-arena-echeck
+usage: sea-arena-echeck --input IN.terms --output OUT.terms ELAB_LOG
+       sea-arena-echeck --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound)
+       sea-arena-echeck --version
+       exit code: 0 partial, 1 rejected, 2 usage or unreadable file, 3 unbound (no claim)

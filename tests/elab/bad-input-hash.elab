@@ -1,0 +1,8 @@
+{"t":"arena-elab","version":1,"input":"ok-input-ref.in.terms","input-hash":"sha256:6a5f704051eb52a818e9bbca9347ab5840df8a6116b4d83b00dba221ae72f75e"}
+{"t":"d","id":5,"op":"num","sort":"bv8","val":"4","args":[]}
+{"t":"d","id":6,"op":"num","sort":"bv8","val":"1","args":[]}
+{"t":"e","a":0,"b":6,"class":"bool","rule":"bool.ite-same"}
+{"t":"e","a":2,"b":5,"class":"eval","rule":"eval.fold","view":[0,6,0]}
+{"t":"d","id":7,"op":"=","sort":"bool","args":[5,3]}
+{"t":"c","a":4,"b":7,"args":[1,-1]}
+{"t":"q","in":[4],"out":[7],"by":[2]}

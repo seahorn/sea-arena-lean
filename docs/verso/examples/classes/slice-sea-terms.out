@@ -1,0 +1,4 @@
+$ sea-terms slice.terms --rewrite=dag --arena-log=slice
+input: slice.terms format=terms roots=1
+rewrite: policy=dag fired=1 nodes-before=6 nodes-after=3
+arena-log: slice steps=11

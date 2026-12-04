@@ -1,0 +1,4 @@
+$ sea-arena-vcheck --input q.in.terms --output bad.out.terms q.elab
+error: [q.bind-out] line 22 q: the output roots are not the output file's roots (as trees, in order)
+verdict: rejected
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0

@@ -1,0 +1,4 @@
+sea-terms 1
+0 atom bv99999999999 "x"
+1 = bool 0 0
+assert 1

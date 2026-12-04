@@ -1,0 +1,51 @@
+sea-terms 1
+0 atom bool "p"
+1 atom bool "q"
+2 atom bool "r"
+3 atom bv8 "x"
+4 atom bv8 "y"
+5 => bool 0 1
+6 not bool 0
+7 or bool 6 1
+8 iff bool 5 7
+9 not bool 8
+10 xor bool 0 1
+11 iff bool 0 1
+12 not bool 11
+13 distinct bool 10 12
+14 ite bool 0 1 2
+15 and bool 0 1
+16 and bool 6 2
+17 or bool 15 16
+18 distinct bool 14 17
+19 bvult bool 3 4
+20 bvugt bool 4 3
+21 distinct bool 19 20
+22 bvule bool 3 4
+23 bvuge bool 4 3
+24 distinct bool 22 23
+25 bvslt bool 3 4
+26 bvsgt bool 4 3
+27 distinct bool 25 26
+28 bvsle bool 3 4
+29 bvslt bool 4 3
+30 not bool 29
+31 distinct bool 28 30
+32 bvsge bool 3 4
+33 and bool 32 25
+34 = bool 3 4
+35 distinct bool 3 4
+36 not bool 35
+37 distinct bool 34 36
+38 = bool 0 1
+39 = bool 38 10
+40 bvult bool 4 3
+41 and bool 19 40
+42 xor bool 0 1 2 10 2
+47 false bool
+43 not bool 47
+44 xor bool 42 43
+45 true bool
+46 xor bool 44 45
+48 or bool 47 9 13 18 21 24 27 31 33 37 39 41 46
+assert 48

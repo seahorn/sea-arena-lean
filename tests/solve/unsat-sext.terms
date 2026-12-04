@@ -1,0 +1,23 @@
+sea-terms 1
+0 atom bv8 "x"
+1 sign_extend bv16 0
+2 num bv8 0
+3 bvslt bool 0 2
+4 num bv8 255
+6 ite bv8 3 4 2
+7 concat bv16 6 0
+8 distinct bool 1 7
+9 extract bv1 15 15 1
+10 extract bv1 7 7 0
+11 distinct bool 9 10
+12 sign_extend bv8 0
+13 distinct bool 12 0
+15 atom bv1 "b"
+16 sign_extend bv3 15
+17 num bv3 7
+18 num bv3 0
+19 distinct bool 16 17
+20 distinct bool 16 18
+21 and bool 19 20
+14 or bool 8 11 13 21
+assert 14

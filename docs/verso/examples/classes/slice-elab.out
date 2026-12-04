@@ -1,0 +1,7 @@
+$ sea-arena-elab --input slice.in.terms --output slice.out.terms slice.log -o slice.elab
+input: steps d=6 e=1 x=3 merges=0 f=0 bytes=623
+elab.all: d=6 v=1 e=1 c=0 t=0 f=0 q=1
+elab.kept: d=6 v=1 e=1 c=0 t=0 f=0 q=1
+elab.views: steps=1 entries=0
+elab.bytes: 562
+verdict: elaborated

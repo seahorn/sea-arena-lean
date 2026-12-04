@@ -1,0 +1,12 @@
+sea-terms 1
+; the claim of ok-cong.log: the input
+10 atom bv8 "w"
+11 atom bool "p"
+12 atom bool "q"
+0 ite bv8 11 10 10
+1 atom bv8 "y"
+2 bvadd bv8 0 1
+3 ite bv8 12 10 10
+4 bvadd bv8 3 1
+5 = bool 2 4
+assert 5

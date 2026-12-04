@@ -1,0 +1,5 @@
+{"t":"arena-elab","version":1}
+{"t": "d", "id": 0, "op": "atom", "sort": "bool", "text": "p", "args": []}
+{"t": "d", "id": 1, "op": "atom", "sort": "bool", "text": "q", "args": []}
+{"t": "d", "id": 2, "op": "iff", "sort": "bool", "args": [0, 1]}
+{"t": "q", "in": [2], "out": [2], "by": [-1]}

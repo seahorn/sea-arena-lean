@@ -1,0 +1,62 @@
+-- SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+import VersoManual
+import Manual.Overview
+import Manual.Walk
+import Manual.Formats
+import Manual.Certification
+import Manual.Solve
+import Manual.Reference
+
+open Verso.Genre Manual
+
+#doc (Manual) "sea-arena-lean: certified checking of SMT rewrites" =>
+%%%
+shortTitle := "sea-arena-lean"
+%%%
+
+![The sea-arena-lean logo: a seahorse in an arena](logo.svg)
+
+Before a bit-vector query reaches an SMT solver, a rewriter usually
+simplifies it. It folds constants, normalizes sums, substitutes defined
+variables and pushes equations into `ite`s. One wrong rule changes the
+answer, and the solver has no way to notice.
+
+sea-arena-lean takes the rewriter out of the trusted base. The rewriter
+writes a certificate while it works. sea-arena-lean checks the certificate
+with a checker whose soundness is a theorem in Lean, and reports whether
+the rewritten query is equivalent to the original one. A wrong rule then
+yields a rejected certificate, not a wrong answer.
+
+The rewriter is the arena rewriter of
+[sea-mlir](https://github.com/seahorn/sea-mlir), a DAG-aware term rewriter
+for bit-vector queries, written in C++ and not trusted; it will be in a
+later sea-mlir release. sea-arena-lean has
+three tools for its certificates and one for the queries themselves:
+
+* `sea-arena-elab`, an untrusted elaborator, turns the rewriter's log into
+  an _elaborated log_ that states every equality the check needs;
+* `sea-arena-vcheck`, the verified checker, decides each step of the
+  elaborated log with a procedure that has a soundness theorem, and falls
+  back to a SAT solver, whose answer it checks, for anything else;
+* `sea-arena-solve`, a certified back end, decides a query with Lean's
+  verified bit-blaster and LRAT checker, and checks satisfying assignments
+  against the semantics.
+
+The manual starts with the reasons for all this, then follows one small
+rewrite through every tool. The middle chapters describe the file formats
+and what exactly is proved. The last two cover the back end and the
+command-line reference.
+
+{include 1 Manual.Overview}
+
+{include 1 Manual.Walk}
+
+{include 1 Manual.Formats}
+
+{include 1 Manual.Certification}
+
+{include 1 Manual.Solve}
+
+{include 1 Manual.Reference}

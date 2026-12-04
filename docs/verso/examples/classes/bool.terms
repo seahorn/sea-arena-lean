@@ -1,0 +1,8 @@
+sea-terms 1
+; ite(c, 1, 2) = 1
+0 atom bool "c"
+1 num bv8 1
+2 num bv8 2
+3 ite bv8 0 1 2
+4 = bool 3 1
+assert 4

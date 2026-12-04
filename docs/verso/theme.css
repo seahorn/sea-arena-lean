@@ -1,0 +1,46 @@
+/*
+ * The manual in the look of the sea-mlir documentation (light scheme).
+ * Only Verso's --verso-* custom properties are set, plus the color of prose
+ * links; check.py fails when Verso stops using one of the properties.
+ * Verso v4.35.0 has no dark mode, so neither has this.
+ *
+ * Fonts: Inter and JetBrains Mono, as on the sea-mlir site, with system
+ * fallbacks when Google Fonts cannot be reached.
+ */
+@import url("https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,700,700i%7CJetBrains+Mono:400,400i,700,700i&display=fallback");
+
+:root {
+  --verso-text-font-family: Inter, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --verso-structure-font-family: var(--verso-text-font-family);
+  --verso-code-font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --verso-text-color: #16191e;
+  --verso-structure-color: #0a2f45;
+  --verso-code-color: #23272e;
+  --verso-link-color: #1c6f91;
+
+  --verso-selected-color: #e3f3f8;
+  --verso-code-hover-bg-color: #e3f3f8;
+
+  --verso-toc-background-color: #ffffff;
+  --verso-toc-border-color: #e4e6ea;
+  --verso-toc-resize-handle-color: #8b919b;
+
+  --verso-tooltip-color: #16191e;
+  --verso-tooltip-bg-color: #f5f6f8;
+  --verso-tooltip-border-color: #e4e6ea;
+  --verso-tooltip-separator-color: #e4e6ea;
+}
+
+/* Verso v4.35.0 uses --verso-link-color only for focus outlines. */
+a {
+  color: var(--verso-link-color);
+}
+
+/* The logo on the title page. */
+img[alt="The sea-arena-lean logo: a seahorse in an arena"] {
+  display: block;
+  width: 160px;
+  height: 160px;
+  margin: 0.5rem 0 1.5rem 0;
+}

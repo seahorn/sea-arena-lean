@@ -1,0 +1,4 @@
+$ sea-terms cong.terms --rewrite=dag --arena-log=cong
+input: cong.terms format=terms roots=1
+rewrite: policy=dag fired=4 nodes-before=7 nodes-after=1
+arena-log: cong steps=22

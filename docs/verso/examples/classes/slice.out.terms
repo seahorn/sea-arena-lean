@@ -1,0 +1,5 @@
+sea-terms 1
+1 atom bv8 "y"
+4 atom bv8 "z"
+5 = bool 1 4
+assert 5

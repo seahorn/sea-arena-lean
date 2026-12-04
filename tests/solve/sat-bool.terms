@@ -1,0 +1,11 @@
+sea-terms 1
+0 atom bool "p"
+1 atom bool "q"
+2 atom bv4 "x"
+3 num bv4 9
+4 bvult bool 3 2
+5 and bool 0 4
+6 not bool 1
+7 ite bool 0 6 1
+assert 5
+assert 7

@@ -1,0 +1,9 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bv16","text":"y","args":[]}
+{"t":"d","id":2,"op":"num","sort":"bv16","val":"0","args":[]}
+{"t":"d","id":3,"op":"zero_extend","sort":"bv16","args":[0]}
+{"t":"d","id":4,"op":"f","opaque":true,"sort":"bv8","args":[0]}
+{"t":"d","id":5,"op":"f","opaque":true,"sort":"bv8","args":[3]}
+{"t":"e","a":4,"b":5,"class":"lin","rule":"fb.app-sorts"}
+{"t":"q","in":[],"out":[],"by":[]}

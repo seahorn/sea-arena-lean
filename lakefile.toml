@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+name = "sea-arena-lean"
+version = "0.1.0"
+defaultTargets = ["ArenaReplay", "sea-arena-replay", "sea-arena-elab", "sea-arena-echeck", "sea-arena-vcheck", "sea-arena-solve"]
+
+[[lean_lib]]
+name = "ArenaReplay"
+
+[[lean_exe]]
+name = "sea-arena-replay"
+root = "Main"
+
+[[lean_exe]]
+name = "sea-arena-elab"
+root = "ElabMain"
+
+[[lean_exe]]
+name = "sea-arena-echeck"
+root = "ECheckMain"
+
+[[lean_exe]]
+name = "sea-arena-vcheck"
+root = "VCheckMain"
+
+[[lean_exe]]
+name = "sea-arena-solve"
+root = "SolveMain"

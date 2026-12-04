@@ -1,0 +1,5 @@
+sea-terms 1
+5 num bv8 4
+3 num bv8 1
+7 = bool 5 3
+assert 7

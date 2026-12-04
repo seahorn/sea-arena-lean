@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# REUSE.toml: licensing of the files that carry no SPDX header of their
+# own (https://reuse.software/spec-3.3/). Every other file carries the
+# two-line SPDX header; `scripts/spdx.py --check` (`just spdx`) checks it,
+# reading the paths below as its exclusions.
+version = 1
+
+# Markdown, YAML and JSON (the manual's lake manifest included), the toolchain pins, the manual's example fixtures and style sheet, and the test inputs (logs,
+# term files and expected outputs, which cannot carry comments: term files
+# are bound by their hash, logs and expected files name line numbers).
+[[annotations]]
+path = [
+  "**.md",
+  "**.yaml",
+  "**.yml",
+  "**.json",
+  "**.svg",
+  "**.png",
+  "LICENSE",
+  "lean-toolchain",
+  "**/lean-toolchain",
+  "docs/verso/examples/**",
+  "docs/verso/theme.css",
+  "tests/**",
+]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The sea-mlir Authors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"

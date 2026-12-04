@@ -1,0 +1,139 @@
+# SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# Build, the axioms check and the tests (job build-test), and the manual
+# (job manual, in parallel), with the Lean
+# toolchain alone: the CaDiCaL of the fallback and of sea-arena-solve is
+# the binary shipped with the toolchain, and the examples check of the
+# manual reruns only the Lean tools against the committed transcripts. No
+# sea-mlir: the differential against its Python reference checker is
+# skipped (ARENA_CHECK and SEA_MLIR are unset).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Cache the Lean toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+
+      - name: Install elan and the pinned toolchain
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
+              | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the Lean build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('**/*.lean', 'lakefile.toml') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-
+
+      - name: Install just
+        run: sudo apt-get update && sudo apt-get install -y just
+
+      - name: Show the toolchain
+        run: |
+          lean --version
+          test -x "$(dirname "$(elan which lean)")/cadical"
+
+      - name: Build
+        run: lake build
+
+      - name: Version matches lakefile.toml
+        run: |
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)
+          for t in replay elab echeck vcheck solve; do
+            got=$(.lake/build/bin/sea-arena-$t --version | head -1 | cut -d' ' -f2)
+            test "$got" = "$want" || { echo "sea-arena-$t --version: $got, lakefile.toml: $want"; exit 1; }
+          done
+
+      - name: SPDX headers
+        run: just spdx
+
+      - name: Axioms
+        run: just axioms
+
+      - name: Tests
+        run: just test
+
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Cache the Lean toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+
+      - name: Install elan and the pinned toolchain
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
+              | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the Lean build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('**/*.lean', 'lakefile.toml') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-
+
+      - name: Show the toolchain
+        run: lean --version
+
+      - name: Build the tools
+        run: lake build
+
+      - name: Restore the manual's packages and build
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            docs/verso/.lake/packages
+            docs/verso/.lake/build
+          key: verso-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'docs/verso/lean-toolchain', 'docs/verso/lakefile.lean', 'docs/verso/lake-manifest.json') }}
+
+      - name: Manual (build, examples check)
+        run: python3 docs/verso/build.py
+
+      - name: Save the manual's packages and build
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            docs/verso/.lake/packages
+            docs/verso/.lake/build
+          key: verso-${{ runner.os }}-${{ hashFiles('lean-toolchain', 'docs/verso/lean-toolchain', 'docs/verso/lakefile.lean', 'docs/verso/lake-manifest.json') }}
+
+      - name: Manual (check the rendered site)
+        run: python3 docs/verso/check.py
+
+      - name: Upload the manual
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: manual-html
+          path: docs/verso/_out/html-single
+          if-no-files-found: error

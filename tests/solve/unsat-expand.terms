@@ -1,0 +1,49 @@
+sea-terms 1
+0 atom bv16 "x"
+1 atom bv16 "y"
+2 num bv16 3
+3 bvmul bv16 0 2
+4 bvadd bv16 0 0 0
+5 distinct bool 3 4
+6 extract bv8 15 8 0
+7 extract bv8 7 0 0
+8 concat bv16 6 7
+9 distinct bool 8 0
+10 bvsub bv16 0 1
+11 bvadd bv16 10 1
+12 distinct bool 11 0
+13 bvnot bv16 0
+14 num bv16 1
+15 bvadd bv16 13 14
+16 bvneg bv16 0
+17 distinct bool 15 16
+18 num bv16 8
+19 bvurem bv16 0 18
+20 num bv16 7
+21 bvand bv16 0 20
+22 distinct bool 19 21
+23 bvshl bv16 0 14
+41 bvadd bv16 0 0
+24 distinct bool 23 41
+25 num bv16 2
+26 bvlshr bv16 3 25
+27 extract bv14 15 2 3
+28 zero_extend bv16 27
+29 distinct bool 26 28
+30 bvor bv16 0 1
+31 bvxor bv16 0 1
+32 bvand bv16 0 1
+33 bvadd bv16 31 32
+34 distinct bool 30 33
+35 bvashr bv16 0 14
+36 extract bv1 15 15 0
+37 extract bv15 15 1 0
+38 concat bv16 36 37
+39 distinct bool 35 38
+42 bvult bool 0 1
+43 ite bv16 42 0 1
+44 not bool 42
+45 ite bv16 44 1 0
+46 distinct bool 43 45
+40 or bool 5 9 12 17 22 24 29 34 39 46
+assert 40

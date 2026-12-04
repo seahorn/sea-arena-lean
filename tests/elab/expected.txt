@@ -1,0 +1,102 @@
+bad-bind-appsort: q.bind-in 5
+bad-bind-byref-copy: q.bind-in 21
+bad-bind-empty: q.bind-in 14
+bad-bind-iff: q.bind-in 5
+bad-bind-order: q.bind-out 4
+bad-bind-out: q.bind-out 14
+bad-bind-rename: q.bind-in 14
+bad-bind-swap: q.bind-in 14
+bad-chain-end: el.trans 14
+bad-class-cong: el.class 4
+bad-class-unknown: el.class 4
+bad-cong-refl: el.refl 13
+bad-eval-no-view: e.eval 11
+bad-f-class: el.class 4
+bad-f-sort: el.sort 4
+bad-input-eval: e.eval 5
+bad-input-hash: log.input-hash -
+bad-input-missing: log.input-hash -
+bad-q-by: el.cite 14
+bad-q-sort: el.sort 4
+bad-q-sort-cong: d.sort 2
+bad-sort-cross: el.sort 4
+bad-terms-app0: terms.format -
+bad-v-arg: el.cite 12
+bad-v-of: el.cite 12
+bad-view-cite: el.cite 11
+bad-view-cycle: el.cycle 8
+bad-view-sort: el.sort 9
+bad-wide: limit.width 2
+bad-wide-terms: limit.width -
+fb-ac-op: unbound
+fb-app-congruence: unbound
+fb-bool-deep: unbound
+fb-eval-atoms: e.eval 11
+fb-eval-cycle: el.cycle 7
+fb-fact-range: unbound
+fb-hint-cong: unbound
+fb-lin-nonlinear: unbound
+fb-lin-noview: unbound
+fb-mul-commute: unbound
+fb-ops: unbound
+fb-other: unbound
+fb-subst-wrong-k: unbound
+ok-ac: partial
+ok-ac-laws: unbound
+ok-bind-empty: partial
+ok-bool-laws: unbound
+ok-bool-nary: unbound
+ok-checked: partial
+ok-explicit: partial
+ok-input-ref: partial
+ok-lin-laws: unbound
+ok-slice: partial
+ok-slice-laws: unbound
+ok-subst: partial
+ok-subst-laws: unbound
+rej-ac-count: unbound
+rej-ac-items: unbound
+rej-ac-parity: unbound
+rej-bool-branch: unbound
+rej-bool-demorgan: unbound
+rej-bool-diff-true: unbound
+rej-bool-distinct-self: unbound
+rej-bool-fact: unbound
+rej-bool-fact-pair: unbound
+rej-bool-iff-xor: unbound
+rej-bool-nary-drop: unbound
+rej-bool-nary-mid: unbound
+rej-bool-ne-true: unbound
+rej-bool-push-cond: unbound
+rej-bool-push-swap: unbound
+rej-bool-split: unbound
+rej-bool-xor-parity: unbound
+rej-fb-app-result-sort: unbound
+rej-fb-app-sorts: unbound
+rej-fb-bool-deep: unbound
+rej-fb-e-by-range-ult255: unbound
+rej-fb-eq-other: unbound
+rej-fb-fact-range: unbound
+rej-fb-ite-other: unbound
+rej-fb-nonlinear: unbound
+rej-fb-sdiv: unbound
+rej-fb-select-index: unbound
+rej-fb-sext: unbound
+rej-fb-shl: unbound
+rej-fb-slt: unbound
+rej-fb-smod: unbound
+rej-fb-udiv: unbound
+rej-lin-coef: unbound
+rej-lin-const: unbound
+rej-lin-diff: unbound
+rej-lin-ne: unbound
+rej-lin-width: unbound
+rej-lin-zero-low: unbound
+rej-slice-sext: unbound
+rej-slice-shift: unbound
+rej-slice-swap: unbound
+rej-subst-arity: unbound
+rej-subst-cmp: unbound
+rej-subst-kept: unbound
+rej-subst-lit: unbound
+rej-subst-other-hyp: unbound

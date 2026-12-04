@@ -1,0 +1,6 @@
+sea-terms 1
+; the claim of ok-merge.log: the output
+0 atom bv8 "x"
+1 bvneg bv8 0
+4 = bool 1 1
+assert 4

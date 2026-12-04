@@ -1,0 +1,8 @@
+sea-terms 1
+0 atom bv8 "x"
+1 extract bv4 7 4 0
+2 extract bv4 3 0 0
+3 concat bv8 1 2
+4 atom bv8 "z"
+5 = bool 3 4
+assert 5

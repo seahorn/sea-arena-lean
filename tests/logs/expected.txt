@@ -1,0 +1,52 @@
+bad-after-q: log.order 4
+bad-arity: d.arity 3
+bad-cong: e.cong 4
+bad-cycle: e.cycle 4
+bad-esort: e.sort 4
+bad-eval: e.eval 6
+bad-eval-ground: e.eval 5
+bad-extract: d.sort 3
+bad-fact: e.fact 4
+bad-foreign-sort: q.class 8
+bad-header-input: log.format 1
+bad-json: log.format 2
+bad-merge: x.merge 6
+bad-no-q: log.order -
+bad-other-bool: d.sort 3
+bad-patch-dead: e.dead 7
+bad-q-class: q.class 4
+bad-q-dead: q.dead 4
+bad-qsort-terms: d.sort 5
+bad-redefined: d.redefined 3
+bad-rule-unknown: e.rule-unknown 4
+bad-sort: d.sort 4
+bad-sort-noncanon: log.format 2
+bad-terms-dsort: d.sort -
+bad-terms-format: terms.format -
+bad-terms-hash: log.input-hash -
+bad-terms-name: terms.format -
+bad-terms-noinput: log.input-hash -
+bad-terms-num: terms.format -
+bad-terms-other: d.sort 3
+bad-terms-sort: d.sort 3
+bad-unknown-op: d.arity 2
+bad-unknown-width: f.sort 7
+bad-used: x.used 4
+ok-cong: partial
+ok-const-array: partial
+ok-const-array-nodomain: partial
+ok-elab-cong: partial
+ok-elab-eval: partial
+ok-eval-ite: partial
+ok-eval-ops: partial
+ok-merge: partial
+ok-num-mod: partial
+ok-patch-kill: partial
+ok-q-killed-input: partial
+ok-subst: partial
+ok-subst-laws: partial
+ok-subst-lit-rep: partial
+ok-terms-byref: partial
+ok-terms-fix: partial
+ok-trim: partial
+ok-unknown-sort: partial

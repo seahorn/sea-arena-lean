@@ -1,0 +1,7 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"other","text":"m","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"other","text":"m2","args":[]}
+{"t":"d","id":2,"op":"atom","sort":"bool","text":"p","args":[]}
+{"t":"d","id":3,"op":"ite","sort":"other","args":[2,0,1]}
+{"t":"e","a":3,"b":0,"class":"slice","rule":"fb.ite-other"}
+{"t":"q","in":[],"out":[],"by":[]}

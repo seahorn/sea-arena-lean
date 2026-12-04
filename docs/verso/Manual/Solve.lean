@@ -1,0 +1,226 @@
+-- SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+import VersoManual
+import Manual.Fixture
+import ArenaReplay
+
+open Verso.Genre Manual
+open Verso.Genre.Manual.InlineLean
+open SeaArena.Manual
+open ArenaReplay ArenaReplay.Sem ArenaReplay.V
+
+set_option verso.code.warnLineLength 100
+
+#doc (Manual) "A certified back end" =>
+%%%
+tag := "solve"
+%%%
+
+A checked rewrite says that the output query is equivalent to the input.
+Someone still has to decide the output. `sea-arena-solve` decides a term
+file and certifies its answer either way: an `unsat` answer comes with an
+LRAT proof that a verified checker accepts, and a `sat` answer comes with
+a model that the semantics evaluates to true.
+
+# The pipeline
+
+`sea-arena-solve q.terms`:
+
+1. reads the file and converts it to terms, as the checker does;
+2. encodes "all roots hold" as one formula in the language of Lean's
+   verified bit-blaster (`Std.Tactic.BVDecide`, the bit-blaster under the
+   `bv_decide` tactic);
+3. bit-blasts the formula to an and-inverter graph and then to CNF;
+4. runs CaDiCaL on the CNF;
+5. on `unsat`: trims CaDiCaL's LRAT proof and checks it with Lean's
+   verified LRAT checker against the CNF of step 3;
+6. on `sat`: reads the values of the atoms from CaDiCaL's model and
+   evaluates every node of the file with the semantics; every root must
+   come out true.
+
+Where the trust lies, step by step:
+
+:::table +header
+*
+  * step
+  * code
+  * trusted?
+*
+  * read, convert
+  * the term reader, `Sem.ofFile`
+  * yes: part of the statement, as for the checker
+*
+  * encode, bit-blast, CNF
+  * `rootsFormula`, Std's bit-blaster and CNF conversion
+  * no: covered by the soundness theorem (compiled code)
+*
+  * solve
+  * CaDiCaL
+  * no: its answer is checked
+*
+  * trim the proof
+  * Lean's LRAT trimmer
+  * no: the trimmed proof is checked
+*
+  * check the proof
+  * Std's `LRAT.check`
+  * no: covered by the soundness theorem (compiled code)
+*
+  * check the model
+  * `evalNodes`, the semantics' operators
+  * no: covered by the soundness theorem (compiled code)
+:::
+
+"Compiled code" means the trust of the previous chapter: the executable
+runs the compiled form of the functions the theorems are about.
+
+# The encoding
+
+The formula language of the bit-blaster has bit-vector expressions
+(constants, variables, the arithmetic and bitwise operators, `extract`,
+append, shifts) and Boolean structure over equalities, unsigned
+comparisons and single bits. The encoding maps a term file into it in
+three ways.
+
+_Variables and constraints._ The general case gives a node its own
+variable and a constraint that ties it to its operator and arguments:
+`v₈ = v₁ + v₃`. Atoms of one name and sort share a variable. Uninterpreted
+functions get Ackermann constraints: equal arguments imply equal results.
+The SAT fallback of the checker uses this encoding alone.
+
+_Constants._ A numeral argument is read as a constant expression, not as a
+variable. The bit-blaster then simplifies around it: a multiplier skips
+the zero bits of a constant operand, and gates over constant inputs fold
+away. A product with a constant then costs far less than a full
+multiplier.
+
+_Expansions._ A bit-vector node whose operator the expression language
+has directly, such as `bvadd`, `concat` or `extract`, gets no variable and
+no constraint. Its readers read its expression over its arguments instead.
+An `ite` becomes a bitwise select: `(d & m) | (e & ~m)`, where `m` is the
+condition's bit repeated. Boolean nodes become Boolean gates the same way.
+
+Expansions have one cost. The bit-blaster in Lean 4.35 caches bit-vector
+expressions but walks Boolean expressions as trees, so a Boolean node
+read through many paths would be walked once per path. A Boolean node
+keeps its variable when it would be walked more than 16 times
+(`--bool-share`); this bound is not tuned.
+
+The soundness proof does not depend on which nodes are expanded. Each
+expansion is proved to have its node's value wherever the variables have
+their nodes' values, and that is all the proof needs.
+
+# A satisfiable query
+
+The walk-through's output, `x = 5 ∧ y = 2`:
+
+```fixture "walk/q.out.terms"
+sea-terms 1
+0 atom bv8 "x"
+1 num bv8 5
+2 = bool 0 1
+3 atom bv8 "y"
+12 num bv8 2
+13 = bool 3 12
+10 and bool 2 13
+assert 10
+```
+
+```fixture "walk/solve-sat.out"
+$ sea-arena-solve q.out.terms
+solve.nodes: file=7 roots=1 formula=7 constraints=0 expanded=2 expanded-bool=3 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1
+solve.size: aig=32 cnf-vars=48 cnf-clauses=78
+claim: the roots of q.out.terms are true under the model (V.solve_sat_sound)
+verdict: sat
+```
+
+The exit status is `10`. The `solve.nodes` line says how the file was
+encoded: 7 nodes, of which 2 bit-vector and 3 Boolean nodes were
+expanded, and 2 atoms. The CNF has 78 clauses. The claim names the
+theorem that the verdict rests on.
+
+# An unsatisfiable query
+
+Add `y = 3` to the walk-through's query:
+
+```fixture "contra/q.terms"
+sea-terms 1
+; and(x = 5, x + y = 7, y = 3) over 8-bit vectors: no solution
+0 atom bv8 "x"
+1 num bv8 5
+2 = bool 0 1
+3 atom bv8 "y"
+4 bvadd bv8 0 3
+5 num bv8 7
+6 = bool 4 5
+7 num bv8 3
+8 = bool 3 7
+9 and bool 2 6 8
+assert 9
+```
+
+`sea-arena-solve` decides it directly. CaDiCaL's proof has 80 steps,
+51 after trimming, and Lean's checker accepts it; the exit status is `20`.
+
+```fixture "contra/solve-in.out"
+$ sea-arena-solve q.in.terms
+solve.nodes: file=10 roots=1 formula=10 constraints=0 expanded=4 expanded-bool=4 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1
+solve.size: aig=92 cnf-vars=108 cnf-clauses=219
+solve.lrat: bytes=829 steps=80 trimmed=51
+claim: the roots of q.in.terms are unsatisfiable (V.solve_unsat_sound)
+verdict: unsat
+```
+
+The rewriter gets there too. It substitutes `x = 5` and `y = 3`, folds
+`5 + 3` to `8`, sees that `8 = 7` is false, and the whole conjunction
+becomes `false`:
+
+```fixture "contra/q.out.terms"
+sea-terms 1
+17 false bool
+assert 17
+```
+
+The certificate checks:
+
+```fixture "contra/vcheck.out"
+$ sea-arena-vcheck --input q.in.terms --output q.out.terms q.elab
+steps: d=18 e=5 t=1 v=2
+classes: ac(and)=1 ac(bvadd)=1 lin=1 subst=2
+unchecked:
+binding: 1 roots; input q.in.terms, output q.out.terms
+claim: q.in.terms is equivalent to q.out.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
+verdict: checked
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+```
+
+and the output is trivially unsatisfiable, with a one-step proof:
+
+```fixture "contra/solve-out.out"
+$ sea-arena-solve q.out.terms
+solve.nodes: file=1 roots=1 formula=1 constraints=0 expanded=0 expanded-bool=1 bool-share=16 expand-depth=1 atoms=0 apps=0 terms=1
+solve.size: aig=1 cnf-vars=1 cnf-clauses=2
+solve.lrat: bytes=6 steps=1 trimmed=1
+claim: the roots of q.out.terms are unsatisfiable (V.solve_unsat_sound)
+verdict: unsat
+```
+
+# The theorems
+
+{docstring ArenaReplay.V.solve_unsat_sound}
+
+{docstring ArenaReplay.V.solve_sat_sound}
+
+The two halves compose. A checked rewrite and an unsatisfiable output
+give an unsatisfiable input:
+
+{docstring ArenaReplay.V.unsat_of_claim}
+
+Today this composition is done by hand: one run of `sea-arena-vcheck`,
+one run of `sea-arena-solve`, and the theorem above applied by the reader.
+The planned `sea_bv_decide` tactic would do it inside Lean, for a goal: it
+would reflect the goal into a term file, run the arena, check the
+certificate and decide the output, and close the goal by one theorem
+whose side condition is evaluated by compiled code, the trust that
+`bv_decide` asks for. The tactic does not exist yet.

@@ -1,0 +1,102 @@
+bad-bind-appsort: q.bind-in 5
+bad-bind-byref-copy: q.bind-in 21
+bad-bind-empty: q.bind-in 14
+bad-bind-iff: q.bind-in 5
+bad-bind-order: q.bind-out 4
+bad-bind-out: q.bind-out 14
+bad-bind-rename: q.bind-in 14
+bad-bind-swap: q.bind-in 14
+bad-chain-end: el.trans 14
+bad-class-cong: el.class 4
+bad-class-unknown: el.class 4
+bad-cong-refl: el.cong 13
+bad-eval-no-view: e.eval 11
+bad-f-class: el.class 4
+bad-f-sort: el.sort 4
+bad-input-eval: e.eval 5
+bad-input-hash: log.input-hash -
+bad-input-missing: log.input-hash -
+bad-q-by: el.cite 14
+bad-q-sort: el.cite 4
+bad-q-sort-cong: d.sort 2
+bad-sort-cross: el.sort 4
+bad-terms-app0: terms.format -
+bad-v-arg: el.cong 12
+bad-v-of: el.cong 12
+bad-view-cite: el.cite 11
+bad-view-cycle: el.cycle 8
+bad-view-sort: el.sort 9
+bad-wide: limit.width 2
+bad-wide-terms: limit.width -
+fb-ac-op: unbound
+fb-app-congruence: unbound
+fb-bool-deep: unbound
+fb-eval-atoms: unbound
+fb-eval-cycle: unbound
+fb-fact-range: unbound
+fb-hint-cong: unbound
+fb-lin-nonlinear: unbound
+fb-lin-noview: unbound
+fb-mul-commute: unbound
+fb-ops: unbound
+fb-other: unbound
+fb-subst-wrong-k: unbound
+ok-ac: checked
+ok-ac-laws: unbound
+ok-bind-empty: checked
+ok-bool-laws: unbound
+ok-bool-nary: unbound
+ok-checked: checked
+ok-explicit: checked
+ok-input-ref: checked
+ok-lin-laws: unbound
+ok-slice: checked
+ok-slice-laws: unbound
+ok-subst: checked
+ok-subst-laws: unbound
+rej-ac-count: e.class 5
+rej-ac-items: e.class 6
+rej-ac-parity: e.class 6
+rej-bool-branch: e.class 17
+rej-bool-demorgan: e.class 20
+rej-bool-diff-true: e.class 21
+rej-bool-distinct-self: e.class 18
+rej-bool-fact: e.class 19
+rej-bool-fact-pair: e.class 19
+rej-bool-iff-xor: e.class 19
+rej-bool-nary-drop: e.class 11
+rej-bool-nary-mid: e.class 11
+rej-bool-ne-true: e.class 21
+rej-bool-push-cond: e.class 20
+rej-bool-push-swap: e.class 20
+rej-bool-split: e.class 17
+rej-bool-xor-parity: e.class 19
+rej-fb-app-result-sort: e.class 6
+rej-fb-app-sorts: e.class 8
+rej-fb-bool-deep: e.class 11
+rej-fb-e-by-range-ult255: e.class 8
+rej-fb-eq-other: e.class 6
+rej-fb-fact-range: e.class 4
+rej-fb-ite-other: e.class 6
+rej-fb-nonlinear: e.class 9
+rej-fb-sdiv: e.class 5
+rej-fb-select-index: e.class 9
+rej-fb-sext: e.class 5
+rej-fb-shl: e.class 6
+rej-fb-slt: e.class 6
+rej-fb-smod: e.class 6
+rej-fb-udiv: e.class 5
+rej-lin-coef: e.class 8
+rej-lin-const: e.class 7
+rej-lin-diff: e.class 7
+rej-lin-ne: e.class 9
+rej-lin-width: e.class 8
+rej-lin-zero-low: e.class 11
+rej-slice-sext: e.class 6
+rej-slice-shift: e.class 6
+rej-slice-swap: e.class 6
+rej-subst-arity: e.class 15
+rej-subst-cmp: e.class 13
+rej-subst-kept: e.class 14
+rej-subst-lit: e.class 9
+rej-subst-other-hyp: e.class 15

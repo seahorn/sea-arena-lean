@@ -1,0 +1,4 @@
+{"t":"arena","version":1}
+{"t":"d","id":0,"op":"atom","sort":"?","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"?","text":"z","args":[]}
+{"t":"q","in":[],"out":[]}

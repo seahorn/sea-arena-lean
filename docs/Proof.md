@@ -1,0 +1,969 @@
+# The certified checker and its theorem (M2, M3)
+
+`ArenaReplay/V/` is the checker of elaborated logs (docs/ElaboratedLog.md)
+and its soundness proof. The function the theorem is about, `V.check`,
+is the function the executable `sea-arena-vcheck` runs: there is one
+implementation and no separate model. The classes ac, lin, slice, bool
+and subst are parameters of the checker; their soundness is a hypothesis
+of the theorem, stated as an interface (`ClassSound`). The class eval is
+part of the checker and is proved. M3 discharges the interface per class:
+ac(op), slice, lin (e steps and f steps), bool and subst are verified
+procedures (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
+`bool_sound`, `subst_sound`, below, "The verified classes"), so the
+executable's checker needs no hypothesis (`check_sound_vcheck_all`).
+
+| file | content |
+|---|---|
+| `V/Check.lean` | the checker: node store, fact table, steps, views, eval, binding, `check` |
+| `V/Basic.lean` | lemmas on the semantics: `EqT`, congruence, `iff` as `=`, `evalOp` at carrier `Unit` |
+| `V/Sound.lean` | the invariants, the class interface, the proof, `check_sound` |
+| `V/Div.lean` | `smtUDiv`, `umod`, `smtSDiv`, `srem`, `smod` are SMT-LIB 2.7's definitions |
+| `V/Checked.lean` | `Procs.restrict`, the verdict `checked` (`check_sound_checked`) |
+| `V/AC.lean` | the class ac(op) and `ac_sound` |
+| `V/Slice.lean` | the class slice and `slice_sound` |
+| `V/Lin.lean` | the class lin of e and f steps, `lin_sound` and `linF_sound` |
+| `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
+| `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
+| `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
+| `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
+| `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
+| `V/Procs.lean` | `Procs.vcheck` (the class procedures alone), `Procs.vcheckWith` (with the fallback; what the executable runs), `check_sound_vcheckWith`, `check_sound_vcheck_all` |
+| `V/Log.lean` | the reader of elaborated logs into `V.EStep` (untrusted) |
+| `VCheckMain.lean` | `sea-arena-vcheck` |
+| `scripts/axioms.lean` | `#print axioms` of the theorems (`just axioms`, part of `just test`) |
+
+## The theorem
+
+```lean
+theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool)
+    (log : Array (Nat × EStep)) (r : Result) (h : check P F byRef log = .ok r)
+    (tin tout : TermFile)
+    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+```
+
+`F` is the claim's two term files as `Terms.read` reads them (node lines
+as d steps, asserted roots), `ofFile` the trusted conversion to terms,
+`TermFile.wf` and `Claim` the definitions of `Sem/Denote.lean`
+(docs/Semantics.md): both files are well-sorted, and under every
+interpretation the input file holds iff the output file holds. `byRef`
+says the log refers to its input file (the header's `input`); `log` is
+any list of steps with their lines: the reader that produces it is not
+trusted. `check` also runs `ofFile` on both files and rejects a file it
+cannot convert (`terms.format`), so an accepted log always has `tin` and
+`tout`.
+
+`check_sound_none` is the same theorem for `Procs.none` (every class step
+rejected), without a hypothesis.
+
+A `Procs` value names the classes whose procedure it calls verified
+(`verified`, `verifiedF`); a step of another class is counted as
+`unchecked`. `P.restrict` is P with the procedures of the other classes
+replaced by rejection. `check_sound_checked P (hP : P.restrict.Sound)`
+(`V/Checked.lean`) is the claim for a run of P whose counter `unchecked`
+is empty: no step used an unverified procedure, so `check P.restrict`
+accepts the same log with the same result (`check_restrict`). The
+executable's procedures are `Procs.vcheck` (`V/Procs.lean`; ac(op),
+slice, lin, lin of f steps and bool, all verified, so the counter
+`unchecked` stays empty), and `Procs.vcheck_restrict_sound` proves the
+hypothesis, so
+
+```lean
+theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep)) (r : Result)
+    (h : check Procs.vcheck F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
+    (tin tout : TermFile)
+    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+```
+
+has no hypothesis (the verdict `checked`). Since every class of
+`Procs.vcheck` is verified, `Procs.vcheck_sound`
+(`Procs.vcheck.Sound`) holds too, and `check_sound_vcheck_all` is
+`check_sound` for `Procs.vcheck` without the condition on the counter:
+every log `sea-arena-vcheck` accepts is `checked`, and its claim holds.
+The machinery of `restrict` and the counter stays (a class added later
+starts unverified); `--survey` is the only run that counts class steps
+as unchecked now.
+
+`#print axioms` of `check_sound`, `check_sound_none`,
+`check_sound_checked`, `SmtLib.bvOp_div`, `ac_sound`, `slice_sound`,
+`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `eqh_ok`, `hyp_ok`,
+`pushTop_ok` (ite-push), `explore_ok` (the decision tree),
+`Procs.vcheck_restrict_sound`, `check_sound_vcheck`, `Procs.vcheck_sound`,
+`check_sound_vcheck_all` and, for the fallback (M5), `refutes_ok`,
+`fallback_sound`, `fallbackF_sound`, `Procs.vcheckWith_sound`,
+`check_sound_vcheckWith`, `opDef_iff`, `agreeAll_exists`, `ackC_valid`,
+`formula_complete`, `formula_some`, `fallback_complete`,
+`factFormula_complete`, `fallbackF_complete`, `vcheckWith_complete`,
+`step_e_complete`: `propext`, `Classical.choice`,
+`Quot.sound`. Std's theorems they use (`LRAT.check_sound`,
+`unsat_of_bitblast`, ...) add none. No
+`sorry`, no `Lean.ofReduceBool`: the theorems are about the definitions,
+not about a run.
+
+## The checker
+
+State (`CS`): a node store `Store := HashMap Nat Node`, where a `Node` is
+the node's term (`Sem.Term`, its arguments' terms shared) and its argument
+ids; the fact table `Array Fact` (fact id = index; `eq a b` or an f atom);
+the eval memo; q's root pairs. `check`:
+
+1. `ofFile` of both files; `loadSteps` of both files into stores `FI`,
+   `FO` (each node line as a d step); every root of sort bool.
+2. The steps from the store `FI` (input by reference: the file's lines
+   are the log's first d steps) or the empty store (inline input), in
+   order (`steps`, `step`).
+3. q present; the binding: by reference, q's input roots are the file's
+   root ids, in order; inline, q's input roots and the input file's roots
+   are pairwise one tree (`teqList` against `FI`); q's output roots and
+   the output file's roots likewise (against `FO`).
+
+Steps (as docs/Format.md, section 3; kinds of rejection in parentheses):
+
+- d (`addNode`): fresh id (`d.id`), arguments defined (`d.arg`), and the
+  node fits the format's sort rules: `Sem.opOk` itself is the d check
+  (`d.sort`). The node's term is the operator over its arguments' terms.
+- v: a d step with the head (operator with parameters, sort) of `of`,
+  then `by[j]` proves argument j of `of` equal to argument j of the
+  version; states `of = id`.
+- c: one head (`headEq`: operator, `iff` as `=`, sort), and `args[j]`
+  proves the argument pairs (one fact per argument, so also one arity;
+  `-1` cites `x = x` for an identical argument).
+- t: one sort; `walk` follows the chain from a; it must end at b.
+- e: one sort, hints cite earlier facts, the view is read (`readView`:
+  node and handle defined, of one sort, node once, entry proved), then the
+  class: eval below (a step the evaluator rejects goes to `P.eval`, the
+  fallback in M5); ac(op), lin, slice, bool, subst through the `Procs`.
+- f: the atom's shape, bit-vectors of one width, hints, view, `P.linF`.
+- q: as many in, out and by; in defined; `by[i]` proves `in[i] = out[i]`.
+
+eval (`ev`, `evList`): the value of a node is `Sem.evalOp` of its
+operator over the values of its arguments read through the view (`rd`:
+the handle, else the node), at carrier `Unit` (values `Arg Unit`); an ite
+reads its condition and the chosen branch only; atoms, foreign operators
+and sort `other` have no value (`e.eval`; with `Procs.vcheckWith` such a
+step, a cycle or two values go to the fallback, "The fallback (M5)"). Values are memoized per node
+across steps. A node met again while it is being read is `el.cycle`; the
+recursion is bounded by fuel (the store's size + 1; an acyclic reading
+has fewer levels), so `ev` is total.
+
+The binding (`teq`, `teqList`): node n of the log and node f of a file
+are one tree when operator and sort are equal and the arguments are
+pairwise one tree; pairs found equal are memoized (a `HashSet`), so the
+comparison is linear in the pairs met, not in the trees. Fuel: the file
+store's size + 1.
+
+Every loop is a structural recursion over a list or a fuel-bounded
+recursion (`ev` / `evList` and `teq` / `teqList` are mutual, well-founded
+on (fuel, list length)); every check is a `Bool`. Fuel can only reject
+(completeness), never accept.
+
+## The invariant
+
+- `StoreOk S`: every node's term is well-sorted (`Term.wf`) and its
+  arguments' terms are the terms of its argument ids (`termsOf`).
+- `FactsOk S fs` (the facts table invariant): every fact id maps to an
+  equality `EqN S a b` (a and b defined, `EqT` of their terms: one sort
+  and one value under every interpretation) or to an f atom that holds
+  under every interpretation (`AtomHolds`, below).
+- `ViewOk S V`: every view entry n -> h is `EqN S n h`.
+- `MemoOk S memo`: a memoized value is the node's value under every
+  interpretation (`ValOk`: `val I t = up v`).
+- `Inv c`: the four above for the state, and `EqN` for q's pairs.
+
+`step_ok`: a step keeps `Inv` and only extends the store (`Sub`; nodes
+are never redefined, so every fact about old nodes stays true).
+
+Per step: d by `Sem.opOk` and the arguments' `wf` (`addNode_ok`); v and c
+by congruence (`EqT.cong`; `EqT.iff_eq` for `iff` against `=`, which
+reads the two Boolean arguments from the node's `wf`); t by transitivity
+and symmetry (`walk_ok`); views by the cited facts (`readView_ok`, `rd_ok`);
+eval by `ev_ok` (below); the other classes by the hypothesis; q by the
+cited facts.
+
+eval: `Sem.denote` of a node is `Sem.evalOp` over its arguments' values,
+and the checker runs `evalU`, which is `Sem.evalOp` except that it
+computes a left shift by w or more as 0 (a huge shift amount would
+otherwise build a huge `Nat`), proved equal by `evalU_eq`. The other
+lemma is that `evalOp` does not depend on the carrier for every operator
+but `atom` and `app` on arguments not of sort `other` (`evalOp_up`): `up : Arg Unit -> Arg U`
+carries bool and bit-vector values unchanged. The division operators are
+therefore exactly `Sem`'s, and `V/Div.lean` proves `Sem`'s division equal
+to SMT-LIB 2.7's let-definitions (`bvOp_div`): `bvudiv`, `bvurem` by the
+theory's naturals (x / 0 all ones, x rem 0 = x), `bvsdiv`, `bvsrem`,
+`bvsmod` with `extract` for the sign bit and the `ite` chains as the
+theory writes them.
+
+The binding: `ofFile_rel` proves that when `ofFile` and `loadSteps` both
+accept a file, the term of every root is the same (both read the lines in
+order; the store's term of an id is `ofFile`'s environment entry). `teq_ok`:
+a memoized pair is one term (`SameT`). The claim then chains, per root:
+`tin[i]` is the store's term of `q.in[i]` (by reference: the same id in
+an extension of `FI`; inline: `teq`), `EqT` of the q pair, and `tout[i]`
+is the store's term of `q.out[i]`. `meaning_eq`: pairwise `EqT` roots have
+one meaning. `file_wf`: the roots' terms are `wf` (`StoreOk`) and of sort
+bool (checked).
+
+## The class interface
+
+```lean
+structure ClassIn where
+  store : Store; facts : Array Fact; view : View
+  a : Nat; b : Nat; rule : String; hints : Array Nat; adv : Array Int
+
+def ClassSound (p : ClassIn → Bool) : Prop :=
+  ∀ x : ClassIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
+    (∀ h ∈ x.hints, h < x.facts.size) →
+    (∃ ea eb, x.store[x.a]? = some ea ∧ x.store[x.b]? = some eb ∧ ea.term.srt = eb.term.srt) →
+    p x = true → EqN x.store x.a x.b
+```
+
+A class procedure gets the store (each node's term and argument ids),
+the fact table (to read the f atoms its hints cite), the step's view as a
+map node -> handle, the sides, the rule name, the hints and the advice. If
+it accepts on a well-formed state (store well-formed, every fact true,
+every view entry a proved equality, hints earlier facts, sides defined and
+of one sort), the sides' terms are equal under every interpretation. The
+procedure reads terms as docs/Format.md, "Views", says (`rd` the handle,
+arguments of the read node read again, literals as constants); its proof
+uses `ViewOk` to replace a node's term by its handle's (`rd_ok`). How the
+elaborator chose the view does not matter.
+
+f steps (`FactIn`: the same with the atom's kind, nodes and integers in
+place of the sides): `FactSound p` says that an accepted atom of the right
+shape (`atomShape`) over bit-vectors of one width holds:
+
+| atom | `atomMeaning I` over the nodes' terms |
+|---|---|
+| `ne [a, b]` | `val I a ≠ val I b` |
+| `diff [a, b] [c]` | `a`, `b` of sort `bv w`, `a - b = BitVec.ofInt w c` |
+| `range [a] [lo, hi]` | `a` of sort `bv w`, `lo ≤ a.toNat ≤ hi` (as integers) |
+
+(docs/Format.md, the `f` step: mod 2^w, unsigned). `Procs.Sound P` is
+`ClassSound` for `P.ac o` (every o), `P.lin`, `P.slice`, `P.bool`,
+`FactSound P.linF` and `ClassSound P.eval` (the procedure of the eval
+steps the evaluator rejects; none before M5).
+
+## The verified classes (M3)
+
+Each verified class is a Lean function over `ClassIn` with a
+`ClassSound` theorem. A procedure reads terms as the elaborated log
+says: a side or an argument is read through the view (`rd`), the read
+node's operator, literal and arguments come from the store, nodes are
+compared by identity. The proofs use the store's and the view's
+invariants only (`rd_ok`: the read node's term equals the node's under
+every interpretation), so how the elaborator chose the view does not
+matter.
+
+Each section names the function of sea-mlir's Python reference checker,
+`arena-check.py`, that the procedure follows. The reference is part of
+sea-mlir's arena rewriter, which will be in a later sea-mlir release;
+the procedures are stated here in full and do not depend on it.
+
+### ac(op) (`V/AC.lean`, `ac_sound : ∀ o, ClassSound (acProc o)`)
+
+As arena-check.py's `check_ac` on the view: a (read) must be an op node;
+both sides are flattened through op nodes (`flat`: an op node's
+arguments, read, recursively; another node is an item); the items that
+are literals (`num`, `true`, `false`) fold into a constant, the others
+are node ids. The normal form (`nf`) is the constant when it is the zero
+(and, bvand, bvmul: false / 0; or, bvor: true / all ones), the zero when
+an item `not x` has x read among the items (and, or: the complement
+law), else the sorted ids (as a set for and, or, bvand, bvor; by parity
+for xor, bvxor: pairs cancel) and the constant (none for the unit). The
+sides are equal when their normal forms are. The witness `adv` is not
+read: it only narrows what the reference accepts.
+
+The procedure is generic in the operator's algebra (`ACAlg`: the
+operation on the sort's values, unit, zero, which laws apply, literals,
+the projection of a value). `ACAlg.Lawful o s` states the laws
+(associativity, commutativity, unit, zero, idempotence, x op x = unit,
+complement) and the operator's meaning (`sem`: an op node is the fold of
+its arguments, from `Sem.evalOp`'s left fold `fold1`). `acWith_sound`
+proves the procedure once for a lawful algebra: `flat_ok` (the items'
+fold is the side's value), `nf_ok` (the normal form stands for the
+items' fold: `splitLit_ok`, `isum_perm` by `List.Perm` from
+`mergeSort_perm`, `isum_dedupAdj`, `isum_cancelAdj`, `hasCmpl_ok`), and
+the projection is injective at the sort. Eight lawful algebras
+(`andAlg_lawful`, ..., `bvxorAlg_lawful`) instantiate it; their laws are
+core's `Bool` and `BitVec` lemmas. Flattening carries the path of op
+nodes (a node met again is a cycle of the view, rejected) and fuel (the
+store's size + 1).
+
+### slice (`V/Slice.lean`, `slice_sound : ClassSound sliceProc`)
+
+As arena-check.py's `check_slice` / `segments` / `seg_cut` / `seg_norm`
+on the view: a node read is a list of segments, most significant first:
+`k w v` (a constant, `v : BitVec w`) or `t n hi lo` (bits hi..lo of node
+n). A numeral is a constant; concat is its arguments' lists in order;
+extract hi..lo cuts its argument's list (`cut`); zero_extend puts a zero
+constant in front; sign_extend puts w - wx copies of the argument's top
+bit in front; any other node of sort bv w is `t n (w-1) 0`. Lists are
+normalized (`norm`: adjacent constants merge by `++`, adjacent slices of
+one node with contiguous bits merge). The sides are equal when their
+lists are.
+
+The meaning of a list is its bit function (`bits`, from the low end);
+`segs_ok` proves that a node's list has the node's width and, under
+every interpretation, the node's bits (`cut_ok`, `norm_ok`, `concat_fold`
+with `concatAll_ok`, `rep_ok`, and core's `getLsbD` lemmas of `extractLsb'`,
+`setWidth`, `signExtend`, `++`). Equal lists give equal bits, so equal
+bit-vectors (`BitVec.eq_of_getLsbD_eq`). Memoized per step (both sides
+share it, as the reference), with a busy mark: a node met again while it
+is read is a cycle of the view (rejected); fuel bounds the depth.
+
+### lin (`V/Lin.lean`, `lin_sound : ClassSound linProc`, `linF_sound : FactSound linFProc`)
+
+As arena-check.py's `lin_form`, `lin_sub`, `check_lin`, `zero_low` and
+`check_atom_lin` on the view. A node read is a linear form mod 2^w
+(`LForm w`: a list of (node, coefficient) sorted by node without zero
+coefficients, and a constant, all `BitVec w`): a numeral is a constant;
+bvadd, bvsub, bvneg and bvmul with at most one argument that is not a
+numeral are read through (their arguments read; the numerals of a bvmul
+multiply the other argument's form); any other node of sort bv w is a
+leaf of coefficient 1. A node of another sort makes the procedure reject
+(none occurs below a bv w node of a well-sorted store). The forms are
+compared as data, so the sorting and the dropped zeros matter for
+completeness only; soundness needs `LForm.eval` (Σ coef·value + const)
+and `form_ok`: a node's form evaluates to the node's value under every
+interpretation (`tsum_addT`, `tsum_subT`, `tsum_negT`, `tsum_scaleT` by
+`grind` over core's `BitVec` ring laws; `mulSplit_ok`: a product is the
+numerals' product times the other factor). Memoized per step with a busy
+mark (a cycle of the view is rejected), fuel bounds the depth.
+
+An e step (`linProc`): a (read) of sort bv w: the form of a - b is 0. Or
+a (read) is an equation l = r of bit-vectors (l, r its arguments, read),
+da the form of l - r, and b (read) is
+
+- an equation of width w whose form of l' - r' is da or -da;
+- `true` and da is 0;
+- `false` and the constant c of da has a one in its low z bits, where z
+  is the least of w and tz(coef) + zl(node) over the terms of da (tz the
+  trailing zeros of a coefficient, zl the `zero_low` bound of a node).
+  This covers both refutations of the reference: no terms (z = w, c is
+  not 0), and the low-zero-bits argument.
+
+`zl` (`zero_low`) bounds the low zero bits of a node's value (`ZL z x`:
+x.toNat % 2^z = 0, equivalently its low z bits are 0, `ZL_iff_bits`): a
+numeral its trailing zeros; bvmul the sum of its arguments' (`ZL_mul`, by
+`Nat.mul_dvd_mul`), bvadd, bvor, bvxor the least (`ZL_add` by divisibility
+mod 2^w, `ZL_or`, `ZL_xor` by bits), bvand the greatest, ite the least of
+its branches, bvshl by a numeral k its argument's plus k (w for k >= w); 0
+otherwise, for a node met again, and when fuel runs out (0 is always a
+bound). `ZL_refute`: if s has z low zero bits and c does not, s + c is not
+0. An f step (`linFProc`, a and b read): `diff a b c` when the form of
+a - b has no terms and its constant is `BitVec.ofInt w c`; `ne a b` when
+its constant has a one in its low z bits, z the least of w and the
+trailing zeros of its coefficients (zl = 0). The adv witness is not read.
+
+Arithmetic: `BitVec`'s compiled `+`, `-`, `*` compute 2^w (a `Nat` power,
+GMP for w = 64) at every operation; the forms use `cadd`, `csub`, `cneg`,
+`cmul`, `cnum` with the modulus computed once per step (`Wd w`), proved
+equal to the `BitVec` operations (`cadd_eq`, ...). With a subtraction
+merge (`subT`) in place of adding a negated form, this took the added
+instructions on the largest log from 3.6 G (first version) to 1.1 G.
+
+### bool (`V/Bool.lean`, `bool_sound : ClassSound boolProc`)
+
+As arena-check.py's `check_bool` and `ite_push` on the view. The step is
+accepted by ite-push (a = b, then b = a), else by the decision tree at
+depth D = 1, ..., 6.
+
+ite-push (`pushTop`, `pgo`): a (read) is `=` or `iff` of l and r (read),
+and b (read) is their push, checked top-down on (l, r, n), n from b:
+n is a leaf when it is `=` or `iff` of l and r in either order
+(`isEq`), or the literal true / false that the compare of l and r is
+decided to (`pdec`: true when l and r are one node; two literals, true
+when equal and false when not; a cited fact, below). Otherwise, when n
+is an ite over condition c (read), the arms of l and r over c (`arms`:
+an ite over the same node c gives its branches, any other node itself
+twice) are pushed into n's branches; when n is a literal and the compare
+is not decided, an ite of l (else of r) is split over its condition and
+both arms must push into n. Conditions are compared by identity.
+Memoized on (l, r, n), at most 100,000 entries, fuel bounds the depth.
+Proof (`pgo_ok`): an accepted (l, r, n) is the compare, `Arg.bool (val
+I n) = Arg.beq (val I l) (val I r)` under every I (`GoOk`); the three
+identities are `two_ok` with `arms_ok` and `iteOf_ok` (the value of an
+ite is its chosen branch's); `eqnode_ok` reads `=` as `Arg.beq` and `iff`
+as `Arg.beq` of two Booleans. The arena-check.py lookup of an equation
+node in the signature table (`is_eq`) has no counterpart on a view
+(docs/ElaboratedLog.md); no corpus step needs it.
+
+The decision tree (`explore`, `leafEval`, `bev`): a value is a Boolean,
+a numeral (width, value) or a node standing for its own value (`BVal`).
+`bev` evaluates a node read through the view under a partial assignment
+of atoms: a literal is its constant; a node within depth D of a or b
+(`openSet`, breadth first over read arguments) is interpreted when it
+is not, and, or, xor (with the short cut of the reference: and stops
+at the first false, or at the first true), =>, iff, ite (of any sort:
+its chosen branch's value), `=` or `distinct`; any other node is a leaf:
+a Boolean node is the atom of the node (`BKey.n`), another node itself.
+`=` on two Booleans is `==`; on two other values true when they are one
+value, false on two numerals, else decided by a cited fact, else the
+atom of the pair of values (`BKey.eq`, looked up either way round). An
+atom not in the assignment stops the leaf (`need`); the tree splits on
+it, false then true, and every leaf must give a and b one value; at
+most 4096 leaves per depth. The assignment is a `HashMap`; fuel bounds
+the depth. The memo (`BMemo`) goes down the tree: a node of the tree
+evaluates a, then b when a has a value, with the memo of the node
+above, and a needed atom returns the memo to both subtrees. It holds the
+values of interpreted nodes, and for an opened and / or the number of
+leading arguments that do not decide it (true for and, false for or),
+where the evaluation resumes (`bevAO`). A value found under a partial
+assignment is the value under every extension, so the tree, its splits
+and its leaves are those of an evaluation from scratch at every node.
+
+Proof: an interpretation I gives every atom a value (`KeyOk`: a node
+its Boolean value, a pair whether the values' meanings are equal), and
+an assignment that agrees with it is `Cons`. `bev_ok`: under a `Cons`
+assignment and true decided compares, the value of a node is its
+meaning (`EvOk`: `val I t = mean v`, a numeral below 2^w, from the
+store's `wf`). The memo holds under I (`BMemoOk`: each value is the
+node's meaning, each recorded prefix of an and / or has the
+non-deciding value under I, `PrefOk`) whatever assignment it was found
+under, and every result of `bev` (a value or a needed atom) returns a
+memo that holds. `explore_ok`: when the tree accepts, for each I follow
+the branch whose atom value I gives (`Cons` extends, the memo handed
+down holds); it ends at a leaf that agrees, so a and b have one value
+under I. Neither proof
+depends on which nodes are opened, on D or on the bounds: those affect
+completeness only.
+
+The cited facts (`decOf`, `decOf_ok`): a hint that is `ne [p, q]` decides
+the compare of the values of p and q (read) false, `diff [p, q] [c]`
+true when c is 0 mod 2^w and false otherwise (`ofInt_zero_iff`); a value
+is a numeral literal's or the node's (`valOf`). Range facts and
+equalities among the hints are not read.
+
+### subst (`V/Subst.lean`, `subst_sound : ClassSound substProc`)
+
+As arena-check.py's `check_subst` on the view. a and b (read) are `and`
+nodes of one arity; the advice is `[k]`, the index of the defining
+conjunct d = a_k (explicit, so the check is one pass). A key (`skey`) is
+the read node, or the Boolean of a `true` / `false` literal. d and b_k
+have one key. d (read) gives the hypothesis pair (`hypOf`): the keys of
+p and q for `= p q` or `iff p q`, (key of l, false) for `not l`, else
+(key of d, true). Every pair a_i, b_i, i ≠ k, must pass `eqh`: one key,
+the hypothesis pair in either order, or one operator (with its
+parameters; `iff` and `=` are not mixed) and sort over pairwise eqh
+arguments (read). eqh is memoized per node pair (a `HashSet`) and
+bounded by fuel (the store's size + 1), so a shared DAG costs the pairs
+met, not its paths.
+
+Proof, per interpretation I (`PairOk`: equal values under I, not under
+every I). A key means its node's value (`skey_ok`, by `rd_val`, which is
+`rd_ok` under I, and the literal's denotation). If d is false under I,
+both `and` nodes are false (`and_false_of`, `fold1_and_false`; b_k has
+d's value). If d is true, the pair is equal under I (`hyp_ok`: `=` by
+`Arg.beq_iff`, `iff` by `evalOp_iff_eq`, `not l` and the literal by
+`val_bool`); then every accepted eqh pair is equal under I (`eqh_ok`,
+fuel induction with the memo invariant `MemoH` under I, as `teq_ok`;
+`cong_val`: one operator and sort over equal argument values), so the
+argument lists have equal values and so do the sides. Both cases give
+`val I a = val I b` for every I: a plain `EqN`, so `ClassSound` and the q
+claim are unchanged.
+
+### Coverage
+
+On the development corpus (389 logs of sea-mlir's arena rewriter, each
+inline and by reference to its input file), `--survey` shows that every
+class step is decided by its class procedure: ac(op), slice, lin (e and
+f steps), bool and subst reject none of them, and bool decides each step
+by ite-push or by its tree at depth 1 (the deeper levels and the bound
+of 4096 leaves are not reached). Every log is `checked`: no step is left
+to a hypothesis or to the fallback.
+
+The classes' cost is their own work, which a checker that accepts class
+steps unchecked skips: for ac(op), sorting and flattening the items; for
+lin, the linear forms of both sides, rebuilt per step from the step's
+view, and big-number arithmetic for 64-bit coefficients above 2^63
+(Lean's `Nat`); for bool, re-evaluating both sides at every leaf of the
+tree, so a step with n atoms in an `or` has n + 1 leaves of up to n
+evaluations each. bool's evaluator keeps a memo down the tree and a hash
+map for the assignment, with no memo for literals and leaves.
+
+## The fallback (M5)
+
+Every class procedure is incomplete by design (it decides what the
+rewriter's rules produce, through the elaborator's view). M5 puts a
+complete procedure behind each of them: `Procs.vcheckWith sat cfg`
+(`V/Procs.lean`) runs, for an e step of class ac(op), lin, slice,
+bool or subst, the class procedure and, when it rejects, `fallback`; for
+an eval step that the evaluator rejects (atoms or foreign nodes below it,
+a cycle of the view, two values), `fallback` alone (`P.eval`); for an f
+step, `linFProc` and then `fallbackF`. The label only chooses the fast
+procedure that runs first. `sat : String → SatOracle` gives the oracle
+of each class (`ac`, `lin`, `slice`, `bool`, `subst`, `eval`, `fact`; the
+executable passes one oracle and counts its calls per class); a
+`SatOracle` (`CNF Nat → Array LRAT.IntAction`) is an untrusted SAT
+solver; the executable's is CaDiCaL (the one shipped with the Lean
+toolchain, as `bv_decide` uses it; `ARENA_CADICAL` names another), called
+through the CNF in DIMACS and its binary LRAT proof, parsed by Std's
+parser. Every answer is checked; the theorems hold for every oracle. A
+step both reject is reported as `class C and the fallback reject the
+step` (`class C rejects the step` with `--no-fallback`); an eval step
+keeps the evaluator's kind (`e.eval`, `el.cycle`) with `; the fallback
+rejects the step`.
+
+The CNF and the proof are temporary files in `$TMPDIR`, removed after
+each call. CaDiCaL runs under `setpriv --pdeathsig KILL` when
+/usr/bin/setpriv exists, so it dies with sea-arena-vcheck even when that
+is killed (Lean's `IO.Process` has no `prctl`); it stays in vcheck's
+process group, so a driver that kills the group kills both
+(`scripts/fb-measure.py` does, and gives each run its own `TMPDIR`, which
+it removes: a killed run leaves its temporary files behind).
+
+```lean
+theorem fallback_sound (sat : SatOracle) : ClassSound (fallback sat)
+theorem fallbackF_sound (sat : SatOracle) : FactSound (fallbackF sat)
+theorem Procs.vcheckWith_sound (sat : String → SatOracle) (cfg : FbCfg) : (Procs.vcheckWith sat cfg).Sound
+theorem check_sound_vcheckWith (sat : String → SatOracle) (cfg : FbCfg) (F : Terms.Files) (byRef : Bool)
+    (log : Array (Nat × EStep)) (r : Result)
+    (h : check (Procs.vcheckWith sat cfg) F byRef log = .ok r) (tin tout : TermFile)
+    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+```
+
+The eval step in `step_ok` (`V/Sound.lean`): when the evaluator's two
+values are equal, as before (`ev_ok`); when the evaluator rejects and
+`P.eval` accepts, the step's equality is `ClassSound P.eval`'s, as for
+the other classes. `Procs.restrict` keeps `P.eval` when P calls eval
+verified (`Procs.vcheck` does), and counts an eval step `P.eval`
+accepted as unchecked otherwise (`step_restrict_or`).
+
+### The formula (`V/BVEnc.lean`, `V/Fallback.lean`)
+
+The language is `bv_decide`'s (`Std.Tactic.BVDecide`): `BVExpr w`
+(variables, constants, extract, `&&&`, `|||`, `^^^`, `+`, `*`, `/`, `%`,
+`~~~`, append, shifts) and `BVLogicalExpr` (Boolean structure over `==`,
+`<u` and single bits). Node n is variable n (`vE w n`, width w; a Boolean
+node is bit 0 of a variable of width 1, `bE n`; a node of sort `other` a
+variable of width K, below). A node's operator over its (read) arguments
+is one constraint over the variables of the node and of its arguments
+(`opDef`): `v_n == e` for the operators that `BVExpr` has, with `-x` as
+`~~~x + 1`, `x - y` as `x + -y`, `bvudiv` as the case split `y == 0`
+(all ones) / `x / y`, `bvsdiv`, `bvsrem`, `bvsmod` as the four sign
+cases of their SMT-LIB definitions (core's `smtSDiv`, `srem`, `smod`),
+`zero_extend` as an extract, `sign_extend` as the two cases of the sign
+bit over an append, an `ite` (of any sort) as an `ite` of two
+equalities, `x <s y` as `(msb x ^^ msb y) ^^ x <u y`; Boolean nodes `bE
+n == e` with the Boolean operators and the comparisons; `=` / `distinct`
+of any sort as the equality of the variables. Atoms of one name and sort
+are one value: the first node of an atom is recorded, every other one is
+constrained equal to it.
+
+How a constraint reads its arguments (`Ax`, `axOf`): a numeral
+argument as its `BVExpr.const`, `true`/`false` as `BoolExpr.const`, a
+node with an expansion as its expression, any other as its variable;
+`=` over sort `other` and the readers outside the constraints (view
+entries, atoms, Ackermann's constraints, facts, the sides) read
+variables. Std's bit-blaster folds an operator over a constant (its
+multiplier skips the zero bits of a constant operand; its AIG folds
+gates over constants). The proofs of `opDef_iff` need only that each
+argument is read as its value (`ArgOk`: `AxOk` for bool and bv, the
+variable for `other`). Expansions (`Expn`: a node of sort bv to a
+`BVExpr`, `bvExpr`, or a node of sort bool to a `BVLogicalExpr`,
+`boolDef`; the node then has the constraint `true`, `nodeC`, and its
+readers, the roots included, read the expression, `axOf`) are
+`sea-arena-solve`'s (`Solve.lean`, `expand`; docs/Backend.md); their soundness is
+`MSound` (each has its node's value wherever every variable has its
+node's value: `expand_sound` by `bvExpr_eval` and `boolDef_ok`), so
+soundness does not depend on which nodes are expanded. The fallback has none
+(`gather` with `∅`): the completeness proofs below are about that
+encoding, with `axOf_ok` for the constants.
+
+The carrier of sort `other`: width K = log2(size of the store) + 1
+(`kOf`), so 2^K is above the number of nodes of the store, and the
+values of its nodes of sort `other` under any interpretation (at most one
+per node) have distinct codes. The soundness argument encodes each such
+value by its index among them (`agreeAll_exists`); the completeness
+argument reads the variables back as the values of a carrier of 2^K
+elements (below). K is the store's, not the formula's, so the encoding
+of an interpretation is one for every formula of the step; it is at
+most 18 bits on the corpus (the largest store has about 130,000 nodes).
+
+Foreign nodes (`app`): the collection records them (`GS.apps`) and
+visits their arguments. Ackermann's constraints (`ackC`): for every pair
+of recorded nodes of one symbol (name, argument sorts, sort), "the
+arguments pairwise equal imply the nodes equal"
+(`implE (conj of sameT args) (sameT m1 m2)`); every pair of the recorded
+foreign nodes is tried (quadratic in the foreign nodes of the formula, a
+pair of two symbols gives no constraint). Nothing is free any more
+except what a try leaves free on purpose (below).
+
+The nodes are collected by a work list from the sides (`gather`): each
+node's constraint, then the nodes it reads; each node once (a seen set);
+fuel one per node. The cited facts (the step's hints) are constraints
+too (`factC`): `eq p q` as `v_p == v_q` (any sort), `ne` as its
+negation, `diff p q c` as `v_p + -v_q == c`, `range p lo hi` as two `<u`
+bounds. A view entry n -> h of a node visited is `v_n == v_h`. The
+formula is "all constraints, Ackermann's constraints of the recorded
+foreign nodes, and not (v_a == v_b)" (`formula`); for an f step the
+negation of the atom's constraint (`factFormula`). The fallback tries
+three formulas, each a SAT call, and accepts the first refuted one:
+
+1. through the view (arguments read by `rd`, as the classes read them),
+   with the nodes below both sides free (`shared`: a class step rewrites
+   the top of a term over shared subterms);
+2. through the view, nothing free;
+3. through the nodes' own arguments, the view's entries as equalities
+   (the formula of the completeness theorem).
+
+`refutes sat φ` bit-blasts φ with Std (`BVLogicalExpr.bitblast`,
+`relabelNat`, `AIG.toCNF`), asks the oracle and checks its proof with
+Std's `LRAT.check`.
+
+### Soundness
+
+Std proves (the theorems `bv_decide`'s reflection uses; the
+compiled checker runs the same definitions, no `Lean.ofReduceBool` in
+our theorems):
+
+```lean
+theorem Std.Tactic.BVDecide.LRAT.check_sound (lratProof : Array IntAction) (cnf : CNF Nat) :
+    LRAT.check lratProof cnf = true → cnf.Unsat
+theorem Std.Sat.AIG.toCNF_equisat (entry : Entrypoint Nat) : (toCNF entry).Unsat ↔ entry.Unsat
+theorem Std.Sat.AIG.Entrypoint.relabelNat_unsat_iff : entry.relabelNat.Unsat ↔ entry.Unsat
+theorem Std.Tactic.BVDecide.BVLogicalExpr.unsat_of_bitblast (expr : BVLogicalExpr) :
+    expr.bitblast.Unsat → expr.Unsat          -- Unsat x := ∀ f, x.eval f = false
+```
+
+so `refutes_ok : refutes sat φ = true → φ.Unsat`. The translation: an
+interpretation I has an encoding `enc : I.U → BitVec K` and an
+assignment A that give every node of the store its value (`AgreeAll S I
+enc A`: `Agree enc A n (val I t)` for node n of term t, a value of sort
+`other` as its code; and the code of a value of sort `other` determines
+the value among the store's values). `agreeAll_exists`: the code of a
+value is its index in the list of the store's values of sort `other`
+(fewer than 2^K), the assignment `Lean.RArray.ofFn` over the store's
+ids. `opDef_iff`: for a node of operator o and sort s over arguments
+whose variables hold their values vs, the constraint holds iff the
+node's variable holds `Sem.evalOp o s vs` (both directions; a case per
+operator, with core's `BitVec` lemmas for `slt`, `signExtend`, `smod`,
+...; an `=` over `other` needs the encoding injective on its arguments'
+values, `InjOn`). So every constraint the collection builds holds under
+every A that agrees with an I (`Valid`, `opDef_valid` with `rd_ok` for
+the read arguments, `sameE_valid` for atoms and view entries,
+`factC_valid` for the facts; `gather_ok`), and so does every Ackermann
+constraint (`ackC_valid`: arguments with equal codes have equal values,
+so the two nodes apply I's function of their symbol to one list of
+arguments). A refuted formula has no satisfying assignment, so under
+every I the sides' variables hold one value: `EqN a b`
+(`formula_sound`). The proofs do not depend on which nodes are visited
+or left free, on the fuel, or on the order of the tries.
+
+### Completeness (`V/Complete.lean`)
+
+```lean
+def OracleComplete (sat : SatOracle) : Prop := ∀ φ : LE, φ.Unsat → refutes sat φ = true
+
+theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (heq : EqN x.store x.a x.b)
+    {φ : LE} (hφ : formula x true {} = some φ) : φ.Unsat
+theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hF : FactsOk x.store x.facts)
+    (hV : ViewOk x.store x.view)
+    (hab : ∃ ea eb, x.store[x.a]? = some ea ∧ x.store[x.b]? = some eb ∧ ea.term.srt = eb.term.srt) :
+    (formula x true {}).isSome = true
+theorem fallback_complete (sat : SatOracle) (hO : OracleComplete sat) (x : ClassIn)
+    (hS : StoreOk x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
+    (heq : EqN x.store x.a x.b) : fallback sat x = true
+
+theorem factFormula_complete (x : FactIn) (hS : StoreOk x.store) (hh : AtomHolds x.store x.k x.args x.ints)
+    {φ : LE} (hφ : factFormula x true = some φ) : φ.Unsat
+theorem fallbackF_complete (sat : SatOracle) (hO : OracleComplete sat) (x : FactIn)
+    (hS : StoreOk x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
+    (hsh : (x.args.size, x.ints.size) = atomShape x.k) (hw : bvOneWidth x.store x.args.toList = true)
+    (hh : AtomHolds x.store x.k x.args x.ints) : fallbackF sat x = true
+
+theorem vcheckWith_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete (sat k)) (cfg : FbCfg)
+    (hfb : cfg.fallback = true) :
+    (∀ x : ClassIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view → EqN x.store x.a x.b →
+      (∀ o, (Procs.vcheckWith sat cfg).ac o x = true) ∧ (Procs.vcheckWith sat cfg).lin x = true ∧
+      (Procs.vcheckWith sat cfg).slice x = true ∧ (Procs.vcheckWith sat cfg).bool x = true ∧
+      (Procs.vcheckWith sat cfg).eval x = true) ∧
+    (∀ x : FactIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
+      (x.args.size, x.ints.size) = atomShape x.k → bvOneWidth x.store x.args.toList = true →
+      AtomHolds x.store x.k x.args x.ints → (Procs.vcheckWith sat cfg).linF x = true)
+theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete (sat k)) (cfg : FbCfg)
+    (hfb : cfg.fallback = true) {c : CS} (hc : Inv c) (hq : c.query = false)
+    {line a b : Nat} {cls : EClass} {rule : String} {hints adv : Array Int} {view : Array (Nat × Nat × Int)}
+    {ea eb : Node} {V : View} (ha : c.store[a]? = some ea) (hb : c.store[b]? = some eb)
+    (hs : ea.term.srt = eb.term.srt) (hh : hintsOk c.facts hints = true)
+    (hV : readView c.store c.facts line view.toList {} = .ok V) (heq : EqN c.store a b) :
+    ∃ c', step (Procs.vcheckWith sat cfg) c (line, .e a b cls rule hints adv view) = .ok c'
+```
+
+In words: if the step's sides have one value under every interpretation,
+the third formula is unsatisfiable, and an oracle that refutes every
+unsatisfiable formula makes the fallback accept, whatever the sorts and
+operators below the sides (atoms, foreign nodes, sort `other` included:
+the fragment of the first version, no `app` and no sort `other`, is
+gone). `vcheckWith_complete` lifts this to every procedure of
+`sea-arena-vcheck` with the fallback on (each class, eval, f steps), and
+`step_e_complete` to the checker's e steps: a true e step of any class,
+eval included, whose certificate is well-formed (sides defined and of
+one sort, hints earlier facts, a view that `readView` accepts) is
+accepted.
+
+The proof: after the collection every node seen is done (its constraint
+collected, its arguments seen; a foreign node recorded) and every atom
+recorded (`gather_done`, an invariant of the work list). An assignment A
+that satisfies the constraints and Ackermann's constraints defines an
+interpretation (`interpOf`): the carrier of `other` is `BitVec K`, an
+atom is its first node's variable, and the function of a symbol at
+arguments `as` is the variable of the first recorded foreign node of
+that symbol whose arguments' variables hold `as` (`fnOf`; any value at
+other arguments). Every node seen then holds its value under `interpOf`
+with the identity as encoding (`node_agree`, by induction on the term:
+`opDef_iff` from right to left, with `opDef_some`: every operator that
+is not an atom or foreign over well-sorted arguments has a constraint;
+for a foreign node m, the node `fnOf` finds has m's argument values, so
+Ackermann's constraint of the pair, which holds under A, makes its
+variable m's). The step is true there, so `v_a == v_b` holds and the
+formula is false. Any K would do for this direction (the carrier read
+back is `BitVec K` whatever K is); K matters for soundness only.
+
+f steps likewise (`fallbackF_complete`, by its second try,
+`factFormula x true`): the atom's nodes hold their values under
+`interpOf` (`node_agree`), the atom holds there (`AtomHolds` is for every
+interpretation), so its constraint holds (`factC_eval`) and the formula is
+false. The extra hypotheses are the ones `step` checks before calling
+`linF` (and `FactSound` assumes): the atom's shape and bit-vectors of one
+width, which give the atom a constraint (`factC_atom_some`); the fuel is
+enough as for e steps (`factFormula_some`).
+
+What the statements assume, and why:
+
+- `OracleComplete`: the bit-blaster's completeness (Std proves only
+  `unsat_of_bitblast`, one direction), the SAT solver's (CaDiCaL is
+  complete and emits LRAT for every unsatisfiable CNF) and the LRAT
+  checker's (Std proves its soundness only). This is what "complete
+  relative to the solver" means here. The theorems are about the
+  procedure without a resource limit: the executable stops each SAT call
+  at a conflict limit (below), an oracle that is not `OracleComplete`.
+  The limit can only add rejections, which are counted and reported as
+  such (`e.limit`, `limit-hit`), never an acceptance.
+- The well-formed state (`StoreOk`, `FactsOk`, `ViewOk`): what the
+  checker's invariant gives at every step (`Inv`). The collection's fuel
+  (store size + 1) is then enough (`formula_some`): a node is pushed once
+  (the seen set), every node pushed is defined (arguments by `StoreOk`,
+  view handles by `ViewOk`, the cited facts' nodes by `FactsOk`), and
+  the stack's length plus the defined nodes not seen (`unseen`, over the
+  store's keys) starts at the store's size and drops by one per node
+  visited (`gather_some`).
+
+The first two tries are abstractions of the third (fewer constraints, or
+the view's substitution); they are there for speed, and a step they do
+not refute goes to the third.
+
+### The conflict limit
+
+Each SAT call of the executable stops after N conflicts (CaDiCaL's `-c
+N`, deterministic: the same CNF stops at the same point on every
+machine and load; no time limit). Default N = 100,000; `--sat-conflicts
+N` sets another, `--sat-conflicts 0` (or `unlimited`) none. A call that
+stops at the limit answers no proof; when the step is rejected after
+such a call (no later call refuted its formula), the report says so:
+`error: [e.limit] ...` and the line `fallback: conflict limit reached (N
+conflicts): the step is not shown false`, and `limit-hit=K` counts the
+calls stopped. A rejection `e.class` (or the evaluator's kind for an
+eval step) is a step whose formulas the fallback did not refute below
+the limit: CaDiCaL answered satisfiable (the step is false, if CaDiCaL is
+right; a satisfiable answer is not checked, it only rejects) or the call
+failed (CaDiCaL missing, killed, an unreadable proof).
+
+Why 100,000: it is large enough for every step the fallback decided in
+the measurements and small enough to bound a hard step.
+
+- Decided steps: the fallback-only unit tests (tests/elab/fb-*) need at
+  most a few thousand conflicts per call (fb-mul-commute, x * y = y * x
+  at 6 bits, the input of the limit test); with one class turned off and
+  no limit (`scripts/fb-measure.py ... --fast-off C --sat-conflicts 0`)
+  on a sample of 20 corpus logs, the most conflicts of one call were
+  below 50,000 (ac and lin steps over 64-bit multiplication; slice and
+  bool steps need a few hundred). The default is about twice the
+  largest.
+- A hard step: x * y against y * x + (x * y = C ? 1 : 0) at 64 bits,
+  C = 0x9e3779b97f4a7c15 (false: it needs x * y = C, which CaDiCaL does
+  not find quickly). At the default limit the step is rejected as
+  `e.limit`; without a limit it runs as long as CaDiCaL needs, as would
+  the commutativity of a 64-bit multiplier.
+
+The limit is a number of conflicts, so it bounds the search, not the
+time: the time per conflict grows with the CNF (bvmul steps cost most).
+
+### Rejection sources
+
+Where the checker rejects a step for a reason other than the step being
+false, and what M5 does:
+
+| where | bound | with M5 |
+|---|---|---|
+| ac(op) `flat` | fuel (store size + 1), a cycle of op nodes through the view | fallback |
+| slice `segs`, lin `form` | fuel, busy mark (a cycle of the view) | fallback |
+| lin: only linear forms, `zero_low` | incompleteness of the procedure | fallback |
+| bool `pgo` (ite-push) | memo cap 100,000 entries, fuel 3 · size + 3 | fallback |
+| bool tree | depth ≤ 6, 4096 leaves per depth, cited facts: only `ne` / `diff` | fallback |
+| linF (f steps) | only `diff` and `ne`, linear forms | `fallbackF` (also `range`) |
+| class eval (`ev`) | fuel (store size + 1), a cycle of the view (`el.cycle`), a node without ground value (`e.eval`: atoms, foreign nodes, sort `other`) | fallback (`P.eval`) |
+| fallback `gather` | fuel store size + 1 | enough (`formula_some`) |
+| fallback abstraction | none: foreign nodes by Ackermann's constraints, sort `other` by a carrier of width K | — |
+| fallback oracle | the conflict limit (default 100,000, `--sat-conflicts`) | `e.limit`, counted (`limit-hit`) |
+| fallback oracle process (CaDiCaL missing or killed, exit ≠ 20, unparsable proof, temp-file I/O) | — | empty proof, rejected |
+| views (`readView`), hints, c / v / t / q citations, d sorts | the certificate's form, not the step's truth | — |
+| binding `teq` | fuel (file store size + 1; terms are trees, depth < size) | — |
+
+### Cost
+
+On the development corpus the fallback makes no SAT call: every class
+step is decided by its class procedure, so the checked code path is the
+procedures'. With a class procedure turned off (`--fast-off`), its steps
+go to the fallback: most formulas are small (tens of clauses for a
+Boolean ac step) and cost the solver's process start; the steps over
+64-bit `bvmul` (ac(bvmul), lin with products) bit-blast to CNFs of
+50,000-110,000 clauses, whose LRAT proofs Std's checker takes about as
+long to check as CaDiCaL takes to find them (`ARENA_FB_TRACE=1`). The
+first try (shared nodes free) refutes almost every bool and slice step;
+lin steps go on to the second try more often.
+
+bool's tree at depth 1 decides every bool step the full procedure
+decides on the corpus, so with the fallback behind it the depths 2..6
+could go at no cost there. ite-push alone is not competitive: most bool
+steps then go to the fallback.
+
+The class procedures stay in front: the fallback is complete but costs
+one to three orders of magnitude more than a class procedure per step;
+it is a backstop for the steps the procedures miss (none on the corpus)
+and for new rules before their procedure exists.
+
+## Proved, assumed, trusted
+
+Proved (`check_sound`): every step kind d, v, c (with `-1`), t, e with
+class eval, view entries, f steps as facts cited by classes, q's chains,
+and the binding (input by tree or by id, output by tree), from the two
+files' conversion by `ofFile` to the claim. The classes ac(op), slice,
+lin, bool and subst (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
+`bool_sound`, `subst_sound`).
+
+Assumed: nothing, for the executable's checker (`Procs.vcheckWith_sound`,
+`check_sound_vcheckWith`, for every SAT oracle; `Procs.vcheck_sound`,
+`check_sound_vcheck_all` for the class procedures alone). `check_sound` keeps `P.Sound` as a
+hypothesis for any other `Procs` (a class added later, or a test's).
+
+Trusted:
+
+- the statement: `Sem` (terms, `denote`, `Claim`, `TermFile.wf`),
+  `ofFile`, and the reader `Terms.read` that produces `F` (M4 work);
+- Lean's kernel and the standard axioms;
+- the compiler: `sea-arena-vcheck` runs the compiled code of `V.check`
+  (and of `HashMap`, `BitVec` arithmetic, ...), as `bv_decide` and
+  `native_decide` trust compiled code; the theorem itself does not use
+  native evaluation;
+- `VCheckMain.lean`'s plumbing: reading the files, passing `byRef` from
+  the header, printing the verdict;
+- Std's bit-blaster and LRAT checker run as compiled code, like the rest;
+  their soundness theorems are part of `fallback_sound`. The SAT solver
+  (CaDiCaL) and the LRAT parser are not trusted: their output is checked.
+  The oracle is an `opaque` constant implemented by `unsafeBaseIO`
+  (`cadicalOracle`); the theorems quantify over every oracle.
+
+Not trusted: the log reader `V.readLog` (the theorem is about every list
+of steps), the input hash check (it binds the log to the file it was
+written for; the claim is about the file read), the messages.
+
+## The executable
+
+`sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms
+ELAB_LOG`: reads the log (`V.readLog`) and the files (`Terms.readFiles`,
+hash check for a log by reference), then `V.check` with
+`Procs.vcheckWith cadicalOracle cfg` (the class procedures and the
+fallback, "The fallback (M5)"). Verdict `checked`
+(no step of an unverified class: `check_sound_vcheck`, no hypothesis;
+every accepted log, since every class is verified),
+`partial` (the theorem under the classes listed as unchecked; only
+`--survey` gives it now), `rejected`. Exit code: 0 only for `checked`, 4 for `partial`, 1
+rejected, 2 usage or unreadable file, 3 unbound; a gate that requires
+`checked` can key on exit code 0. `--unbound
+ELAB_LOG` checks the steps alone (no files, no claim, verdict `unbound`;
+for tests of single steps; outside the theorem). `--survey` is a
+measurement outside the theorems: the verified procedures run on every
+step of their class, a step one rejects is reported on stderr
+(`survey: <class> rejects a=.. b=.. rule=..`) and accepted, every class step is
+counted as unchecked (verdict `partial` for a log with a class step).
+Measurement flags (every configuration is sound, `Procs.vcheckWith_sound`):
+`--no-fallback` (the class procedures alone), `--fast-off CLASS` (ac,
+lin, slice, bool, subst, fact.lin, or all: that class's procedure off,
+its steps go to the fallback), `--bool-depth D` (bool's tree to depth D;
+6 by default), `--sat-conflicts N` (the conflict limit of a SAT call,
+default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
+(also with `--unbound`) has a line
+
+```
+fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> eval=<n> fact=<n>
+```
+
+the SAT solver's calls, the refuted ones, the ones stopped by the
+conflict limit, the most conflicts of one call, its wall time, and the
+calls per class of the step (`fact`: f steps). On the corpus every count
+is 0: a class procedure that starts missing steps shows up as calls of
+its class. A rejection after a call stopped at the limit is `error:
+[e.limit] ...` with the line `fallback: conflict limit reached (N
+conflicts): the step is not shown false`. `ARENA_FB_TRACE=1` prints each
+call's class, CNF size, exit code, conflicts and time on stderr.
+
+## Tests
+
+Planted faults (`just elab-faults`, scripts/mutate-elab.py on 20 corpus
+logs, and the unit faults of `just test`) are rejected by both
+sea-arena-echeck and sea-arena-vcheck. Every operator's eval steps
+(tests/logs/ok-eval-ops.log, 2610 steps with values from arena-check.py,
+as an elaborated log) are accepted and a wrong value rejected.
+tests/elab: same verdicts as sea-arena-echeck
+(`tests/elab/vcheck-expected.txt`; a few kinds differ: a c step whose `-1`
+cites two nodes is `el.cong`, not `el.refl`; a q pair of two sorts is
+`el.cite`).
+
+The unit tests that reach vcheck reach the step under test through true
+steps: an atom x that a test needs equal to 3 is `ite(p, 3, 3)` (in the
+log and in its term files; or both sides ite over one atom), justified
+by a bool step. No test log carries a forged step. ok-const-array pins
+the congruence of two `const-array` applications whose domain atoms
+become equal through a true bool step (the symbol is uninterpreted: the
+replay checks no domain). The counter and
+the verdict `partial` are exercised by `--survey` (tests/elab: an ok log
+with class steps is `partial`, exit 4); a plain run is never `partial`.
+bool's own tests: tests/elab/ok-bool-laws.elab and rej-bool-* (wrong
+branch, ite-push with swapped arms or another condition, a wrong split,
+a wrong or unrelated cited fact, a wrong de Morgan), decided alike by the
+reference on the views.
+
+## Open
+
+- Resource bounds are not part of the checker: a huge width (`bv<w>`
+  with w in the billions) makes `opOk`'s `v < 2 ^ w` and eval's
+  `BitVec.ofNat` compute 2^w (memory, not soundness; M0 had a width
+  limit). A shift left by w or more is computed as 0 without `Nat`
+  shifting (`evalU`, proved equal to `Sem.evalOp`); the compiled
+  `Nat.shiftLeft` panicked on it.
+
+- Completeness: proved for the fallback relative to a complete oracle
+  without a resource limit, for e steps of every class, eval included
+  (`fallback_complete`, `vcheckWith_complete`, `step_e_complete`; the
+  fuel by `formula_some`) and f steps (`fallbackF_complete`, its fuel by
+  `factFormula_some`), over every operator and sort (foreign nodes by
+  Ackermann's constraints, sort `other` by a carrier of width K). Not
+  covered: the conflict limit of the executable (a counted `e.limit`
+  rejection, "The conflict limit"); steps rejected for the certificate's
+  form (views, hints, citations; "Rejection sources").
+- Ackermann's constraints are quadratic in the foreign nodes of a
+  formula (every pair is tried); grouping by symbol would make them
+  linear in the pairs of one symbol. No corpus step reaches the fallback,
+  so this is not measured on the corpus.
+- The conflict limit's default (100,000) is chosen on a 20-log sample
+  and the unit tests ("The conflict limit"); a corpus with harder
+  fallback steps may need another.
+- The bool class's tree is the most expensive class procedure on the
+  corpus, mostly the evaluator's constant factor on many small trees.
+- M4: `Terms.read` is trusted code; a proof that it reads the format (or
+  a smaller reader) is the remaining trusted reading step.
+- The binding's messages name the root, not the first differing node pair
+  (sea-arena-echeck's do).

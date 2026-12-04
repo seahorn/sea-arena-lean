@@ -1,0 +1,7 @@
+$ sea-arena-elab --input bool.in.terms --output bool.out.terms bool.log -o bool.elab
+input: steps d=5 e=1 x=4 merges=0 f=0 bytes=572
+elab.all: d=5 v=0 e=1 c=0 t=0 f=0 q=1
+elab.kept: d=5 v=0 e=1 c=0 t=0 f=0 q=1
+elab.views: steps=1 entries=0
+elab.bytes: 435
+verdict: elaborated

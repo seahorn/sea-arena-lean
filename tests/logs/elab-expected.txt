@@ -1,0 +1,52 @@
+bad-after-q: log.order 4
+bad-arity: d.arity 3
+bad-cong: e.cong 4
+bad-cycle: e.cycle 4
+bad-esort: e.sort 4
+bad-eval: e.eval 6
+bad-eval-ground: e.eval 5
+bad-extract: d.sort 3
+bad-fact: e.fact 4
+bad-foreign-sort: q.class 8
+bad-header-input: log.format 1
+bad-json: log.format 2
+bad-merge: x.merge 6
+bad-no-q: log.order -
+bad-other-bool: d.sort 3
+bad-patch-dead: e.dead 7
+bad-q-class: q.class 4
+bad-q-dead: q.dead 4
+bad-qsort-terms: d.sort 5
+bad-redefined: d.redefined 3
+bad-rule-unknown: e.rule-unknown 4
+bad-sort: d.sort 4
+bad-sort-noncanon: log.format 2
+bad-terms-dsort: d.sort -
+bad-terms-format: terms.format -
+bad-terms-hash: log.input-hash -
+bad-terms-name: terms.format -
+bad-terms-noinput: log.input-hash -
+bad-terms-num: terms.format -
+bad-terms-other: d.sort 3
+bad-terms-sort: d.sort 3
+bad-unknown-op: d.arity 2
+bad-unknown-width: f.sort 7
+bad-used: x.used 4
+ok-cong: elaborated | partial | kept d=9 v=1 e=1 c=1 t=0 f=0 q=1
+ok-const-array: elaborated | unbound | kept d=6 v=1 e=1 c=1 t=1 f=0 q=1
+ok-const-array-nodomain: elaborated | unbound | kept d=0 v=0 e=0 c=0 t=0 f=0 q=1
+ok-elab-cong: elaborated | partial | kept d=12 v=0 e=1 c=3 t=0 f=0 q=1
+ok-elab-eval: elaborated | unbound | kept d=8 v=1 e=2 c=0 t=0 f=0 q=1
+ok-eval-ite: elaborated | unbound | kept d=0 v=0 e=0 c=0 t=0 f=0 q=1
+ok-eval-ops: elaborated | unbound | kept d=1 v=0 e=0 c=0 t=0 f=0 q=1
+ok-merge: elaborated | partial | kept d=4 v=1 e=0 c=1 t=0 f=0 q=1
+ok-num-mod: elaborated | unbound | kept d=4 v=0 e=1 c=0 t=0 f=0 q=1
+ok-patch-kill: elaborated | unbound | kept d=6 v=1 e=1 c=0 t=0 f=0 q=1
+ok-q-killed-input: elaborated | unbound | kept d=3 v=0 e=1 c=0 t=0 f=0 q=1
+ok-subst: elaborated | partial | kept d=11 v=0 e=1 c=0 t=0 f=0 q=1
+ok-subst-laws: elaborated | unbound | kept d=126 v=1 e=8 c=0 t=0 f=0 q=1
+ok-subst-lit-rep: elaborated | unbound | kept d=10 v=0 e=1 c=0 t=0 f=0 q=1
+ok-terms-byref: elaborated | q.bind-out 6 | kept d=6 v=0 e=0 c=2 t=0 f=0 q=1
+ok-terms-fix: elaborated | q.bind-out 6 | kept d=4 v=0 e=0 c=0 t=0 f=0 q=1
+ok-trim: elaborated | partial | kept d=9 v=2 e=2 c=2 t=1 f=0 q=1
+ok-unknown-sort: elab.unsupported -

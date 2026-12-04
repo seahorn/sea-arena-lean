@@ -1,0 +1,6 @@
+{"t":"arena","version":1,"input":"ok-terms-byref.in.terms","input-hash":"sha256:bfb2e2f00b74721b15e14295a71b52694f9a889791a23cc11acdcef251893ee4"}
+{"t":"d","id":4,"op":"g","opaque":true,"sort":"?","args":[1]}
+{"t":"d","id":5,"op":"g","opaque":true,"sort":"?","args":[0]}
+{"t":"d","id":7,"op":"f","opaque":true,"sort":"?","args":[0]}
+{"t":"d","id":8,"op":"=","sort":"bool","args":[7,1]}
+{"t":"q","in":[3],"out":[8]}

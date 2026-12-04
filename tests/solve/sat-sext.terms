@@ -1,0 +1,6 @@
+sea-terms 1
+0 atom bv4 "y"
+1 sign_extend bv8 0
+2 num bv8 250
+3 = bool 1 2
+assert 3

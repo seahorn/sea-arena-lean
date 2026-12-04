@@ -1,0 +1,4 @@
+$ sea-terms eval.terms --rewrite=dag --arena-log=eval
+input: eval.terms format=terms roots=1
+rewrite: policy=dag fired=1 nodes-before=4 nodes-after=3
+arena-log: eval steps=9

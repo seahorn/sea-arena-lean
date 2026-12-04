@@ -1,0 +1,5 @@
+sea-terms 1
+0 atom bool "p"
+1 atom bool "q"
+assert 1
+assert 0

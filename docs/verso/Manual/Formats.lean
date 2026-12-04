@@ -1,0 +1,270 @@
+-- SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+import VersoManual
+import Manual.Fixture
+
+open Verso.Genre Manual
+open SeaArena.Manual
+
+#doc (Manual) "The formats" =>
+%%%
+tag := "formats"
+%%%
+
+Three formats carry a rewrite from the rewriter to the checker: the term
+format for the queries, the certificate log that the rewriter writes, and
+the elaborated log that the checker reads. All three are format version
+1, the first two as produced by sea-mlir's arena rewriter. This chapter
+shows what a reader needs to follow the examples. The precise
+specification of all three, every line, step, sort and check that the
+tools accept, is [`docs/Format.md`](https://github.com/seahorn/sea-arena-lean/blob/main/docs/Format.md)
+in the repository.
+
+# The term format
+
+A term file is plain text, one node per line, after a header line:
+
+```fixture "walk/q.in.terms"
+sea-terms 1
+0 atom bv8 "x"
+1 num bv8 5
+2 = bool 0 1
+3 atom bv8 "y"
+4 bvadd bv8 0 3
+5 num bv8 7
+6 = bool 4 5
+7 and bool 2 6
+assert 7
+```
+
+A node line is `<id> <op> <sort> <parameters> <arguments>`:
+
+* `<id>` is a natural number, defined once. Ids need not be dense or
+  increasing, but a line names as arguments only ids defined above it. So
+  a file is a DAG: a node used twice is written once.
+* `<sort>` is always written: `bool`, `bv<w>` for a bit-vector of width
+  `w`, or `other`.
+* The parameters depend on the operator: the value of a `num`, the bounds
+  of an `extract`, the name of an `atom`.
+* `assert <id>` makes a Boolean node a root. A file means the conjunction
+  of its roots.
+
+The operators are SMT-LIB's, with SMT-LIB 2.7's meaning: division by zero
+is total, shifts by the width or more give zero or the sign fill.
+
+:::table +header
+*
+  * kind
+  * operators
+*
+  * Boolean
+  * `true` `false` `not` `and` `or` `xor` `=>` `iff` `ite` `=` `distinct`
+*
+  * arithmetic
+  * `num` `bvneg` `bvadd` `bvsub` `bvmul` `bvudiv` `bvurem` `bvsdiv` `bvsrem` `bvsmod`
+*
+  * bitwise
+  * `bvnot` `bvand` `bvor` `bvxor` `bvshl` `bvlshr` `bvashr`
+*
+  * structure
+  * `concat` `extract` `zero_extend` `sign_extend`
+*
+  * comparison
+  * `bvult` `bvule` `bvugt` `bvuge` `bvslt` `bvsle` `bvsgt` `bvsge`
+*
+  * foreign
+  * `atom` (a variable) and `app` (an uninterpreted function)
+:::
+
+`and`, `or`, `xor`, `bvadd`, `bvmul`, `bvand`, `bvor` and `bvxor` take one
+or more arguments. An extension has no parameter: its sort is the target
+width.
+
+Everything the format does not interpret is foreign. An `atom` is a
+variable, identified by its name and sort. An `app` applies an
+uninterpreted function; arrays appear as `app "select"` and `app "store"`
+over atoms of sort `other`. A checker may use only congruence on them.
+That is sound for arrays, since what holds for every function holds for
+SMT-LIB's arrays too; it only loses the rewrites that need the array
+axioms.
+
+Two files are _equivalent_ when they have the same truth value under
+every interpretation: every value of every atom, every function for every
+`app` symbol, and every set for the sort `other`. That is the claim of a
+certificate.
+
+# The certificate log
+
+The arena writes the log while it rewrites, one JSON object per line. The
+first line is a header; the steps follow.
+
+:::table +header
+*
+  * step
+  * fields
+  * meaning
+*
+  * `d`
+  * `id op sort args`, and `val`, `text`, `hi`, `lo` as the operator needs
+  * define node `id`
+*
+  * `e`
+  * `id a b class rule`, and `adv`, `hints`
+  * fact `id`: node `a` equals node `b`; every use of `a` now uses `b`
+*
+  * `x`
+  * `id`, or `id into`
+  * remove node `id`; with `into`, merge it into an equal live node
+*
+  * `f`
+  * `id atom args ints class rule`, and `hints`
+  * fact `id`: an atom over bit-vectors, `ne`, `diff` or `range`
+*
+  * `q`
+  * `in out`
+  * the claim: each input root equals its output root
+:::
+
+Fields that matter to a checker:
+
+* `class` is how to check an `e` or `f` step: `cong`, `eval`, `ac(op)`,
+  `lin`, `slice`, `bool` or `subst`. The next chapter has one section for
+  each.
+* `rule` and `rid` name the rewriter's rule. They are labels; no checker
+  trusts them.
+* `adv` is advice for the class: for `subst`, the index of the defining
+  conjunct.
+* `hints` cite earlier facts that the class may use.
+
+An `f` step states a fact that is not an equality. Here the rewriter
+compares `x + 4` with `x + 8` under an `ite`:
+
+```fixture "facts/q.terms"
+sea-terms 1
+; ite(c, x + 4, y) = x + 8
+0 atom bool "c"
+1 atom bv8 "x"
+2 num bv8 4
+3 bvadd bv8 1 2
+4 atom bv8 "y"
+5 ite bv8 0 3 4
+6 num bv8 8
+7 bvadd bv8 1 6
+8 = bool 5 7
+assert 8
+```
+
+It logs that their difference is `252` (that is, `-4` at 8 bits), then
+that they differ, citing the first fact, then pushes the equation into the
+`ite`, citing the second:
+
+```fixture "facts/q.log" +excerpt
+{"t":"f","id":0,"atom":"diff","args":[3,7],"ints":["252"],"rule":"cmp.cancel","rid":64,"class":"lin","bind":[3,7],"adv":[],"hints":[]}
+{"t":"f","id":1,"atom":"ne","args":[3,7],"ints":[],"rule":"ne.diff","rid":65,"class":"lin","bind":[3,7],"adv":[],"hints":[0]}
+{"t":"e","id":2,"a":8,"b":11,"rule":"cmp.ite-push","rid":63,"class":"bool","bind":[8],"adv":[],"hints":[1]}
+```
+
+The output is `ite(c, false, x + 8 = y)`.
+
+A log is cheap to write and expensive to check. The arena moves a use of
+`a` to `b` after `e a b` and logs nothing for it; a checker must re-derive
+each move. Equalities that follow by congruence are not logged either. So
+a checker keeps a union-find over the facts, closes it under congruence,
+and tracks the current arguments of every node. That is the DRUP side.
+
+A log can also refer to its input file instead of defining it again: the
+header then names the file and its SHA-256 hash, and the checker reads the
+file's lines as the log's first `d` steps. On large queries this saves
+most of the log.
+
+# The elaborated log
+
+The elaborated log states what the checker of the arena log had to work
+out. Its header is `{"t":"arena-elab","version":1}`.
+
+:::table +header
+*
+  * step
+  * fields
+  * checks
+  * states
+*
+  * `d`
+  * as in the log
+  * fresh id, defined arguments, the sort rules of the operator
+  * node `id`
+*
+  * `v`
+  * `id of args by`
+  * `id` has the operator, sort and parameters of `of`, with arguments `args`; `by[j]` proves argument `j` equal
+  * node `id`, and the fact `of = id`
+*
+  * `c`
+  * `a b args`
+  * `a` and `b` have one operator and sort; `args[j]` proves argument `j` equal
+  * the fact `a = b`
+*
+  * `t`
+  * `a b chain`
+  * the cited facts lead from `a` to `b`
+  * the fact `a = b`
+*
+  * `e`
+  * `a b class rule`, and `adv`, `hints`, `view`
+  * the class decides `a = b`, reading terms through the view
+  * the fact `a = b`
+*
+  * `f`
+  * `atom args ints class rule`, and `hints`, `view`
+  * the class `lin` decides the atom
+  * the atom
+*
+  * `q`
+  * `in out by`
+  * `by[i]` proves `in[i] = out[i]`; the roots are the files' roots
+  * the claim
+:::
+
+Facts have no explicit ids: each `v`, `c`, `t`, `e` and `f` step states
+the next fact, `0`, `1`, `2` and so on. A citation is a fact id, or `-1`
+for the trivial fact that a node equals itself. Every step cites only
+earlier facts and names only earlier nodes, so one pass checks the log.
+
+Compared with the arena log:
+
+* congruence is no longer a class. Each congruence is a `c` step, and each
+  chain of equalities a `t` step;
+* a node whose arguments the arena replaced gets a `v` step, a new node
+  with the current arguments and a proof that it equals the old one;
+* `x` steps are gone. A fact is about terms; whether the arena still holds
+  a node does not matter to the claim;
+* a class step carries a `view`: triples `node, handle, fact`, each saying
+  "read `node` as `handle`, which equals it by `fact`".
+
+Here is a congruence. The query is `y + x * 1 = y + x`, and the arena
+rewrites `x * 1` to `x`. The elaborator then proves `y + x * 1` (node 4)
+equal to `y + x` (node 5) by congruence: same operator, the first
+arguments are one node (`-1`), the second ones are equal by fact 0.
+
+```fixture "classes/cong.elab" +excerpt
+{"t":"d","id":3,"op":"bvmul","sort":"bv8","args":[1,2]}
+{"t":"d","id":4,"op":"bvadd","sort":"bv8","args":[0,3]}
+{"t":"d","id":5,"op":"bvadd","sort":"bv8","args":[0,1]}
+…
+{"t":"e","a":3,"b":1,"class":"ac(bvmul)","rule":"bv.ac.mul","rid":59,"adv":[0]}
+…
+{"t":"c","a":4,"b":5,"args":[-1,0]}
+```
+
+The view is what makes the classes simple. A class step in the arena log
+reads the union-find and the current arguments; in the elaborated log it
+reads only its view. `read(n)` is the handle of `n` if the view lists `n`,
+and `n` otherwise. The class starts at `read(a)` and `read(b)` and reads
+the arguments of a node it opens the same way. Since each view entry is a
+proved equality, the term a class reads equals the node's term, whatever
+view the elaborator chose. Each class is proved sound for every proved
+view.
+
+The elaborator also trims: it keeps only the steps that `q` needs. A
+rewrite of a node that a later rewrite made unreachable is dropped.

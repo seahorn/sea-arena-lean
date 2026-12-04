@@ -1,0 +1,4 @@
+$ sea-terms bool.terms --rewrite=dag --arena-log=bool
+input: bool.terms format=terms roots=1
+rewrite: policy=dag fired=1 nodes-before=5 nodes-after=1
+arena-log: bool steps=11

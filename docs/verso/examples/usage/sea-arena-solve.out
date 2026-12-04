@@ -1,0 +1,4 @@
+$ sea-arena-solve
+usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--keep-cnf PATH] [--test-corrupt] FILE.terms
+       sea-arena-solve --version
+  verdict unsat (exit 20), sat (exit 10), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)

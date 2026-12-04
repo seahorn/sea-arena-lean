@@ -1,0 +1,5 @@
+$ sea-arena-solve q.out.terms
+solve.nodes: file=7 roots=1 formula=7 constraints=0 expanded=2 expanded-bool=3 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1
+solve.size: aig=32 cnf-vars=48 cnf-clauses=78
+claim: the roots of q.out.terms are true under the model (V.solve_sat_sound)
+verdict: sat

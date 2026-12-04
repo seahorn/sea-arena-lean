@@ -1,0 +1,5 @@
+$ sea-terms q.terms --rewrite=dag --rewrite-root-elim --arena-log=q
+input: q.terms format=terms roots=1
+rewrite: policy=dag fired=0 nodes-before=8 nodes-after=7
+rewrite.root-elim: rounds=1 fired=1 const=1 lit=0 const-term=0 atom=0 term=0 skip-occurs=0 skip-gain=0 skip-size=0 skip-eliminated=0 made=3 gain=0 phases=1 size-fired=2 nodes-size=8
+arena-log: q steps=25

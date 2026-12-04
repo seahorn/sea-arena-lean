@@ -1,0 +1,10 @@
+sea-terms 1
+; the claim of ok-trim.log: the input
+1 atom bv8 "y"
+10 atom bool "p"
+11 num bv8 0
+12 bvmul bv8 1 11
+0 ite bv8 10 12 12
+2 bvadd bv8 0 1
+3 = bool 2 1
+assert 3

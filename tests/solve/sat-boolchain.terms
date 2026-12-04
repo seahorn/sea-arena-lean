@@ -1,0 +1,205 @@
+sea-terms 1
+0 atom bool "b0"
+1 atom bool "x0"
+2 atom bool "y0"
+3 and bool 0 2
+4 or bool 0 2
+5 ite bool 1 3 4
+6 atom bool "x1"
+7 atom bool "y1"
+8 and bool 5 7
+9 or bool 5 7
+10 ite bool 6 8 9
+11 atom bool "x2"
+12 atom bool "y2"
+13 and bool 10 12
+14 or bool 10 12
+15 ite bool 11 13 14
+16 atom bool "x3"
+17 atom bool "y3"
+18 and bool 15 17
+19 or bool 15 17
+20 ite bool 16 18 19
+21 atom bool "x4"
+22 atom bool "y4"
+23 and bool 20 22
+24 or bool 20 22
+25 ite bool 21 23 24
+26 atom bool "x5"
+27 atom bool "y5"
+28 and bool 25 27
+29 or bool 25 27
+30 ite bool 26 28 29
+31 atom bool "x6"
+32 atom bool "y6"
+33 and bool 30 32
+34 or bool 30 32
+35 ite bool 31 33 34
+36 atom bool "x7"
+37 atom bool "y7"
+38 and bool 35 37
+39 or bool 35 37
+40 ite bool 36 38 39
+41 atom bool "x8"
+42 atom bool "y8"
+43 and bool 40 42
+44 or bool 40 42
+45 ite bool 41 43 44
+46 atom bool "x9"
+47 atom bool "y9"
+48 and bool 45 47
+49 or bool 45 47
+50 ite bool 46 48 49
+51 atom bool "x10"
+52 atom bool "y10"
+53 and bool 50 52
+54 or bool 50 52
+55 ite bool 51 53 54
+56 atom bool "x11"
+57 atom bool "y11"
+58 and bool 55 57
+59 or bool 55 57
+60 ite bool 56 58 59
+61 atom bool "x12"
+62 atom bool "y12"
+63 and bool 60 62
+64 or bool 60 62
+65 ite bool 61 63 64
+66 atom bool "x13"
+67 atom bool "y13"
+68 and bool 65 67
+69 or bool 65 67
+70 ite bool 66 68 69
+71 atom bool "x14"
+72 atom bool "y14"
+73 and bool 70 72
+74 or bool 70 72
+75 ite bool 71 73 74
+76 atom bool "x15"
+77 atom bool "y15"
+78 and bool 75 77
+79 or bool 75 77
+80 ite bool 76 78 79
+81 atom bool "x16"
+82 atom bool "y16"
+83 and bool 80 82
+84 or bool 80 82
+85 ite bool 81 83 84
+86 atom bool "x17"
+87 atom bool "y17"
+88 and bool 85 87
+89 or bool 85 87
+90 ite bool 86 88 89
+91 atom bool "x18"
+92 atom bool "y18"
+93 and bool 90 92
+94 or bool 90 92
+95 ite bool 91 93 94
+96 atom bool "x19"
+97 atom bool "y19"
+98 and bool 95 97
+99 or bool 95 97
+100 ite bool 96 98 99
+101 atom bool "x20"
+102 atom bool "y20"
+103 and bool 100 102
+104 or bool 100 102
+105 ite bool 101 103 104
+106 atom bool "x21"
+107 atom bool "y21"
+108 and bool 105 107
+109 or bool 105 107
+110 ite bool 106 108 109
+111 atom bool "x22"
+112 atom bool "y22"
+113 and bool 110 112
+114 or bool 110 112
+115 ite bool 111 113 114
+116 atom bool "x23"
+117 atom bool "y23"
+118 and bool 115 117
+119 or bool 115 117
+120 ite bool 116 118 119
+121 atom bool "x24"
+122 atom bool "y24"
+123 and bool 120 122
+124 or bool 120 122
+125 ite bool 121 123 124
+126 atom bool "x25"
+127 atom bool "y25"
+128 and bool 125 127
+129 or bool 125 127
+130 ite bool 126 128 129
+131 atom bool "x26"
+132 atom bool "y26"
+133 and bool 130 132
+134 or bool 130 132
+135 ite bool 131 133 134
+136 atom bool "x27"
+137 atom bool "y27"
+138 and bool 135 137
+139 or bool 135 137
+140 ite bool 136 138 139
+141 atom bool "x28"
+142 atom bool "y28"
+143 and bool 140 142
+144 or bool 140 142
+145 ite bool 141 143 144
+146 atom bool "x29"
+147 atom bool "y29"
+148 and bool 145 147
+149 or bool 145 147
+150 ite bool 146 148 149
+151 atom bool "x30"
+152 atom bool "y30"
+153 and bool 150 152
+154 or bool 150 152
+155 ite bool 151 153 154
+156 atom bool "x31"
+157 atom bool "y31"
+158 and bool 155 157
+159 or bool 155 157
+160 ite bool 156 158 159
+161 atom bool "x32"
+162 atom bool "y32"
+163 and bool 160 162
+164 or bool 160 162
+165 ite bool 161 163 164
+166 atom bool "x33"
+167 atom bool "y33"
+168 and bool 165 167
+169 or bool 165 167
+170 ite bool 166 168 169
+171 atom bool "x34"
+172 atom bool "y34"
+173 and bool 170 172
+174 or bool 170 172
+175 ite bool 171 173 174
+176 atom bool "x35"
+177 atom bool "y35"
+178 and bool 175 177
+179 or bool 175 177
+180 ite bool 176 178 179
+181 atom bool "x36"
+182 atom bool "y36"
+183 and bool 180 182
+184 or bool 180 182
+185 ite bool 181 183 184
+186 atom bool "x37"
+187 atom bool "y37"
+188 and bool 185 187
+189 or bool 185 187
+190 ite bool 186 188 189
+191 atom bool "x38"
+192 atom bool "y38"
+193 and bool 190 192
+194 or bool 190 192
+195 ite bool 191 193 194
+196 atom bool "x39"
+197 atom bool "y39"
+198 and bool 195 197
+199 or bool 195 197
+200 ite bool 196 198 199
+201 not bool 200
+202 and bool 200 0
+assert 202

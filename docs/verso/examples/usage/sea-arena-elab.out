@@ -1,0 +1,3 @@
+$ sea-arena-elab
+usage: sea-arena-elab [--allow-unchecked LABEL]... [--no-trim] [--input IN.terms --output OUT.terms] LOG -o OUT
+       sea-arena-elab --version

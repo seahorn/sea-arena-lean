@@ -1,0 +1,7 @@
+sea-terms 1
+; the input of ok-terms-fix.log
+0 atom bv8 "x"
+1 atom bv8 "y"
+2 app bv8 "f" 0
+3 = bool 2 1
+assert 3

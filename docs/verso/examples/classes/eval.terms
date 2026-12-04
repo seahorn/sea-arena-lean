@@ -1,0 +1,7 @@
+sea-terms 1
+; x = extract[7:0](772): the low byte of 772 = 0x0304 is 4
+0 atom bv8 "x"
+1 num bv16 772
+2 extract bv8 7 0 1
+3 = bool 0 2
+assert 3

@@ -1,0 +1,5 @@
+sea-terms 1
+0 atom bv8 "x"
+1 atom bool "x"
+2 bvadd bv8 0 1
+assert 1

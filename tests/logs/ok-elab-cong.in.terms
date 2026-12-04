@@ -1,0 +1,10 @@
+sea-terms 1
+; the claim of ok-elab-cong.log: the input
+10 atom bv8 "w"
+11 atom bool "p"
+0 ite bv8 11 10 10
+3 bvneg bv8 0
+4 bvnot bv8 3
+2 atom bv8 "z"
+5 = bool 4 2
+assert 5

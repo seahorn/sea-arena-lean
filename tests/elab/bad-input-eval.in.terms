@@ -1,0 +1,8 @@
+sea-terms 1
+100 atom bool "p"
+3 num bv8 1
+0 ite bv8 100 3 3
+1 num bv8 3
+2 bvadd bv8 0 1
+4 = bool 2 3
+assert 4

@@ -1,0 +1,4 @@
+sea-terms 1
+1 atom bv8 "y"
+5 app bool "g" 1
+assert 5

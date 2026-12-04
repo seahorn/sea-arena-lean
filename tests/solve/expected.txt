@@ -1,0 +1,13 @@
+sat-bool.terms sat
+sat-shl-big.terms sat
+unsat-shl.terms unsat
+unsat-twoatoms.terms unsat
+unsat-expand.terms unsat
+sat-expand.terms sat
+unsat-mulconst.terms unsat 100 5000
+unsat-boolexp.terms unsat 400 800
+sat-boolexp.terms sat 220 340
+sat-boolchain.terms sat 1200 1800
+unsat-sext.terms unsat 100 1000
+sat-sext.terms sat 60 200
+bad-wide.terms limit.width

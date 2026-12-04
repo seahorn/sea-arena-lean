@@ -1,0 +1,17 @@
+sea-terms 1
+0 atom bool "p"
+1 atom bool "q"
+2 atom bool "r"
+3 atom bv8 "x"
+4 atom bv8 "y"
+5 num bv8 0
+6 xor bool 0 1 2
+7 bvult bool 3 4
+8 bvslt bool 3 5
+9 => bool 0 8
+10 = bool 3 4
+11 not bool 2
+12 ite bool 1 10 11
+13 distinct bool 0 1
+14 and bool 6 7 9 12 13
+assert 14

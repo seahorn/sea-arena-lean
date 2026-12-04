@@ -1,0 +1,4 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"=","sort":"bool","args":[0,0]}
+{"t":"q","in":[1],"out":[1],"by":[-1]}

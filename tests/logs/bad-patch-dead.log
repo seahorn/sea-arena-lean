@@ -1,0 +1,8 @@
+{"t":"arena","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bool","text":"p","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bool","text":"q","args":[]}
+{"t":"d","id":2,"op":"not","sort":"bool","args":[0]}
+{"t":"e","id":0,"a":0,"b":1,"rule":"bool.x","hints":[]}
+{"t":"x","id":0}
+{"t":"e","id":1,"a":0,"b":1,"rule":"bool.y","hints":[]}
+{"t":"q","in":[2],"out":[2]}
