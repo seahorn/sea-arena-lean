@@ -32,6 +32,7 @@ fb-ac-op: unbound
 fb-app-congruence: unbound
 fb-bool-deep: unbound
 fb-bool-shared-wide: unbound
+fb-cmp-pair: unbound
 fb-eval-atoms: unbound
 fb-eval-cycle: unbound
 fb-fact-range: unbound
@@ -51,6 +52,8 @@ ok-bool-shared: unbound
 ok-bool-shared-absorb: unbound
 ok-bool-shared-open: unbound
 ok-checked: checked
+ok-cmp: checked
+ok-cmp-laws: unbound
 ok-explicit: checked
 ok-input-ref: checked
 ok-lin-laws: unbound
@@ -80,6 +83,10 @@ rej-bool-shared-sub: e.class 9
 rej-bool-shared-wrong: e.class 56
 rej-bool-split: e.class 17
 rej-bool-xor-parity: e.class 19
+rej-cmp-bases: e.class 9
+rej-cmp-off: e.class 8
+rej-cmp-signed: e.class 8
+rej-cmp-wrap: e.class 11
 rej-fb-app-result-sort: e.class 6
 rej-fb-app-sorts: e.class 8
 rej-fb-bool-deep: e.class 11

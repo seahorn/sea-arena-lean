@@ -31,7 +31,7 @@ kills both. The temporary files of a killed vcheck stay: give it a
 initialize fbCalls : IO.Ref Nat ← IO.mkRef 0
 initialize fbUnsat : IO.Ref Nat ← IO.mkRef 0
 initialize fbNanos : IO.Ref Nat ← IO.mkRef 0
-/-- SAT calls per class of the step (`ac`, `lin`, `slice`, `bool`, `subst`, `eval`,
+/-- SAT calls per class of the step (`ac`, `lin`, `slice`, `bool`, `subst`, `cmp`, `eval`,
 `fact`). -/
 initialize fbByClass : IO.Ref (Std.HashMap String Nat) ← IO.mkRef {}
 /-- Calls stopped by the conflict limit, and whether the last call was
@@ -144,6 +144,7 @@ def surveyProcs : V.Procs :=
     lin := fun x => tr "lin" (V.linProc x) x.a x.b x.rule
     bool := fun x => tr "bool" (V.boolProc x) x.a x.b x.rule
     subst := fun x => tr "subst" (V.substProc x) x.a x.b x.rule
+    cmp := fun x => tr "cmp" (V.cmpProc x) x.a x.b x.rule
     linF := fun x => tr "fact.lin" (V.linFProc x) (x.args[0]?.getD 0) (x.args[1]?.getD 0) x.rule }
 
 /-- The class name of `--fast-off` (ac for every ac(op)). -/
@@ -164,7 +165,7 @@ def printRej (r : Rej) : IO Unit := do
 limit, the most conflicts of one call, time, calls per class. -/
 def printFb : IO Unit := do
   let m ← fbByClass.get
-  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "eval", "fact"].map fun k => s!" {k}={m.getD k 0}")
+  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "cmp", "eval", "fact"].map fun k => s!" {k}={m.getD k 0}")
   IO.println s!"fallback: sat-calls={← fbCalls.get} unsat={← fbUnsat.get} limit-hit={← fbLimitHits.get} max-conflicts={← fbMaxConflicts.get} time={secs 0 (← fbNanos.get)} by-class:{bc}"
   if let some l ← cadicalLine then IO.println l
 
@@ -192,7 +193,7 @@ def runUnbound (survey : Bool) (cfg : V.FbCfg) (bytes : ByteArray) : Except Rej 
 
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-vcheck"); return 0
-  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound\n"
+  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound\n"
   let (survey, argv) := match argv with
     | "--survey" :: r => (true, r)
     | r => (false, r)
@@ -204,7 +205,7 @@ def main (argv : List String) : IO UInt32 := do
     | "--sat-conflicts" :: "unlimited" :: r => flags cfg none r
     | "--sat-conflicts" :: n :: r => n.toNat?.bind fun n => flags cfg (if n == 0 then none else some n) r
     | "--fast-off" :: c :: r =>
-      if !["ac", "lin", "slice", "bool", "subst", "fact.lin", "all"].contains c then none else
+      if !["ac", "lin", "slice", "bool", "subst", "cmp", "fact.lin", "all"].contains c then none else
       let f := cfg.fast
       flags { cfg with fast := fun k => f k && (c != "all" && clsKey k != c),
                        fastF := cfg.fastF && c != "all" && c != "fact.lin" } lim r

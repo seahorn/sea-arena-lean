@@ -234,7 +234,7 @@ unchecked:
 binding: 1 roots; input q.in.terms, output q.out.terms
 claim: q.in.terms is equivalent to q.out.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
 verdict: checked
-fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0
 ```
 
 The exit status is `0`. The `claim` line says what the verdict means: the
@@ -277,7 +277,7 @@ The checker rejects it, with exit status `1`:
 $ sea-arena-vcheck --input q.in.terms --output bad.out.terms bad.elab
 error: [e.class] line 19: e 3: class lin and the fallback reject the step
 verdict: rejected
-fallback: sat-calls=3 unsat=0 limit-hit=0 max-conflicts=0 time=0.023 by-class: ac=0 lin=3 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=3 unsat=0 limit-hit=0 max-conflicts=0 time=0.023 by-class: ac=0 lin=3 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0
 ```
 
 Line 19 of `bad.elab` is the `lin` step. The `lin` procedure rejects it.
@@ -291,7 +291,7 @@ the answer comes from the class alone:
 $ sea-arena-vcheck --no-fallback --input q.in.terms --output bad.out.terms bad.elab
 error: [e.class] line 19: e 3: class lin rejects the step
 verdict: rejected
-fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0
 ```
 
 A rewriter could also be honest in its log and wrong in its output file.
@@ -302,5 +302,5 @@ against the forged output file.
 $ sea-arena-vcheck --input q.in.terms --output bad.out.terms q.elab
 error: [q.bind-out] line 22 q: the output roots are not the output file's roots (as trees, in order)
 verdict: rejected
-fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0
 ```

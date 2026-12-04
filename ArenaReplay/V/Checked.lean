@@ -81,6 +81,10 @@ theorem step_restrict_or {P : Procs} {c c' : CS} {ls : Nat × EStep} (h : step P
         by_cases hv : P.verified .subst = true
         · left; simp_all [Procs.restrict]
         · right; simp [hv, bump_isEmpty]
+      case cmp =>
+        by_cases hv : P.verified .cmp = true
+        · left; simp_all [Procs.restrict]
+        · right; simp [hv, bump_isEmpty]
     · simp at h
     · simp at h
   case f k args ints rule hints view =>
@@ -187,7 +191,7 @@ theorem check_sound_checked (P : Procs) (hP : P.restrict.Sound) (F : Terms.Files
 /-- `Procs.unverified` calls no class verified: its restriction rejects
 every class step. -/
 theorem Procs.unverified_restrict_sound : Procs.unverified.restrict.Sound := by
-  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     intro x <;> simp [Procs.restrict, Procs.unverified]
 
 end ArenaReplay.V

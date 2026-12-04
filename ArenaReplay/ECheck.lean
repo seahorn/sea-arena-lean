@@ -198,7 +198,7 @@ its operator. -/
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 def eClassOk (label : String) : Option String :=
-  if ["lin", "slice", "bool", "eval", "subst"].contains label then some label
+  if ["lin", "slice", "bool", "eval", "subst", "cmp"].contains label then some label
   else if label.startsWith "ac(" && label.endsWith ")" &&
       acOps.contains ((label.drop 3).dropEnd 1).toString then some "ac"
   else none
@@ -276,7 +276,7 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
     let b ← c.node (← natF f Key.b c "b") "b"
     let some label := JsonLog.strOf? f Key.class_ | throw (c.fail "el.class" s!"e {id} without class")
     let some cls := eClassOk label
-      | throw (c.fail "el.class" s!"e {id}: class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, eval)")
+      | throw (c.fail "el.class" s!"e {id}: class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval)")
     c.sameSort a b s!"e {id}"
     let m ← readView c (← intsF f Key.view c "view" true)
     for h in ← intsF f Key.hints c "hints" true do

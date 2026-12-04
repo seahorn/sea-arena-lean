@@ -4,12 +4,12 @@
 and its soundness proof. The function the theorem is about, `V.check`,
 is the function the executable `sea-arena-vcheck` runs: there is one
 implementation and no separate model. The classes ac, lin, slice, bool
-and subst are parameters of the checker; their soundness is a hypothesis
+subst and cmp are parameters of the checker; their soundness is a hypothesis
 of the theorem, stated as an interface (`ClassSound`). The class eval is
 part of the checker and is proved. M3 discharges the interface per class:
-ac(op), slice, lin (e steps and f steps), bool and subst are verified
+ac(op), slice, lin (e steps and f steps), bool, subst and cmp are verified
 procedures (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
-`bool_sound`, `subst_sound`, below, "The verified classes"), so the
+`bool_sound`, `subst_sound`, `cmp_sound`, below, "The verified classes"), so the
 executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 
 | file | content |
@@ -24,6 +24,7 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Lin.lean` | the class lin of e and f steps, `lin_sound` and `linF_sound` |
 | `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
+| `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
@@ -87,7 +88,8 @@ as unchecked now.
 
 `#print axioms` of `check_sound`, `check_sound_none`,
 `check_sound_checked`, `SmtLib.bvOp_div`, `ac_sound`, `slice_sound`,
-`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `eqh_ok`, `hyp_ok`,
+`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `cmp_sound`, `crun_final`,
+`cexplore_covers`, `cAtom_ok`, `eqh_ok`, `hyp_ok`,
 `pushTop_ok` (ite-push), `explore_ok` (the decision tree),
 `Procs.vcheck_restrict_sound`, `check_sound_vcheck`, `Procs.vcheck_sound`,
 `check_sound_vcheck_all` and, for the fallback (M5), `refutes_ok`,
@@ -133,7 +135,7 @@ Steps (as docs/Format.md, section 3; kinds of rejection in parentheses):
 - e: one sort, hints cite earlier facts, the view is read (`readView`:
   node and handle defined, of one sort, node once, entry proved), then the
   class: eval below (a step the evaluator rejects goes to `P.eval`, the
-  fallback in M5); ac(op), lin, slice, bool, subst through the `Procs`.
+  fallback in M5); ac(op), lin, slice, bool, subst, cmp through the `Procs`.
 - f: the atom's shape, bit-vectors of one width, hints, view, `P.linF`.
 - q: as many in, out and by; in defined; `by[i]` proves `in[i] = out[i]`.
 
@@ -470,12 +472,67 @@ argument lists have equal values and so do the sides. Both cases give
 `val I a = val I b` for every I: a plain `EqN`, so `ClassSound` and the q
 claim are unchanged.
 
+### cmp (`V/Cmp.lean`, `cmp_sound : ClassSound cmpProc`)
+
+As arena-check.py's `check_cmp`, `cmp_atom` and `cmp_bit` on the view.
+a and b (read) are walked through not / and / or (`cCollect`, depth 16);
+a Boolean literal is a value; any other node must be an atom (`cAtom`):
+an order, `=` or `distinct` (`cRel`: a relation code and whether it is
+signed) of two arguments, exactly one a numeral literal (read), the other
+an operand o (read). o is read as a view of a base term: an extract hi lo
+of z is bits lo.. of z (read) (`cSlice`), and a bvadd of p and one
+numeral k is p (read) plus k (`cBase`). The atom is `CAtom` (kf, lo, hi,
+ks, c, rel) over the base b of width w: it holds iff rel(y, c), y =
+((((v + kf) mod 2^w) >> lo) mod 2^m + ks) mod 2^m, v the base's value, m
+the operand's width, ks = 2^(m-1) for a signed order (c shifted alike).
+All atoms read one base and width (at most 128 entries, repeats counted); arena-check.py bounds 64 distinct atoms and no depth.
+
+The automaton (`cstep`, `crun a v i`: the state after bits 0..i-1 of v):
+the carry of v + kf from bit 0, the carry of the slice plus ks from bit
+lo, and the order code (`oc`: 1 less, 0 equal, 2 greater) of the sum bits
+against c from the least significant bit up, where a differing higher
+bit decides; bits above hi change nothing. `cexplore` builds the levels:
+level 0 holds the initial vector, level i + 1 the successors of every
+vector of level i under bit 0 and bit 1 (`cnext`, a `HashSet` of state
+vectors, at most 4096). The class evaluates a and b (`cEval`) at the
+atom values of every final vector (`cAsg`: an atom's relation on its
+order code) and accepts when every value is defined and they agree.
+
+Proof:
+
+- `crun_inv`: after i ≤ hi + 1 bits the carries are (v mod 2^i + kf mod
+  2^i) / 2^i and the slice's, and the order code is that of (y' mod
+  2^(i-lo), c mod 2^(i-lo)), y' = (v + kf) / 2^lo + ks. The steps are
+  `add_bit` / `add_carry` (a ripple-carry adder over naturals, from
+  `Nat.mod_pow_succ`) and `cmp_bit` (the compare of two numbers below
+  2^(j+1) by bit j, then below 2^j); `crun_final`: after w bits, the
+  order code of the atom's y against c (the slice of (v + kf) mod 2^w).
+- `cexplore_covers`: for every v, the vector of all atoms' states after i
+  bits is in level i (`foldl_insert_mem`, `HashSet.mem_insert`,
+  `HashSet.mem_toList`).
+- `cAtom_ok`: an atom's node is its relation on the automaton's final
+  code under every I: `cSlice_ok` (extract: `extractLsb'_toNat`),
+  `cBase_ok` (bvadd of two: `toNat_add`, the numeral's value),
+  `cNum_ok`, and `cmp_sem`: an unsigned order is the order of the
+  `toNat`s, a signed one that of `toNat + 2^(m-1)` mod 2^m (`slt_nat`,
+  `sle_nat`, from `toInt_eq_toNat_cond`), `=` / `distinct` the equality
+  of the `toNat`s; a numeral on the left flips the relation
+  (`relHolds_flip`).
+- `cEval_ok`: when the atom values are true under I, `cEval` gives a
+  node's Boolean value (not / and / or as `Sem.boolOp`).
+
+So for every I, the vector of v = the base's value under I is final, its
+atom values are true under I, and a and b have one value under I: a
+plain `EqN`, so `ClassSound` and the q claim are unchanged. Neither proof
+depends on the bounds (4096, 128, depth 16): they affect completeness
+only.
+
 ### Coverage
 
 On the development corpus (389 logs of sea-mlir's arena rewriter, each
 inline and by reference to its input file), `--survey` shows that every
 class step is decided by its class procedure: ac(op), slice, lin (e and
-f steps), bool and subst reject none of them, and bool decides each step
+f steps), bool and subst reject none of them (the survey was taken before cmp existed), and bool decides each step
 by ite-push or by its tree at depth 1 (the deeper levels and the bound
 of 4096 leaves are not reached). Every log is `checked`: no step is left
 to a hypothesis or to the fallback.
@@ -495,12 +552,12 @@ Every class procedure is incomplete by design (it decides what the
 rewriter's rules produce, through the elaborator's view). M5 puts a
 complete procedure behind each of them: `Procs.vcheckWith sat cfg`
 (`V/Procs.lean`) runs, for an e step of class ac(op), lin, slice,
-bool or subst, the class procedure and, when it rejects, `fallback`; for
+bool, subst or cmp, the class procedure and, when it rejects, `fallback`; for
 an eval step that the evaluator rejects (atoms or foreign nodes below it,
 a cycle of the view, two values), `fallback` alone (`P.eval`); for an f
 step, `linFProc` and then `fallbackF`. The label only chooses the fast
 procedure that runs first. `sat : String → SatOracle` gives the oracle
-of each class (`ac`, `lin`, `slice`, `bool`, `subst`, `eval`, `fact`; the
+of each class (`ac`, `lin`, `slice`, `bool`, `subst`, `cmp`, `eval`, `fact`; the
 executable passes one oracle and counts its calls per class); a
 `SatOracle` (`CNF Nat → Array LRAT.IntAction`) is an untrusted SAT
 solver; the executable's is CaDiCaL (the one shipped with the Lean
@@ -849,8 +906,8 @@ Proved (`check_sound`): every step kind d, v, c (with `-1`), t, e with
 class eval, view entries, f steps as facts cited by classes, q's chains,
 and the binding (input by tree or by id, output by tree), from the two
 files' conversion by `ofFile` to the claim. The classes ac(op), slice,
-lin, bool and subst (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
-`bool_sound`, `subst_sound`).
+lin, bool, subst and cmp (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
+`bool_sound`, `subst_sound`, `cmp_sound`).
 
 Assumed: nothing, for the executable's checker (`Procs.vcheckWith_sound`,
 `check_sound_vcheckWith`, for every SAT oracle; `Procs.vcheck_sound`,
@@ -899,7 +956,7 @@ step of their class, a step one rejects is reported on stderr
 counted as unchecked (verdict `partial` for a log with a class step).
 Measurement flags (every configuration is sound, `Procs.vcheckWith_sound`):
 `--no-fallback` (the class procedures alone), `--fast-off CLASS` (ac,
-lin, slice, bool, subst, fact.lin, or all: that class's procedure off,
+lin, slice, bool, subst, cmp, fact.lin, or all: that class's procedure off,
 its steps go to the fallback), `--bool-depth D` (bool's tree to depth D;
 6 by default), `--sat-conflicts N` (the conflict limit of a SAT call,
 default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report

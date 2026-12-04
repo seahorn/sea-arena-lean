@@ -356,7 +356,7 @@ def ruleClass (st : Step) : Option String :=
   let okRest := rest.isEmpty ||
     (rest.startsWith "(" && rest.endsWith ")" && rest.length >= 2 &&
       !(((rest.drop 1).dropEnd 1).toString.any fun c => c == '(' || c == ')'))
-  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst"].contains name then
+  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst", "cmp"].contains name then
     some name
   else none
 

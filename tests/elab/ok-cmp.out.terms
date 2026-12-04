@@ -1,0 +1,18 @@
+sea-terms 1
+0 atom bv8 "x"
+3 extract bv4 7 4 0
+4 num bv4 0
+5 = bool 3 4
+6 atom bv8 "x"
+11 num bv8 24
+12 bvult bool 6 11
+13 num bv8 252
+14 bvuge bool 6 13
+15 or bool 12 14
+16 atom bv8 "x"
+19 extract bv1 7 7 16
+20 num bv1 1
+21 = bool 19 20
+assert 5
+assert 15
+assert 21

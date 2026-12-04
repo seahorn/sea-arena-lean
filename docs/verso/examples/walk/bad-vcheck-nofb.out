@@ -1,4 +1,4 @@
 $ sea-arena-vcheck --no-fallback --input q.in.terms --output bad.out.terms bad.elab
 error: [e.class] line 19: e 3: class lin rejects the step
 verdict: rejected
-fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 eval=0 fact=0
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0

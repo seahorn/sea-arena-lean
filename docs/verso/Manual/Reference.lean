@@ -50,7 +50,7 @@ $ sea-arena-vcheck
 usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG
        sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)
        sea-arena-vcheck --version
-       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default 100000; 0 or unlimited: no limit)
+       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default 100000; 0 or unlimited: no limit)
        --survey: report every step a verified class rejects (stderr) and go on; verdict partial
        exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound
 ```

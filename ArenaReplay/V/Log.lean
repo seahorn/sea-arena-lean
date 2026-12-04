@@ -56,6 +56,7 @@ def eClassOf (label : String) : Option EClass :=
   else if label == "bool" then some .bool
   else if label == "eval" then some .eval
   else if label == "subst" then some .subst
+  else if label == "cmp" then some .cmp
   else if label.startsWith "ac(" && label.endsWith ")" then
     let o := ((label.drop 3).dropEnd 1).toString
     if acOps.contains o then (Op.byWord.lookup o).map .ac else none
@@ -88,7 +89,7 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
     let b ← nodeF f Key.b line "b"
     let some label := JsonLog.strOf? f Key.class_ | throw (rej line "el.class" "e without class")
     let some cls := eClassOf label
-      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, eval)")
+      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval)")
     let rule := (JsonLog.strOf? f Key.rule).getD ""
     let adv ← intsF f Key.adv line "adv" true
     return .e a b cls rule (← intsF f Key.hints line "hints" true) adv (← viewF f line)

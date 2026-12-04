@@ -31,7 +31,7 @@ FAULT_LOGS = ("ok-trim", "ok-merge", "ok-cong", "ok-elab-cong")
 # hand-written elaborated logs (tests/elab) that are fault sources too; one
 # refers to its input file (ok-terms-fix and ok-terms-byref of tests/logs
 # claim other terms than their files', so their mutants say nothing)
-FAULT_ELABS = ("ok-explicit", "ok-input-ref", "ok-subst")
+FAULT_ELABS = ("ok-explicit", "ok-input-ref", "ok-subst", "ok-cmp")
 TIMEOUT = 60
 # rej- logs with a true step before the false one that only the fallback
 # decides: without the fallback they are rejected earlier, at that step
@@ -249,7 +249,7 @@ def main():
             # partial (exit 4), the only way to that verdict now
             if n.startswith("ok-") and ref[0] == "--input" and want == "checked":
                 body = open(os.path.join(edir, f)).read()
-                cls = any('"class":"%s"' % c in body for c in ("bool", "lin", "slice", "subst")) or '"class":"ac' in body
+                cls = any('"class":"%s"' % c in body for c in ("bool", "lin", "slice", "subst", "cmp")) or '"class":"ac' in body
                 got = summary(run([os.path.join(BIN, "sea-arena-vcheck"), "--survey"] + ref + [os.path.join(edir, f)]))
                 ok = got == ("partial" if cls else "checked")
                 print("%-4s %-22s %s%s" % ("ok" if ok else "BAD", "vcheck --survey elab/" + n, got,

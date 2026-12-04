@@ -1,0 +1,15 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bv8","text":"y","args":[]}
+{"t":"d","id":2,"op":"num","sort":"bv8","val":"16","args":[]}
+{"t":"d","id":3,"op":"bvult","sort":"bool","args":[0,2]}
+{"t":"d","id":4,"op":"bvult","sort":"bool","args":[1,2]}
+{"t":"d","id":5,"op":"and","sort":"bool","args":[3,4]}
+{"t":"d","id":6,"op":"extract","sort":"bv4","hi":7,"lo":4,"args":[0]}
+{"t":"d","id":7,"op":"extract","sort":"bv4","hi":7,"lo":4,"args":[1]}
+{"t":"d","id":8,"op":"num","sort":"bv4","val":"0","args":[]}
+{"t":"d","id":9,"op":"=","sort":"bool","args":[6,8]}
+{"t":"d","id":10,"op":"=","sort":"bool","args":[7,8]}
+{"t":"d","id":11,"op":"and","sort":"bool","args":[9,10]}
+{"t":"e","a":5,"b":11,"class":"cmp","rule":"cmp.slice"}
+{"t":"q","in":[],"out":[],"by":[]}

@@ -1,0 +1,41 @@
+sea-terms 1
+7 atom bv8 "u"
+26 extract bv2 7 6 7
+27 num bv2 0
+28 = bool 26 27
+29 extract bv4 5 2 7
+30 num bv4 11
+31 bvult bool 29 30
+32 and bool 28 31
+33 not bool 32
+9 atom bv8 "v"
+44 extract bv2 4 3 9
+45 num bv2 3
+46 = bool 44 45
+47 not bool 46
+41 extract bv3 7 5 9
+42 num bv3 0
+43 = bool 41 42
+54 and bool 47 43
+49 extract bv6 7 2 9
+50 num bv6 63
+51 = bool 49 50
+53 or bool 54 51
+3 atom bv8 "y"
+23 extract bv1 7 7 3
+24 num bv1 1
+25 = bool 23 24
+14 atom bv8 "w"
+34 extract bv1 7 7 14
+36 num bv1 0
+37 = bool 34 36
+0 atom bv8 "x"
+20 extract bv4 7 4 0
+21 num bv4 0
+22 = bool 20 21
+16 atom bv64 "z"
+38 extract bv56 63 8 16
+39 num bv56 0
+40 = bool 38 39
+55 and bool 33 53 25 37 22 40
+assert 55

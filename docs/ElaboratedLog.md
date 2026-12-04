@@ -141,7 +141,7 @@ pair; a path of one edge is cited directly; a longer one is a t step.
 
 ## Class steps
 
-An e step of a class (ac, lin, slice, bool, subst, eval) and an f step of
+An e step of a class (ac, lin, slice, bool, subst, cmp, eval) and an f step of
 lin are not expanded: the certified checker will run each class as a
 verified decision procedure. What a class reads
 in the arena log is the closed union-find and the current structure. In the
@@ -166,7 +166,10 @@ defining conjunct (marked first, so that b_k, a leaf of its class, reads
 as its handle), the sides of its hypothesis, and the conjunct pairs as
 eqh walks them (a pair of one class or the hypothesis pair: two leaves;
 a pair of one head: both read as structures, their arguments walked),
-eval the d structure. Then:
+cmp not / and / or and the comparisons as structures, a comparison's
+numeral as a literal, its other argument as the class reads it (an
+extract as a structure, a bvadd of a node and one numeral as a structure,
+the base a leaf), eval the d structure. Then:
 
 - a node whose class has a constant reads as the class's literal node
   (except an ac(op) node of op, which is flattened, and the equation sides

@@ -12,7 +12,7 @@ of each q root, by its minimum node id) and classes (count and digest of
 the whole final partition). --bound: the reference verdicts of the full
 Python checker (every class and the SMT-LIB binding): an ok there must be a
 partial here; a rejection there must be a rejection here unless its kind is
-outside M0 (e.ac, e.lin, e.slice, e.bool, e.subst, f.lin, q.bind-*, programs).
+outside M0 (e.ac, e.lin, e.slice, e.bool, e.subst, e.cmp, f.lin, q.bind-*, programs).
 Also prints wall time and peak RSS totals and the largest log's.
 """
 
@@ -21,7 +21,7 @@ import os
 import re
 
 KEYS = ("verdict", "steps", "unchecked.m0", "unchecked", "qroots", "classes")
-OUTSIDE_M0 = ("e.ac", "e.lin", "e.slice", "e.bool", "e.subst", "f.lin", "q.bind-in", "q.bind-out",
+OUTSIDE_M0 = ("e.ac", "e.lin", "e.slice", "e.bool", "e.subst", "e.cmp", "f.lin", "q.bind-in", "q.bind-out",
               "q.not-bool", "e.program", "f.program", "e.rule-id", "f.rule-id", "rules.")
 
 
