@@ -58,8 +58,8 @@ sea-terms 1
 assert 7
 ```
 
-The rewriter should notice that `x = 5` defines `x`, put `5` in place of
-`x` in the other conjunct, and solve `5 + y = 7` to `y = 2`.
+The rewriter should notice that {term}`x = 5` defines `x`, put `5` in place of
+`x` in the other conjunct, and solve {term}`5 + y = 7` to {term}`y = 2`.
 
 # The rewrite
 
@@ -100,8 +100,8 @@ nodes without defining them twice.
 
 # The certificate log
 
-The log has one JSON object per line. `d` defines a node, `e` states an
-equality of two nodes, `x` removes a node from the arena, and `q`, the last
+The log has one JSON object per line. {stepKind}`d` defines a node, {stepKind}`e` states an
+equality of two nodes, {stepKind}`x` removes a node from the arena, and {stepKind}`q`, the last
 line, states the claim.
 
 ```fixture "walk/q.log"
@@ -136,20 +136,20 @@ line, states the claim.
 Read it in three parts.
 
 * Lines 2 to 9 define the input, nodes `0` to `7`.
-* The rewrite proper is three `e` steps, each with the nodes it needs
+* The rewrite proper is three {stepKind}`e` steps, each with the nodes it needs
   defined just before it:
-  * fact 0: `and(x = 5, x + y = 7)` (node 7) equals `and(x = 5, 5 + y = 7)`
+  * fact 0: {term}`and(x = 5, x + y = 7)` (node 7) equals {term}`and(x = 5, 5 + y = 7)`
     (node 10), by the class `subst`, with the defining conjunct at index
     `0` (`adv`);
-  * fact 1: `5 + y` (node 8) equals `y + 5` (node 11), by `ac(bvadd)`;
-  * fact 2: `5 + y = 7` (node 9) equals `y = 2` (node 13), by `lin`.
-* `q` claims that the input root `7` and the output root `10` are equal.
+  * fact 1: {term}`5 + y` (node 8) equals {term}`y + 5` (node 11), by `ac(bvadd)`;
+  * fact 2: {term}`5 + y = 7` (node 9) equals {term}`y = 2` (node 13), by `lin`.
+* {stepKind}`q` claims that the input root `7` and the output root `10` are equal.
 
 The `rule` field is the rewriter's name for the rule. The checker does not
 trust it and does not need it; the `class` field says how to check the
 step.
 
-Fact 2 is subtle. When it is logged, node 9 is `5 + y = 7`, but the arena
+Fact 2 is subtle. When it is logged, node 9 is {term}`5 + y = 7`, but the arena
 has already replaced node 8 by node 11 inside it, because of fact 1. The
 log does not say so. A checker of this log must work it out: it keeps a
 union-find over the facts, closes it under congruence, and re-derives each
@@ -195,19 +195,19 @@ verdict: elaborated
 {"t":"q","in":[7],"out":[15],"by":[5]}
 ```
 
-The `x` lines are gone, and three kinds of steps are new:
+The {stepKind}`x` lines are gone, and three kinds of steps are new:
 
-* `v` defines a _version_ of a node: node 14 is node 9 with the arguments
-  `11` and `5`, that is `y + 5 = 7`. `by` proves the arguments equal,
+* {stepKind}`v` defines a _version_ of a node: node 14 is node 9 with the arguments
+  `11` and `5`, that is {term}`y + 5 = 7`. `by` proves the arguments equal,
   argument by argument: fact 1 for the first, `-1` (the same node) for the
   second. The step states the fact _9 = 14_.
 * `view` lists the nodes a class step reads differently: the `lin` step
-  reads node 9 as node 14, by fact 2. So `lin` sees `y + 5 = 7`, the term
+  reads node 9 as node 14, by fact 2. So `lin` sees {term}`y + 5 = 7`, the term
   the arena saw.
-* `t` chains facts: node 7 equals node 10 (fact 0), which equals node 15
+* {stepKind}`t` chains facts: node 7 equals node 10 (fact 0), which equals node 15
   (fact 4), so node 7 equals node 15.
 
-Fact ids are implicit: each `e`, `c`, `t`, `f` and `v` step states the
+Fact ids are implicit: each {stepKind}`e`, {stepKind}`c`, {stepKind}`t`, {stepKind}`f` and {stepKind}`v` step states the
 next one. Here they are:
 
 ```
@@ -219,7 +219,7 @@ fact 4  v  10 = 15  by fact 3:  and(x=5, 5+y=7) = and(x=5, y=2)
 fact 5  t  7 = 15   by facts 0 and 4
 ```
 
-`q` names the output root by its term, node 15, and cites fact 5. Node 15
+{stepKind}`q` names the output root by its term, node 15, and cites fact 5. Node 15
 has the tree of the output file's root, and the checker compares the two.
 
 # Checking
@@ -246,7 +246,7 @@ procedures decided every step, so there were none.
 
 # When the rewriter is wrong
 
-Now forge the rewriter's answer: claim `y = 3` instead of `y = 2`, in the
+Now forge the rewriter's answer: claim {term}`y = 3` instead of {term}`y = 2`, in the
 log and in the output file. The two changed lines:
 
 ```fixture "walk/bad.log" +excerpt
@@ -284,7 +284,7 @@ Line 19 of `bad.elab` is the `lin` step. The `lin` procedure rejects it.
 Then the fallback encodes the step as a bit-vector formula and asks a SAT
 solver three times, with three encodings, to refute it. None of the calls
 refutes it (`unsat=0`), so the step is rejected. The step is indeed false:
-at `y = 2`, `5 + y = 7` holds and `y = 3` does not. Without the fallback,
+at {term}`y = 2`, {term}`5 + y = 7` holds and {term}`y = 3` does not. Without the fallback,
 the answer comes from the class alone:
 
 ```fixture "walk/bad-vcheck-nofb.out"

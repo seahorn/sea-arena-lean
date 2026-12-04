@@ -93,7 +93,7 @@ covered by the soundness theorem; they trade speed for completeness.
 The output lines:
 
 * `steps:` the steps by kind;
-* `classes:` the class steps by class (`fact.lin` for `f` steps);
+* `classes:` the class steps by class (`fact.lin` for {stepKind}`f` steps);
 * `unchecked:` steps whose class is not verified; empty except with
   `--survey`;
 * `binding:` the term files and the number of roots;

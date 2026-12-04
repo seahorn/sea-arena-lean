@@ -56,8 +56,8 @@ the elaborator that wrote it.
 
 # Trusted and proved
 
-Proved, with no hypothesis: every step kind (`d`, `v`, `c`, `t`, `e`, `f`,
-`q`), every certificate class, the fallback, and the binding of the log's
+Proved, with no hypothesis: every step kind ({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`,
+{stepKind}`q`), every certificate class, the fallback, and the binding of the log's
 roots to the term files.
 
 Trusted:
@@ -109,11 +109,11 @@ log, and its theorem.
 
 _What it decides._ Equal operators over equal arguments give equal
 results, and equality is transitive. In the arena log, `cong` is a class;
-in the elaborated log it is spelled out as `c` and `t` steps, which the
+in the elaborated log it is spelled out as {stepKind}`c` and {stepKind}`t` steps, which the
 checker itself decides.
 
-_Example._ After `x * 1 = x` (fact 0), `y + x * 1` (node 4) equals
-`y + x` (node 5) by congruence; then a `t` step chains fact 2 (the `c`
+_Example._ After {term}`x * 1 = x` (fact 0), {term}`y + x * 1` (node 4) equals
+{term}`y + x` (node 5) by congruence; then a {stepKind}`t` step chains fact 2 (the {stepKind}`c`
 step) and fact 1 to reach node 7.
 
 ```fixture "classes/cong.elab" +excerpt
@@ -153,11 +153,11 @@ _What it decides._ Two terms over one associative and commutative
 operator are equal up to the order and grouping of their arguments. The
 operator is one of `and`, `or`, `xor`, `bvadd`, `bvmul`, `bvand`, `bvor`
 and `bvxor`. The procedure flattens both sides, folds the literals into one
-constant, and compares normal forms. It knows units (`x + 0`), zeros
-(`x & 0`), idempotence (`x | x`), cancellation (`x ^ x`) and complements
+constant, and compares normal forms. It knows units ({term}`x + 0`), zeros
+({term}`x & 0`), idempotence ({term}`x | x`), cancellation ({term}`x ^ x`) and complements
 (`p ∧ ¬p`).
 
-_Example._ From the walk-through: `5 + y` (node 8) equals `y + 5`
+_Example._ From the walk-through: {term}`5 + y` (node 8) equals {term}`y + 5`
 (node 11).
 
 ```fixture "walk/q.elab" +excerpt
@@ -176,14 +176,14 @@ _Theorem._
 _What it decides._ The procedure reads each side as a linear form,
 `c₁·x₁ + … + cₙ·xₙ + c`, modulo 2^w, through `bvadd`, `bvsub`, `bvneg` and
 multiplication by constants. Two terms are equal when their forms are. An
-equation `l = r` equals another equation with the same form of `l - r` (up
+equation {term}`l = r` equals another equation with the same form of {term}`l - r` (up
 to sign), equals `true` when that form is zero, and equals `false` when
-the low bits rule out a solution. For `f` steps it decides the atoms
+the low bits rule out a solution. For {stepKind}`f` steps it decides the atoms
 `diff` (the difference of two terms is a constant) and `ne`.
 
-_Example._ From the walk-through: `5 + y = 7` (node 9), read as
-`y + 5 = 7` (node 14) through the view, equals `y = 2` (node 13). Both
-have the form `y - 2`.
+_Example._ From the walk-through: {term}`5 + y = 7` (node 9), read as
+{term}`y + 5 = 7` (node 14) through the view, equals {term}`y = 2` (node 13). Both
+have the form {term}`y - 2`.
 
 ```fixture "walk/q.elab" +excerpt
 {"t":"d","id":9,"op":"=","sort":"bool","args":[8,5]}
@@ -194,7 +194,7 @@ have the form `y - 2`.
 {"t":"e","a":9,"b":13,"class":"lin","rule":"bv.eq.linear","rid":33,"view":[9,14,2]}
 ```
 
-The two `f` steps of the formats chapter, elaborated:
+The two {stepKind}`f` steps of the formats chapter, elaborated:
 
 ```fixture "facts/q.elab" +excerpt
 {"t":"f","atom":"diff","args":[3,7],"ints":[252],"class":"lin","rule":"cmp.cancel"}
@@ -214,7 +214,7 @@ most significant first: constants, and bit ranges `n[hi:lo]` of other
 nodes. It reads through `concat`, `extract`, `zero_extend` and
 `sign_extend`, merges adjacent pieces, and compares the lists.
 
-_Example._ The low byte of `concat(x, y)` is `y`.
+_Example._ The low byte of {term}`concat(x, y)` is `y`.
 
 ```fixture "classes/slice.elab" +excerpt
 {"t":"d","id":2,"op":"concat","sort":"bv16","args":[0,1]}
@@ -236,7 +236,7 @@ the Boolean atoms near the two sides and evaluates both under each
 assignment. A comparison of two terms counts as an atom unless a cited
 `ne` or `diff` fact decides it.
 
-_Example._ `ite(c, 1, 2) = 1` is `c`.
+_Example._ {term}`ite(c, 1, 2) = 1` is `c`.
 
 ```fixture "classes/bool.elab" +excerpt
 {"t":"d","id":3,"op":"ite","sort":"bv8","args":[0,1,2]}
@@ -251,15 +251,15 @@ _Theorem._
 # subst: substitution of a defining conjunct
 
 _What it decides._ The sides are conjunctions of one length. The advice
-`[k]` names the defining conjunct `d`, such as `x = 5`. Every other
+`[k]` names the defining conjunct `d`, such as {term}`x = 5`. Every other
 conjunct of the right side must equal the left side's conjunct at the same
-index, given `d`: under the hypothesis `x = 5`, `x + y = 7` and `5 + y = 7`
+index, given `d`: under the hypothesis {term}`x = 5`, {term}`x + y = 7` and {term}`5 + y = 7`
 are equal. When `d` is false, both conjunctions are false; when it is true,
 the hypothesis holds and the conjuncts agree. So the two sides are equal
 under every interpretation, with no assumption left over.
 
-_Example._ From the walk-through: node 7 is `and(x = 5, x + y = 7)`, node
-10 is `and(x = 5, 5 + y = 7)`, and `adv` says the defining conjunct has
+_Example._ From the walk-through: node 7 is {term}`and(x = 5, x + y = 7)`, node
+10 is {term}`and(x = 5, 5 + y = 7)`, and `adv` says the defining conjunct has
 index 0.
 
 ```fixture "walk/q.elab" +excerpt

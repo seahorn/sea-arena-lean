@@ -105,30 +105,30 @@ first line is a header; the steps follow.
   * fields
   * meaning
 *
-  * `d`
+  * {stepKind}`d`
   * `id op sort args`, and `val`, `text`, `hi`, `lo` as the operator needs
   * define node `id`
 *
-  * `e`
+  * {stepKind}`e`
   * `id a b class rule`, and `adv`, `hints`
   * fact `id`: node `a` equals node `b`; every use of `a` now uses `b`
 *
-  * `x`
+  * {stepKind}`x`
   * `id`, or `id into`
   * remove node `id`; with `into`, merge it into an equal live node
 *
-  * `f`
+  * {stepKind}`f`
   * `id atom args ints class rule`, and `hints`
   * fact `id`: an atom over bit-vectors, `ne`, `diff` or `range`
 *
-  * `q`
+  * {stepKind}`q`
   * `in out`
   * the claim: each input root equals its output root
 :::
 
 Fields that matter to a checker:
 
-* `class` is how to check an `e` or `f` step: `cong`, `eval`, `ac(op)`,
+* `class` is how to check an {stepKind}`e` or {stepKind}`f` step: `cong`, `eval`, `ac(op)`,
   `lin`, `slice`, `bool` or `subst`. The next chapter has one section for
   each.
 * `rule` and `rid` name the rewriter's rule. They are labels; no checker
@@ -137,8 +137,8 @@ Fields that matter to a checker:
   conjunct.
 * `hints` cite earlier facts that the class may use.
 
-An `f` step states a fact that is not an equality. Here the rewriter
-compares `x + 4` with `x + 8` under an `ite`:
+An {stepKind}`f` step states a fact that is not an equality. Here the rewriter
+compares {term}`x + 4` with {term}`x + 8` under an `ite`:
 
 ```fixture "facts/q.terms"
 sea-terms 1
@@ -165,7 +165,7 @@ that they differ, citing the first fact, then pushes the equation into the
 {"t":"e","id":2,"a":8,"b":11,"rule":"cmp.ite-push","rid":63,"class":"bool","bind":[8],"adv":[],"hints":[1]}
 ```
 
-The output is `ite(c, false, x + 8 = y)`.
+The output is {term}`ite(c, false, x + 8 = y)`.
 
 A log is cheap to write and expensive to check. The arena moves a use of
 `a` to `b` after `e a b` and logs nothing for it; a checker must re-derive
@@ -175,7 +175,7 @@ and tracks the current arguments of every node. That is the DRUP side.
 
 A log can also refer to its input file instead of defining it again: the
 header then names the file and its SHA-256 hash, and the checker reads the
-file's lines as the log's first `d` steps. On large queries this saves
+file's lines as the log's first {stepKind}`d` steps. On large queries this saves
 most of the log.
 
 # The elaborated log
@@ -190,61 +190,61 @@ out. Its header is `{"t":"arena-elab","version":1}`.
   * checks
   * states
 *
-  * `d`
+  * {stepKind}`d`
   * as in the log
   * fresh id, defined arguments, the sort rules of the operator
   * node `id`
 *
-  * `v`
+  * {stepKind}`v`
   * `id of args by`
   * `id` has the operator, sort and parameters of `of`, with arguments `args`; `by[j]` proves argument `j` equal
-  * node `id`, and the fact `of = id`
+  * node `id`, and the fact {term}`of = id`
 *
-  * `c`
+  * {stepKind}`c`
   * `a b args`
   * `a` and `b` have one operator and sort; `args[j]` proves argument `j` equal
-  * the fact `a = b`
+  * the fact {term}`a = b`
 *
-  * `t`
+  * {stepKind}`t`
   * `a b chain`
   * the cited facts lead from `a` to `b`
-  * the fact `a = b`
+  * the fact {term}`a = b`
 *
-  * `e`
+  * {stepKind}`e`
   * `a b class rule`, and `adv`, `hints`, `view`
-  * the class decides `a = b`, reading terms through the view
-  * the fact `a = b`
+  * the class decides {term}`a = b`, reading terms through the view
+  * the fact {term}`a = b`
 *
-  * `f`
+  * {stepKind}`f`
   * `atom args ints class rule`, and `hints`, `view`
   * the class `lin` decides the atom
   * the atom
 *
-  * `q`
+  * {stepKind}`q`
   * `in out by`
   * `by[i]` proves `in[i] = out[i]`; the roots are the files' roots
   * the claim
 :::
 
-Facts have no explicit ids: each `v`, `c`, `t`, `e` and `f` step states
+Facts have no explicit ids: each {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e` and {stepKind}`f` step states
 the next fact, `0`, `1`, `2` and so on. A citation is a fact id, or `-1`
 for the trivial fact that a node equals itself. Every step cites only
 earlier facts and names only earlier nodes, so one pass checks the log.
 
 Compared with the arena log:
 
-* congruence is no longer a class. Each congruence is a `c` step, and each
-  chain of equalities a `t` step;
-* a node whose arguments the arena replaced gets a `v` step, a new node
+* congruence is no longer a class. Each congruence is a {stepKind}`c` step, and each
+  chain of equalities a {stepKind}`t` step;
+* a node whose arguments the arena replaced gets a {stepKind}`v` step, a new node
   with the current arguments and a proof that it equals the old one;
-* `x` steps are gone. A fact is about terms; whether the arena still holds
+* {stepKind}`x` steps are gone. A fact is about terms; whether the arena still holds
   a node does not matter to the claim;
 * a class step carries a `view`: triples `node, handle, fact`, each saying
   "read `node` as `handle`, which equals it by `fact`".
 
-Here is a congruence. The query is `y + x * 1 = y + x`, and the arena
-rewrites `x * 1` to `x`. The elaborator then proves `y + x * 1` (node 4)
-equal to `y + x` (node 5) by congruence: same operator, the first
+Here is a congruence. The query is {term}`y + x * 1 = y + x`, and the arena
+rewrites {term}`x * 1` to `x`. The elaborator then proves {term}`y + x * 1` (node 4)
+equal to {term}`y + x` (node 5) by congruence: same operator, the first
 arguments are one node (`-1`), the second ones are equal by fact 0.
 
 ```fixture "classes/cong.elab" +excerpt
@@ -259,12 +259,12 @@ arguments are one node (`-1`), the second ones are equal by fact 0.
 
 The view is what makes the classes simple. A class step in the arena log
 reads the union-find and the current arguments; in the elaborated log it
-reads only its view. `read(n)` is the handle of `n` if the view lists `n`,
-and `n` otherwise. The class starts at `read(a)` and `read(b)` and reads
+reads only its view. {term}`read(n)` is the handle of `n` if the view lists `n`,
+and `n` otherwise. The class starts at {term}`read(a)` and {term}`read(b)` and reads
 the arguments of a node it opens the same way. Since each view entry is a
 proved equality, the term a class reads equals the node's term, whatever
 view the elaborator chose. Each class is proved sound for every proved
 view.
 
-The elaborator also trims: it keeps only the steps that `q` needs. A
+The elaborator also trims: it keeps only the steps that {stepKind}`q` needs. A
 rewrite of a node that a later rewrite made unreachable is dropped.

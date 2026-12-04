@@ -93,6 +93,9 @@ def check_theme(text):
         fail('theme.css is not linked from index.html')
     if not (site / 'theme.css').exists() or not (site / 'logo.svg').exists():
         fail('theme.css or logo.svg is not in the site')
+    for img in re.findall(r'<img[^>]*\ssrc="([^"]+)"', text):
+        if '://' not in img and not (site / img).exists():
+            fail(f'image {img} is not in the site')
     ours = set(re.findall(r'(--verso-[\w-]+)\s*:', (doc / 'theme.css').read_text()))
     verso = [p.read_text() for p in site.rglob('*.css') if p.name != 'theme.css']
     verso += re.findall(r'<style>(.*?)</style>', text, re.S)

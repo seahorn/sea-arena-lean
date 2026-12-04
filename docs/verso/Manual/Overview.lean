@@ -2,8 +2,10 @@
 -- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 import VersoManual
+import Manual.Fixture
 
 open Verso.Genre Manual
+open SeaArena.Manual
 
 #doc (Manual) "Why certify a rewriter" =>
 %%%
@@ -15,10 +17,10 @@ tag := "overview"
 Bit-vector rewrite rules look obvious and are full of corner cases. Three
 rules that are false at 8 bits:
 
-* `x + 1 > x` is not always true: for `x = 255` the sum wraps to `0`.
-* `x / x` is not always `1`: SMT-LIB defines `x / 0` as all ones, so
-  `0 / 0 = 255`.
-* `(x << 1) >> 1` is not `x`: the top bit is lost.
+* {term}`x + 1 > x` is not always true: for {term}`x = 255` the sum wraps to `0`.
+* {term}`x / x` is not always `1`: SMT-LIB defines {term}`x / 0` as all ones, so
+  {term}`0 / 0 = 255`.
+* {term}`(x << 1) >> 1` is not `x`: the top bit is lost.
 
 Each rule is right on almost every input, so tests rarely hit the input
 that breaks it. A rewriter has hundreds of such rules, each with side
@@ -38,7 +40,7 @@ In verification a model is usually a bug, so the second case hides one.
 
 The arena rewriter writes a log while it works. Each line is a small step
 that a checker can verify without knowing the rewriter: _define node 8 as
-`5 + y`_, _node 7 equals node 10, by the class `subst`_, _node 7 is no
+{term}`5 + y`_, _node 7 equals node 10, by the class `subst`_, _node 7 is no
 longer used_. The rewriter's own rule names are labels for humans; the
 checker ignores them and checks each equality by its _certificate class_,
 a decision procedure for one kind of step.
@@ -87,23 +89,7 @@ that the executable runs; there is no separate model of the checker.
 
 # The pipeline
 
-```
-  q.terms ──► arena rewriter (sea-mlir, untrusted) ──► q.in.terms
-                    │                                   q.out.terms
-                    ▼
-                  q.log           certificate log
-                    │
-            sea-arena-elab        untrusted
-                    │
-                    ▼
-                  q.elab          elaborated log
-                    │
-           sea-arena-vcheck       verified: q.in.terms ≡ q.out.terms
-                                           (verdict: checked)
-
-  q.out.terms ──► sea-arena-solve   verified: sat (model checked)
-                                    or unsat (LRAT proof checked)
-```
+![The pipeline. The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and the certificate log q.log. sea-arena-elab (untrusted) makes q.elab from the log. sea-arena-vcheck (verified) concludes q.in.terms equals q.out.terms, verdict checked. sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked.](pipeline.svg)
 
 The two halves compose. If the rewrite is checked and the output is
 unsatisfiable, the input is unsatisfiable (a theorem, `unsat_of_claim`,

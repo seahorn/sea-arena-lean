@@ -85,7 +85,7 @@ three ways.
 
 _Variables and constraints._ The general case gives a node its own
 variable and a constraint that ties it to its operator and arguments:
-`v₈ = v₁ + v₃`. Atoms of one name and sort share a variable. Uninterpreted
+{term}`v₈ = v₁ + v₃`. Atoms of one name and sort share a variable. Uninterpreted
 functions get Ackermann constraints: equal arguments imply equal results.
 The SAT fallback of the checker uses this encoding alone.
 
@@ -98,7 +98,7 @@ multiplier.
 _Expansions._ A bit-vector node whose operator the expression language
 has directly, such as `bvadd`, `concat` or `extract`, gets no variable and
 no constraint. Its readers read its expression over its arguments instead.
-An `ite` becomes a bitwise select: `(d & m) | (e & ~m)`, where `m` is the
+An `ite` becomes a bitwise select: {term}`(d & m) | (e & ~m)`, where `m` is the
 condition's bit repeated. Boolean nodes become Boolean gates the same way.
 
 Expansions have one cost. The bit-blaster in Lean 4.35 caches bit-vector
@@ -113,7 +113,7 @@ their nodes' values, and that is all the proof needs.
 
 # A satisfiable query
 
-The walk-through's output, `x = 5 ∧ y = 2`:
+The walk-through's output, {term}`x = 5 ∧ y = 2`:
 
 ```fixture "walk/q.out.terms"
 sea-terms 1
@@ -142,7 +142,7 @@ theorem that the verdict rests on.
 
 # An unsatisfiable query
 
-Add `y = 3` to the walk-through's query:
+Add {term}`y = 3` to the walk-through's query:
 
 ```fixture "contra/q.terms"
 sea-terms 1
@@ -172,8 +172,8 @@ claim: the roots of q.in.terms are unsatisfiable (V.solve_unsat_sound)
 verdict: unsat
 ```
 
-The rewriter gets there too. It substitutes `x = 5` and `y = 3`, folds
-`5 + 3` to `8`, sees that `8 = 7` is false, and the whole conjunction
+The rewriter gets there too. It substitutes {term}`x = 5` and {term}`y = 3`, folds
+{term}`5 + 3` to `8`, sees that {term}`8 = 7` is false, and the whole conjunction
 becomes `false`:
 
 ```fixture "contra/q.out.terms"

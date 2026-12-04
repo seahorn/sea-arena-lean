@@ -44,3 +44,79 @@ img[alt="The sea-arena-lean logo: a seahorse in an arena"] {
   height: 160px;
   margin: 0.5rem 0 1.5rem 0;
 }
+
+/*
+ * Step kinds of the certificate logs: the role {step} in prose and the
+ * fixture blocks of .log and .elab files use one color per kind. Colors are
+ * dark enough for the light background and differ in hue and in lightness
+ * (blue, orange, grey, magenta, green, purple, olive, teal); the letter
+ * itself is always shown, in bold.
+ */
+:root {
+  --step-d: #0b5fa5;
+  --step-e: #b84f00;
+  --step-x: #5c6470;
+  --step-f: #a8467f;
+  --step-q: #007a5a;
+  --step-v: #6a3fb0;
+  --step-c: #8a6a00;
+  --step-t: #00808a;
+}
+.step-d { --step: var(--step-d); }
+.step-e { --step: var(--step-e); }
+.step-x { --step: var(--step-x); }
+.step-f { --step: var(--step-f); }
+.step-q { --step: var(--step-q); }
+.step-v { --step: var(--step-v); }
+.step-c { --step: var(--step-c); }
+.step-t { --step: var(--step-t); }
+
+code.step {
+  color: var(--step);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--step) 12%, transparent);
+  border-bottom: 2px solid var(--step);
+  padding: 0 0.3em;
+  border-radius: 3px;
+}
+
+/* A JSON-lines fixture: the left edge of a line is marked by its step kind. */
+pre.fixture-json .jl {
+  border-left: 4px solid #c9ced6;
+  padding-left: 0.6em;
+}
+pre.fixture-json .jl[class*="jl-"] {
+  border-left-color: var(--step);
+}
+pre.fixture-json .jl-d { --step: var(--step-d); }
+pre.fixture-json .jl-e { --step: var(--step-e); }
+pre.fixture-json .jl-x { --step: var(--step-x); }
+pre.fixture-json .jl-f { --step: var(--step-f); }
+pre.fixture-json .jl-q { --step: var(--step-q); }
+pre.fixture-json .jl-v { --step: var(--step-v); }
+pre.fixture-json .jl-c { --step: var(--step-c); }
+pre.fixture-json .jl-t { --step: var(--step-t); }
+pre.fixture-json .jk { color: #1c6f91; }
+pre.fixture-json .js { color: #8a4b0f; }
+pre.fixture-json .jn { color: #6a3fb0; }
+pre.fixture-json .jp { color: #8b919b; }
+pre.fixture-json .js.jt {
+  color: var(--step);
+  font-weight: 700;
+}
+
+/* Terms in prose: the role {term}. */
+code.term .tf { color: #12597a; font-weight: 700; }
+code.term .tv { color: var(--verso-code-color); font-style: italic; }
+code.term .tn { color: #6a3fb0; }
+code.term .to { color: #b84f00; }
+code.term .tp { color: #8b919b; }
+
+/* The pipeline picture scales down on narrow screens. */
+img[src="pipeline.svg"] {
+  display: block;
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  margin: 1rem 0;
+}
