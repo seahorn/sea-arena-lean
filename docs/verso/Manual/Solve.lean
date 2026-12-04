@@ -31,8 +31,10 @@ a model that the semantics evaluates to true.
 2. encodes "all roots hold" as one formula in the language of Lean's
    verified bit-blaster (`Std.Tactic.BVDecide`, the bit-blaster under the
    `bv_decide` tactic);
-3. bit-blasts the formula to an and-inverter graph and then to CNF;
-4. runs CaDiCaL on the CNF;
+3. bit-blasts the formula to an and-inverter graph and then to CNF, and
+   simplifies the CNF: what unit propagation fixes and equivalent
+   literals;
+4. runs CaDiCaL on the CNF (unless unit propagation already refuted it);
 5. on `unsat`: trims CaDiCaL's LRAT proof and checks it with Lean's
    verified LRAT checker against the CNF of step 3;
 6. on `sat`: reads the values of the atoms from CaDiCaL's model and
@@ -54,6 +56,10 @@ Where the trust lies, step by step:
   * encode, bit-blast, CNF
   * `rootsFormula`, Std's bit-blaster and CNF conversion
   * no: covered by the soundness theorem (compiled code)
+*
+  * simplify the CNF
+  * `bcpTrail`, `findEquivs` (untrusted); `simplify`
+  * no: each unit and equivalence is checked against its clauses (compiled code)
 *
   * solve
   * CaDiCaL
@@ -129,16 +135,18 @@ assert 10
 
 ```fixture "walk/solve-sat.out"
 $ sea-arena-solve q.out.terms
-solve.nodes: file=7 roots=1 formula=7 constraints=0 expanded=2 expanded-bool=3 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1
-solve.size: aig=32 cnf-vars=48 cnf-clauses=78
+solve.nodes: file=7 roots=1 formula=0 constraints=0 expanded=2 expanded-bool=3 bool-share=16 expand-depth=3 atoms=0 apps=0 terms=1 free-defs=2 free-def-passes=1
+solve.size: aig=1 cnf-vars=1 cnf-clauses=0 cnf-clauses-blasted=2 units=1 equivs=0 rounds=1
 claim: the roots of q.out.terms are true under the model (V.solve_sat_sound)
 verdict: sat
 ```
 
-The exit status is `10`. The `solve.nodes` line says how the file was
-encoded: 7 nodes, of which 2 bit-vector and 3 Boolean nodes were
-expanded, and 2 atoms. The CNF has 78 clauses. The claim names the
-theorem that the verdict rests on.
+The exit status is `10`. Both roots are free definitions: `x = 5` and
+`y = 2`, where nothing else reads `x` or `y`. Any value of the right side
+satisfies such a root, so it is not encoded (`free-defs=2`); the formula
+is empty, and the model gets `x = 5` and `y = 2` by evaluating the right
+sides. The model check then evaluates every node as always. The claim
+names the theorem that the verdict rests on.
 
 # An unsatisfiable query
 
@@ -160,14 +168,17 @@ sea-terms 1
 assert 9
 ```
 
-`sea-arena-solve` decides it directly. CaDiCaL's proof has 80 steps,
-51 after trimming, and Lean's checker accepts it; the exit status is `20`.
+`sea-arena-solve` decides it directly. Here `x` and `y` have other
+readers, so the roots stay. Unit propagation on the CNF fixes the bits of
+`x` and `y` and reaches a conflict at `x + y = 7`; its trail is a
+one-step LRAT proof, which Lean's checker accepts without a call to
+CaDiCaL. The exit status is `20`.
 
 ```fixture "contra/solve-in.out"
 $ sea-arena-solve q.in.terms
-solve.nodes: file=10 roots=1 formula=10 constraints=0 expanded=4 expanded-bool=4 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1
-solve.size: aig=92 cnf-vars=108 cnf-clauses=219
-solve.lrat: bytes=829 steps=80 trimmed=51
+solve.nodes: file=10 roots=1 formula=9 constraints=0 expanded=4 expanded-bool=4 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1 free-defs=0 free-def-passes=0
+solve.size: aig=92 cnf-clauses=219 cnf-clauses-blasted=219 units=83 equivs=0 rounds=1 units-conflict=1
+solve.lrat: bytes=0 steps=1 trimmed=1
 claim: the roots of q.in.terms are unsatisfiable (V.solve_unsat_sound)
 verdict: unsat
 ```
@@ -199,9 +210,9 @@ and the output is trivially unsatisfiable, with a one-step proof:
 
 ```fixture "contra/solve-out.out"
 $ sea-arena-solve q.out.terms
-solve.nodes: file=1 roots=1 formula=1 constraints=0 expanded=0 expanded-bool=1 bool-share=16 expand-depth=1 atoms=0 apps=0 terms=1
-solve.size: aig=1 cnf-vars=1 cnf-clauses=2
-solve.lrat: bytes=6 steps=1 trimmed=1
+solve.nodes: file=1 roots=1 formula=1 constraints=0 expanded=0 expanded-bool=1 bool-share=16 expand-depth=1 atoms=0 apps=0 terms=1 free-defs=0 free-def-passes=0
+solve.size: aig=1 cnf-clauses=2 cnf-clauses-blasted=2 units=1 equivs=0 rounds=1 units-conflict=1
+solve.lrat: bytes=0 steps=1 trimmed=1
 claim: the roots of q.out.terms are unsatisfiable (V.solve_unsat_sound)
 verdict: unsat
 ```

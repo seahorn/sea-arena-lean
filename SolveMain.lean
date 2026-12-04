@@ -9,15 +9,22 @@ hold" (`V.rootsFormula`: the fallback's encoding, local constraints,
 numerals as constants, the nodes of sort bv that have an expression and
 the Boolean connectives and predicates expanded in their readers,
 `V.expand`, a Boolean node at most `--bool-share` walks deep, `V.boolKeep`;
-`--no-expand`: one variable per node but the constants), bit-blasts it with Std (`BVLogicalExpr.bitblast`,
-`relabelNat'`, `AIG.toCNF`), runs CaDiCaL (untrusted), and
+`--no-expand`: one variable per node but the constants; the roots'
+conjuncts without the free definitions, `V.freeDefs`), bit-blasts it with Std (`BVLogicalExpr.bitblast`,
+`relabelNat'`, `AIG.toCNF`), simplifies the CNF by rounds of units and
+equivalent literals (`bcpTrail`, `findEquivs`, untrusted; `V.simplify`
+checks each step; `--no-units`: off), runs CaDiCaL (untrusted), and
 
 - unsat: parses CaDiCaL's LRAT proof, trims it (Lean's `LRAT.trim`,
   untrusted, as bv_decide does) and checks it with Std's verified
-  checker (`LRAT.check`). Accepted: `V.solve_unsat_sound` (the roots are
-  false together under every interpretation).
-- sat: reads CaDiCaL's model, builds an interpretation from the bits of
-  the atoms' variables and evaluates every node (`V.evalNodes`, `Sem.evalOp`
+  checker (`LRAT.check`) against the simplified CNF (a conflict of unit
+  propagation: an LRAT proof from its trail, without CaDiCaL). Accepted:
+  `V.solve_unsat_sound_units` (`V.solve_unsat_sound` when no step
+  applied): the roots are false together under every interpretation.
+- sat: reads CaDiCaL's model (the replaced variables from their units and
+  equivalences), builds an interpretation from the bits of
+  the atoms' variables, extended by the dropped free definitions
+  (`extendModel`), and evaluates every node (`V.evalNodes`, `Sem.evalOp`
   per node). Accepted: `V.solve_sat_sound` (the roots are true under it).
 
 A failed LRAT check or model check is reported as such (verdict
@@ -85,6 +92,168 @@ def modelInterp (vals : Std.HashMap (String × Srt) (Arg Unit)) : Interp :=
       | none => default
     fn := fun _ _ _ => default }
 
+/-- The value of node n under the atoms' values `vals` (`V.evalG` per
+node, memoized; an explicit stack, for deep terms). `none`: a node not in
+the store, or fuel (steps) out. Untrusted: the model check evaluates every node again. -/
+def evalNode (S : V.Store) (fuel : Nat) (vals : Std.HashMap (String × Srt) (Arg Unit))
+    (memo : Std.HashMap Nat (Arg Unit)) (n : Nat) : Option (Arg Unit) × Std.HashMap Nat (Arg Unit) := Id.run do
+  let I := modelInterp vals
+  let mut memo := memo
+  let mut st : List (Nat × Bool) := [(n, false)]
+  for _ in [0:fuel] do
+    match st with
+    | [] => break
+    | (m, done) :: rest =>
+      st := rest
+      if memo.contains m then continue
+      let some e := S[m]? | return (none, memo)
+      match e.term with
+      | .node o s _ =>
+        if done then
+          let vs := e.args.toList.filterMap fun k => memo[k]?
+          if vs.length != e.args.size then return (none, memo)
+          memo := memo.insert m ⟨s, V.evalG I o s vs⟩
+        else
+          st := (m, true) :: st
+          for k in e.args do
+            if !memo.contains k then st := (k, false) :: st
+  return (memo[n]?, memo)
+
+/-- The model extended by the dropped definitions (`V.freeDefs`): the last
+dropped first, its atom the value of its right side (`f`: the identity, or
+a flip for `--test-corrupt`). The memo is shared: a definition's right side
+reads only atoms of definitions dropped after it (or none). -/
+def extendModel (S : V.Store) (defs : Array V.FreeDef) (f : Arg Unit → Arg Unit)
+    (vals : Std.HashMap (String × Srt) (Arg Unit)) : Std.HashMap (String × Srt) (Arg Unit) := Id.run do
+  let mut vals := vals
+  let mut memo : Std.HashMap Nat (Arg Unit) := {}
+  -- each node is pushed once per reader and once to be evaluated
+  let fuel := S.fold (fun k _ e => k + e.args.size + 2) 2
+  for d in defs.reverse do
+    let some k := V.atomKey S d.atom | continue
+    let v ← match d.rhs with
+      | .const b => pure (some (⟨.bool, b⟩ : Arg Unit))
+      | .node t =>
+        let (v, m) := evalNode S fuel vals memo t
+        memo := m
+        pure v
+    if let some v := v then vals := vals.insert k (f v)
+  return vals
+
+/-- Flip a value (`--test-corrupt`). -/
+def flipArg : Arg Unit → Arg Unit
+  | ⟨.bool, b⟩ => ⟨.bool, !b⟩
+  | ⟨.bv w, x⟩ => ⟨.bv w, show BitVec w from ~~~(show BitVec w from x)⟩
+  | a => a
+
+/-- Unit propagation at level 0 on a CNF (untrusted: `V.checkTrail`
+checks each step): the trail of fixed literals with the index of each
+one's reason clause, and the clause it falsifies if it reaches a conflict
+(then the reasons and that clause are an LRAT refutation, `bcpProof`). Each false literal rescans its clauses; Tseitin clauses
+are short. -/
+def bcpTrail (cnf : CNF Nat) : Array (Literal Nat × Nat) × Option Nat := Id.run do
+  let cls := cnf.clauses
+  let mut nv := 0
+  for c in cls do
+    for a in c.atoms do nv := max nv (a + 1)
+  -- the clauses of each literal (code 2 v + polarity)
+  let mut occ : Array (Array Nat) := Array.replicate (2 * nv) #[]
+  for i in [0:cls.size] do
+    let c := cls[i]!
+    for j in [0:c.atoms.size] do
+      let code := 2 * c.atoms[j]! + (if c.polarity j then 1 else 0)
+      occ := occ.modify code (·.push i)
+  -- 0 unknown, 1 false, 2 true
+  let mut val : Array UInt8 := Array.replicate nv 0
+  let mut tr : Array (Literal Nat × Nat) := #[]
+  for i in [0:cls.size] do
+    let c := cls[i]!
+    if c.atoms.size == 1 then
+      let v := c.atoms[0]!
+      let p := c.polarity 0
+      let cur := val[v]!
+      if cur == 0 then
+        val := val.set! v (if p then 2 else 1)
+        tr := tr.push ((v, p), i)
+      else if (cur == 2) != p then return (tr, some i)
+  let mut qi := 0
+  while qi < tr.size do
+    let ((v0, p0), _) := tr[qi]!
+    qi := qi + 1
+    -- the clauses with the literal made false
+    for ci in occ[2 * v0 + (if p0 then 0 else 1)]! do
+      let c := cls[ci]!
+      let mut sat := false
+      let mut n := 0
+      let mut un : Literal Nat := (0, false)
+      for j in [0:c.atoms.size] do
+        let v := c.atoms[j]!
+        let p := c.polarity j
+        let cur := val[v]!
+        if cur == 0 then
+          n := n + 1
+          un := (v, p)
+        else if (cur == 2) == p then
+          sat := true
+          break
+      if sat then continue
+      if n == 0 then return (tr, some ci)
+      if n == 1 then
+        val := val.set! un.1 (if un.2 then 2 else 1)
+        tr := tr.push (un, ci)
+  return (tr, none)
+
+/-- The root of literal k under the equivalences so far (as
+`V.findLit`, without its fuel bound: the parents point to smaller
+variables). -/
+partial def findRoot (par : Std.HashMap Nat (Literal Nat)) (k : Literal Nat) : Literal Nat :=
+  match par[k.1]? with
+  | some l => findRoot par (l.1, k.2 == l.2)
+  | none => k
+
+/-- Equivalent literals of a CNF (untrusted: `V.checkEquivs` checks
+each, in order): a pair of binary clauses `(x ∨ y)`, `(¬x ∨ ¬y)` makes x
+and ¬y equivalent; their roots are joined, the larger variable under the
+smaller. Each equivalence names its two clauses, which read through the
+earlier ones are `(¬v ∨ l)` and `(v ∨ ¬l)`. -/
+def findEquivs (cnf : CNF Nat) : Array V.Equiv := Id.run do
+  let cls := cnf.clauses
+  -- binary clauses by their literal codes (2 v + polarity), smaller first
+  let mut bins : Std.HashMap (Nat × Nat) Nat := {}
+  for i in [0:cls.size] do
+    let c := cls[i]!
+    if c.atoms.size == 2 then
+      let x := 2 * c.atoms[0]! + (if c.polarity 0 then 1 else 0)
+      let y := 2 * c.atoms[1]! + (if c.polarity 1 then 1 else 0)
+      bins := bins.insert (min x y, max x y) i
+  let lit (code : Nat) : Literal Nat := (code / 2, code % 2 == 1)
+  let mut out : Array V.Equiv := #[]
+  let mut par : Std.HashMap Nat (Literal Nat) := {}
+  for i in [0:cls.size] do
+    let c := cls[i]!
+    if c.atoms.size != 2 then continue
+    let x := 2 * c.atoms[0]! + (if c.polarity 0 then 1 else 0)
+    let y := 2 * c.atoms[1]! + (if c.polarity 1 then 1 else 0)
+    -- (x ∨ y) here, (¬x ∨ ¬y) at j: x ≡ ¬y; each pair once, from its clause with the smaller index
+    let some j := bins[(min (x ^^^ 1) (y ^^^ 1), max (x ^^^ 1) (y ^^^ 1))]? | continue
+    if j < i then continue
+    let rx := findRoot par (lit x)
+    let ry := findRoot par (lit y)
+    if rx.1 == ry.1 then continue
+    -- a: the root with the larger variable (replaced), b: the other; a ≡ ¬b
+    let (a, b) := if rx.1 > ry.1 then (rx, ry) else (ry, rx)
+    -- v ≡ l: l = ¬b when a is positive, b when a is negative
+    let (l, ci, cj) : Literal Nat × Nat × Nat := if a.2 then ((b.1, !b.2), j, i) else (b, i, j)
+    out := out.push { v := a.1, l, i := ci, j := cj }
+    par := par.insert a.1 l
+  return out
+
+/-- The LRAT refutation of a conflict of unit propagation: the empty
+clause, by unit propagation over the reasons in order and the falsified
+clause (LRAT clause ids are 1-based). -/
+def bcpProof (nClauses : Nat) (tr : Array (Literal Nat × Nat)) (conflict : Nat) : Array LRAT.IntAction :=
+  #[.addEmpty (nClauses + 1) ((tr.map (·.2 + 1)).push (conflict + 1))]
+
 structure Opts where
   satLimit : Option Nat := none
   trim : Bool := true
@@ -102,9 +271,24 @@ structure Opts where
   at most this many times (`V.boolKeep`; 0: no Boolean expansion of a
   node reachable from the roots). Not tuned (docs/Backend.md, "Boolean expansions"). -/
   boolShare : Nat := 16
+  /-- Simplify the CNF by units and equivalent literals before the SAT
+  solver (`V.simplify`). -/
+  units : Bool := true
+  /-- At most this many rounds of unit propagation and equivalent-literal
+  substitution (`V.simplify`; not tuned); after the first, a round goes
+  on only if unit propagation found new units. -/
+  rounds : Nat := 16
+  /-- Substitute equivalent literals between the rounds of units. -/
+  equivs : Bool := true
+  /-- Drop the free definitions among the roots (`V.freeDefs`), searching
+  the roots at most this many times (0: drop none; not tuned). -/
+  freeDefs : Nat := 1000000
+  /-- Test hook: recompute `V.simplify cnf0 csteps` and compare it with the
+  loop's CNF (internal error, exit 2, on a mismatch). -/
+  selfCheck : Bool := false
 
 def usage : String :=
-  "usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--keep-cnf PATH] [--test-corrupt] FILE.terms\n       sea-arena-solve --version\n" ++
+  "usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--free-defs P] [--no-units] [--units-rounds R] [--no-equivs] [--keep-cnf PATH] [--test-corrupt] FILE.terms\n       sea-arena-solve --version\n" ++
   "  verdict unsat (exit 20), sat (exit 10), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)\n"
 
 def parseArgs : Opts → List String → Option (Opts × String)
@@ -113,7 +297,12 @@ def parseArgs : Opts → List String → Option (Opts × String)
   | o, "--no-expand" :: r => parseArgs { o with expand := false } r
   | o, "--expand-depth" :: n :: r => n.toNat?.bind fun k => parseArgs { o with expandDepth := k } r
   | o, "--bool-share" :: n :: r => n.toNat?.bind fun k => parseArgs { o with boolShare := k } r
+  | o, "--free-defs" :: n :: r => n.toNat?.bind fun k => parseArgs { o with freeDefs := k } r
+  | o, "--no-units" :: r => parseArgs { o with units := false } r
+  | o, "--units-rounds" :: n :: r => n.toNat?.bind fun k => parseArgs { o with rounds := k } r
+  | o, "--no-equivs" :: r => parseArgs { o with equivs := false } r
   | o, "--keep-cnf" :: p :: r => parseArgs { o with keepCnf := some p } r
+  | o, "--self-check" :: r => parseArgs { o with selfCheck := true } r
   | o, "--test-corrupt" :: r => parseArgs { o with corrupt := true } r
   | o, [f] => some (o, f)
   | _, _ => none
@@ -127,7 +316,6 @@ def say (s : String) : IO Unit := do
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-solve"); return 0
   let some (opts, path) := parseArgs {} argv | IO.eprint usage; return 2
-  try discard findCadical catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
   let t0 ← IO.monoNanosNow
   let data ← try IO.FS.readBinFile path catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
   -- read: the trusted reader and conversion, the store
@@ -145,25 +333,88 @@ def main (argv : List String) : IO UInt32 := do
   -- encode
   -- the nodes in file order (a node's arguments before it): the order of the expansion
   let order := if opts.expand then steps.toList.map (·.id) else []
-  let enc ← IO.lazyPure fun _ => V.rootsFormula S roots.toList order opts.expandDepth opts.boolShare
+  let fd ← IO.lazyPure fun _ => V.freeDefs S roots.toList opts.freeDefs
+  let sel := if opts.freeDefs == 0 then none else some fd.drop
+  let enc ← IO.lazyPure fun _ => V.rootsFormula S roots.toList order opts.expandDepth opts.boolShare sel
   let some (φ, g) := enc | say "error: [solve.encode] a node is not in the store"; return 2
   let t2 ← IO.monoNanosNow
-  let ex := V.expand S (V.keepOf S roots.toList order opts.boolShare) opts.expandDepth order ({}, {})
+  let ex := V.expand S (V.keepOf S (V.keptRoots S roots.toList sel) order opts.boolShare) opts.expandDepth order ({}, {})
   let nExpB := ex.1.fold (fun k _ x => match x with | .b _ => k + 1 | _ => k) 0
   let nExp := ex.1.size - nExpB
   let maxDepth := ex.2.fold (fun m _ d => max m d) 0
   -- an expanded node's constraint is `true` (`V.nodeC`): not counted
   let nCs := g.cs.foldl (fun k c => match c with | .const true => k | _ => k + 1) 0
-  say s!"solve.nodes: file={S.size} roots={roots.size} formula={g.seen.size} constraints={nCs} expanded={nExp} expanded-bool={nExpB} bool-share={opts.boolShare} expand-depth={maxDepth} atoms={g.atoms.size} apps={g.apps.size} terms={tf.length}"
+  say s!"solve.nodes: file={S.size} roots={roots.size} formula={g.seen.size} constraints={nCs} expanded={nExp} expanded-bool={nExpB} bool-share={opts.boolShare} expand-depth={maxDepth} atoms={g.atoms.size} apps={g.apps.size} terms={tf.length} free-defs={fd.defs.size} free-def-passes={fd.rounds}"
   -- bit-blast
   let entry ← IO.lazyPure fun _ => φ.bitblast
   let aigBlast := entry.aig.decls.size
   let t3 ← IO.monoNanosNow
   -- relabel, CNF
   let (e2, map) ← IO.lazyPure fun _ => entry.relabelNat'
-  let cnf ← IO.lazyPure fun _ => AIG.toCNF e2
-  let nCl := cnf.clauses.size
+  let cnf0 ← IO.lazyPure fun _ => AIG.toCNF e2
+  let nCl0 := cnf0.clauses.size
   let t4 ← IO.monoNanosNow
+  -- rounds of units and equivalences (untrusted search, each step checked: `V.simplify`)
+  let rounds := if opts.units then opts.rounds else 0
+  let mut cnf := cnf0
+  let mut csteps : Array V.CStep := #[]
+  -- for the model: the replaced variables, in order (CNF variable, value or literal)
+  let mut undo : Array (Nat × (Bool ⊕ Literal Nat)) := #[]
+  let mut nUnits := 0
+  let mut nEqs := 0
+  let mut nRounds := 0
+  let mut conflictAt : Option (Array (Literal Nat × Nat) × Nat) := none
+  -- invariant: `cnf` is `V.simplify cnf0 csteps.toList` (the theorem `solve_unsat_sound_units`
+  -- is about that CNF): every change of `cnf` below is paired with the push of its step, in order
+  for _ in [0:rounds] do
+    nRounds := nRounds + 1
+    let (trA, conflict) ← IO.lazyPure fun _ => bcpTrail cnf
+    if let some ci := conflict then
+      conflictAt := some (trA, ci)
+      break
+    -- after the first round, go on only while substitution yields new units
+    if nRounds > 1 && trA.isEmpty then break
+    if !trA.isEmpty then
+      csteps := csteps.push (.units trA.toList)
+      cnf ← IO.lazyPure fun _ => V.reduceBy cnf trA.toList
+      undo := undo ++ trA.map fun ((v, b), _) => (v, .inl b)
+      nUnits := nUnits + trA.size
+    if !opts.equivs then break
+    let es ← IO.lazyPure fun _ => findEquivs cnf
+    if es.isEmpty then break
+    csteps := csteps.push (.equivs es.toList)
+    cnf ← IO.lazyPure fun _ => V.substBy cnf es.toList
+    undo := undo ++ es.map fun e => (e.v, .inr e.l)
+    nEqs := nEqs + es.size
+  let t4b ← IO.monoNanosNow
+  if opts.selfCheck then
+    let c' ← IO.lazyPure fun _ => V.simplify cnf0 csteps.toList
+    if c'.dimacs != cnf.dimacs then
+      say "error: [internal] the simplified CNF differs from V.simplify of the steps"
+      return 2
+  -- the theorem of an unsat verdict: the CNF of step 3, or the simplified one
+  let thm := if csteps.isEmpty then "V.solve_unsat_sound" else "V.solve_unsat_sound_units"
+  if let some (trA, ci) := conflictAt then
+    -- refuted by unit propagation: an LRAT proof from the trail, against the CNF of the steps so far
+    let p := bcpProof cnf.clauses.size trA ci
+    let p := if opts.corrupt then p.pop else p
+    let ok ← IO.lazyPure fun _ => LRAT.check p cnf
+    let t4u ← IO.monoNanosNow
+    say s!"solve.size: aig={aigBlast} cnf-clauses={cnf.clauses.size} cnf-clauses-blasted={nCl0} units={nUnits + trA.size} equivs={nEqs} rounds={nRounds} units-conflict=1"
+    say s!"solve.lrat: bytes=0 steps={p.size} trimmed={p.size}"
+    say s!"time.read: {secs t0 t1}\ntime.encode: {secs t1 t2}\ntime.bitblast: {secs t2 t3}\ntime.cnf: {secs t3 t4}\ntime.units: {secs t4 t4u}"
+    let rc : UInt32 ← if ok then do
+        say s!"claim: the roots of {path} are unsatisfiable ({thm})\nverdict: unsat"
+        pure 20
+      else do
+        say "error: [solve.lrat-check] the unit propagation refutation does not check\nverdict: unknown"
+        pure 1
+    say s!"time.total: {secs t0 (← IO.monoNanosNow)}\nmem.peak-kb: {← peakKB}"
+    return rc
+  -- CaDiCaL is looked up only when it runs (a refutation by unit propagation needs none)
+  let cadPath ← try cadicalPath catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
+  let nCl := cnf.clauses.size
+  let t4u ← IO.monoNanosNow
   let aigSize := e2.aig.decls.size
   -- DIMACS and the SAT call
   let (h, cnfPath) ← IO.FS.createTempFile
@@ -175,12 +426,12 @@ def main (argv : List String) : IO UInt32 := do
   h2.flush
   if let some p := opts.keepCnf then IO.FS.writeFile p dim
   let t5 ← IO.monoNanosNow
-  say s!"solve.size: aig={aigBlast} cnf-vars={nVars} cnf-clauses={nCl}"
-  say s!"time.read: {secs t0 t1}\ntime.encode: {secs t1 t2}\ntime.bitblast: {secs t2 t3}\ntime.cnf: {secs t3 t4}\ntime.dimacs: {secs t4 t5}"
+  say s!"solve.size: aig={aigBlast} cnf-vars={nVars} cnf-clauses={nCl} cnf-clauses-blasted={nCl0} units={nUnits} equivs={nEqs} rounds={nRounds}"
+  say s!"time.read: {secs t0 t1}\ntime.encode: {secs t1 t2}\ntime.bitblast: {secs t2 t3}\ntime.cnf: {secs t3 t4}\ntime.units: {secs t4 t4b}\ntime.dimacs: {secs t4u t5}"
   let lim := match opts.satLimit with
     | some n => #["-t", toString n]
     | none => #[]
-  let (cmd, args) ← dieWithParent (← cadicalPath)
+  let (cmd, args) ← dieWithParent cadPath
     (#[cnfPath.toString, proofPath.toString, "--lrat", "--binary=true", "--quiet", "--shrink=0", "--unsat"] ++ lim)
   if let some l ← cadicalLine then say l
   let out ← IO.Process.output { cmd := cmd, args := args }
@@ -210,13 +461,16 @@ def main (argv : List String) : IO UInt32 := do
           say s!"solve.lrat: bytes={bytes.size} steps={proof.size} trimmed={p.size}"
           say s!"time.lrat-parse: {secs t6 t7}\ntime.lrat-trim: {secs t7 t8}\ntime.lrat-check: {secs t8 t9}"
           if ok then
-            say s!"claim: the roots of {path} are unsatisfiable (V.solve_unsat_sound)\nverdict: unsat"
+            say s!"claim: the roots of {path} are unsatisfiable ({thm})\nverdict: unsat"
             rc := 20
           else
             say "error: [solve.lrat-check] the LRAT proof does not check\nverdict: unknown"
             rc := 1
     else if out.exitCode == 10 then
-      let model ← IO.lazyPure fun _ => parseModel out.stdout
+      -- the replaced variables, the last first: a unit's value, an equivalent literal's value
+      let model ← IO.lazyPure fun _ => undo.foldr (fun (v, x) m => match x with
+        | .inl b => m.insert (v + 1) b
+        | .inr (u, p) => m.insert (v + 1) (m.getD (u + 1) false == p)) (parseModel out.stdout)
       let model := if opts.corrupt then model.map fun _ b => !b else model
       let mut vals : Std.HashMap (String × Srt) (Arg Unit) := {}
       for ((name, s), m) in g.atoms.toList do
@@ -225,7 +479,9 @@ def main (argv : List String) : IO UInt32 := do
           | .bv w => ⟨.bv w, bvIn model map aigSize w m⟩
           | .other => ⟨.other, ()⟩
         vals := vals.insert (name, s) v
-      let I := modelInterp vals
+      -- the dropped definitions' atoms: their values, last dropped first
+      let vals' ← IO.lazyPure fun _ => extendModel S fd.defs (if opts.corrupt then flipArg else id) vals
+      let I := modelInterp vals'
       let M ← IO.lazyPure fun _ => V.evalNodes I S steps.toList {}
       let ok := match M with
         | some M => V.evalRoots M roots.toList

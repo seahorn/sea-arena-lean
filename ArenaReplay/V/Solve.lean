@@ -7,7 +7,8 @@ the formula "the roots hold" in the fallback's encoding (`BVEnc.lean`, `Fallback
 one bit-vector variable per node, each node's operator over its
 arguments as a local constraint, the atoms of one name and sort one
 variable, Ackermann's constraints for foreign nodes) and one bit per
-root; Std's bit-blaster, `relabelNat'` and `AIG.toCNF`; an untrusted SAT
+root conjunct but the free definitions (`freeDefs`); Std's bit-blaster,
+`relabelNat'` and `AIG.toCNF`; an untrusted SAT
 solver; Std's verified LRAT checker. `sea-arena-solve` (SolveMain.lean)
 runs these functions; the theorems are about them.
 
@@ -20,6 +21,7 @@ runs these functions; the theorems are about them.
   interpretation.
 -/
 import ArenaReplay.V.Fallback
+import ArenaReplay.V.Units
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std Std.Tactic.BVDecide Std.Sat
@@ -201,26 +203,285 @@ theorem expand_sound {S : Store} (hS : StoreOk S) (keep : HashSet Nat) (D : Nat)
     · exact ih _ hM
     · exact ih _ (expandOne_sound hS hM n)
 
+/-! ## Root conjuncts
+
+The roots' conjuncts: a root that is an `and` is replaced by its
+arguments (recursively; each node once). Every conjunct holds wherever
+the roots hold (`flatRoots_ok`). -/
+
+/-- The conjuncts of the roots l, but the nodes in `seen`, after `acc`
+(reversed). Fuel: one per node pushed; when it runs out the rest is kept
+as it is. -/
+def flatRoots (S : Store) : Nat → List Nat → HashSet Nat → List Nat → List Nat
+  | 0, l, _, acc => acc.reverse ++ l
+  | _ + 1, [], _, acc => acc.reverse
+  | f + 1, r :: l, seen, acc =>
+    if seen.contains r then flatRoots S f l seen acc else
+    match S[r]? with
+    | some e => match e.term with
+      | .node .and .bool _ => flatRoots S f (e.args.toList ++ l) (seen.insert r) acc
+      | _ => flatRoots S f l (seen.insert r) (r :: acc)
+    | none => flatRoots S f l (seen.insert r) (r :: acc)
+
+/-- The conjuncts of the roots (`flatRoots` with fuel for every root and
+argument of the store). -/
+def rootConj (S : Store) (roots : List Nat) : List Nat :=
+  flatRoots S (S.fold (fun k _ e => k + e.args.size) (roots.length + 1)) roots {} []
+
+/-- Node r is Boolean and holds under I. -/
+def RootHolds (S : Store) (I : Interp) (r : Nat) : Prop :=
+  ∃ t, S.term? r = some t ∧ t.srt = .bool ∧ holds I t = true
+
+theorem foldl_and_mem : ∀ (l : List Bool) (x : Bool), l.foldl (· && ·) x = true → x = true ∧ ∀ y ∈ l, y = true
+  | [], x, h => by simpa using h
+  | y :: l, x, h => by
+    have ih := foldl_and_mem l (x && y) h
+    simp only [Bool.and_eq_true] at ih
+    exact ⟨ih.1.1, fun z hz => by
+      rcases List.mem_cons.mp hz with rfl | hz
+      · exact ih.1.2
+      · exact ih.2 z hz⟩
+
+theorem fold1_and_mem {l : List Bool} (h : fold1 (· && ·) false l = true) : ∀ y ∈ l, y = true := by
+  cases l with
+  | nil => simp [fold1] at h
+  | cons x l =>
+    have := foldl_and_mem l x h
+    intro y hy
+    rcases List.mem_cons.mp hy with rfl | hy
+    · exact this.1
+    · exact this.2 y hy
+
+/-- The arguments of a Boolean `and` that holds hold. -/
+theorem and_args_hold {S : Store} (hS : StoreOk S) {I : Interp} {r : Nat} {e : Node} (he : S[r]? = some e)
+    {ts : List Term} (het : e.term = .node .and .bool ts) (hh : holds I e.term = true) :
+    ∀ k ∈ e.args.toList, RootHolds S I k := by
+  intro k hk
+  have hargs := StoreOk.args hS he
+  rw [het] at hargs
+  obtain ⟨tk, htk, hkt⟩ := hargs.mem_left hk
+  have hwf := (hS r e he).1
+  rw [het] at hwf
+  simp only [Term.wf, Bool.and_eq_true] at hwf
+  have hall : ∀ t ∈ ts, t.srt = .bool := by
+    have := hwf.1
+    simp only [opOk, Bool.and_eq_true] at this
+    intro t ht
+    have h2 := List.all_eq_true.mp this.2.2 t.srt (List.mem_map_of_mem ht)
+    simpa using h2
+  refine ⟨tk, hkt, hall tk htk, ?_⟩
+  rw [het] at hh
+  simp only [holds, Term.srt, denote_node, Sem.evalOp, boolOp, Arg.bool, Arg.as, ↓reduceDIte,
+    List.map_map] at hh
+  have := fold1_and_mem hh _ (List.mem_map_of_mem htk)
+  simpa [holds, Function.comp_def, Arg.bool, Arg.as] using this
+
+theorem flatRoots_ok {S : Store} (hS : StoreOk S) (I : Interp) :
+    ∀ (f : Nat) (l : List Nat) (seen : HashSet Nat) (acc : List Nat), (∀ r ∈ l, RootHolds S I r) →
+      (∀ r ∈ acc, RootHolds S I r) → ∀ c ∈ flatRoots S f l seen acc, RootHolds S I c := by
+  intro f
+  induction f with
+  | zero =>
+    intro l seen acc h ha c hc
+    simp only [flatRoots, List.mem_append, List.mem_reverse] at hc
+    exact hc.elim (ha c) (h c)
+  | succ f ih =>
+    intro l seen acc h ha
+    cases l with
+    | nil => intro c hc; simp only [flatRoots, List.mem_reverse] at hc; exact ha c hc
+    | cons r l =>
+      have hl : ∀ r ∈ l, RootHolds S I r := fun r' hr' => h r' (List.mem_cons_of_mem _ hr')
+      have hr : RootHolds S I r := h r (List.mem_cons_self ..)
+      have ha' : ∀ c ∈ r :: acc, RootHolds S I c := fun c hc => by
+        rcases List.mem_cons.mp hc with rfl | hc
+        · exact hr
+        · exact ha c hc
+      simp only [flatRoots]
+      split
+      · exact ih l seen acc hl ha
+      · split
+        · next e he =>
+          split
+          · next ts het =>
+            refine ih _ _ _ (fun k hk => ?_) ha
+            rcases List.mem_append.mp hk with hk | hk
+            · obtain ⟨t, ht, -, hh⟩ := hr
+              have : t = e.term := by simp [Store.term?, he] at ht; exact ht.symm
+              subst this
+              exact and_args_hold hS he het hh k hk
+            · exact hl k hk
+          · exact ih l _ _ hl ha'
+        · exact ih l _ _ hl ha'
+
+/-! ## Free definitions
+
+A root `x = t` (`=`, `iff`, either side), where x is an atom of which no
+other node reachable from the roots is a use and t has no use of x, holds
+under the value of t for x: the other roots and t do not read x. Its
+atom alone (`x`, x := true) and its negation (`not x`, x := false) are
+the same with a constant. Such a root is left out of the formula, and
+with it the nodes only it reaches; dropping it makes x free again for
+the atoms of other roots (`x = y`, then `y = t'`), so the search repeats
+over the roots (at most `passes` times).
+
+None of this is part of a proof: an unsatisfiable formula of any subset
+of the roots refutes the roots (`rootsFormula_sound`, for every set of
+dropped roots), and a model is extended by evaluating each dropped
+definition's t, last dropped first, before the model check (which
+evaluates every node of the file: `solve_sat_sound`). -/
+
+/-- The value given to a dropped definition's atom: node t's value or a
+constant. -/
+inductive DefR where
+  | node (t : Nat)
+  | const (b : Bool)
+
+/-- A dropped root: its node, its atom's node, the atom's value. -/
+structure FreeDef where
+  root : Nat
+  atom : Nat
+  rhs : DefR
+
+/-- The key of an atom node (its name and sort): the atoms of one key are
+one variable. -/
+def atomKey (S : Store) (n : Nat) : Option (String × Srt) :=
+  match S.term? n with
+  | some (.node (.atom name) s []) => some (name, s)
+  | _ => none
+
+/-- The use counts: per node, its occurrences as a root and as an
+argument of a node reachable from the roots (with multiplicity: `x = x`
+uses x twice). Fuel: one per node visited. -/
+def useCounts (S : Store) : Nat → List Nat → HashSet Nat → HashMap Nat Nat → HashMap Nat Nat
+  | 0, _, _, u => u
+  | _ + 1, [], _, u => u
+  | fuel + 1, m :: st, seen, u =>
+    match S[m]? with
+    | none => useCounts S fuel st seen u
+    | some e =>
+      let u := e.args.foldl (fun u k => u.insert k (u.getD k 0 + 1)) u
+      let p := pushNew seen st e.args.toList
+      useCounts S fuel p.2 p.1 u
+
+/-- The state of the search: use counts per node and per atom key, the
+dropped roots, the definitions in the order they were dropped. -/
+structure FDS where
+  /-- Fuel of one cascade of `unuse`: the nodes and edges of the store. -/
+  fuel : Nat
+  uses : HashMap Nat Nat
+  kuses : HashMap (String × Srt) Nat
+  drop : HashSet Nat := {}
+  defs : Array FreeDef := #[]
+  /-- The passes that dropped a root. -/
+  rounds : Nat := 0
+
+/-- Remove one use of each of the nodes l; a node left without uses is no
+longer reachable, and its arguments lose its uses. Fuel: one per node
+that loses its last use, plus one per edge. -/
+def FDS.unuse (S : Store) : Nat → List Nat → FDS → FDS
+  | 0, _, st => st
+  | _ + 1, [], st => st
+  | fuel + 1, n :: l, st =>
+    let c0 := st.uses.getD n 0
+    if c0 == 0 then FDS.unuse S fuel l st else
+    let c := c0 - 1
+    let st := { st with uses := st.uses.insert n c }
+    let st := match atomKey S n with
+      | some k => { st with kuses := st.kuses.insert k (st.kuses.getD k 0 - 1) }
+      | none => st
+    if c == 0 then
+      match S[n]? with
+      | some e => FDS.unuse S fuel (e.args.toList ++ l) st
+      | none => FDS.unuse S fuel l st
+    else FDS.unuse S fuel l st
+
+/-- Node x is an atom with exactly one use (the root's edge to it). -/
+def FDS.free (S : Store) (st : FDS) (x : Nat) : Bool :=
+  match atomKey S x with
+  | some k => st.kuses.getD k 0 == 1
+  | none => false
+
+/-- The definition root r makes, if it is one. -/
+def FDS.defOf (S : Store) (st : FDS) (r : Nat) : Option FreeDef :=
+  if st.drop.contains r || st.uses.getD r 0 != 1 then none else
+  match S[r]? with
+  | some e => match e.term, e.args.toList with
+    | .node .eq _ _, [p, q] | .node .iff _ _, [p, q] =>
+      if st.free S p then some ⟨r, p, .node q⟩
+      else if st.free S q then some ⟨r, q, .node p⟩
+      else none
+    | .node (.atom _) .bool [], [] => if st.free S r then some ⟨r, r, .const true⟩ else none
+    | .node .not _ _, [p] =>
+      if srtOf S p == some .bool && st.free S p then some ⟨r, p, .const false⟩ else none
+    | _, _ => none
+  | none => none
+
+/-- One pass over the roots: drop each root that is a free definition. -/
+def FDS.pass (S : Store) (roots : List Nat) (st : FDS) : FDS :=
+  roots.foldl (fun st r => match st.defOf S r with
+    | some d => FDS.unuse S st.fuel [r] { st with drop := st.drop.insert r, defs := st.defs.push d }
+    | none => st) st
+
+/-- Repeat the passes while one drops a root, at most `passes` times. -/
+def FDS.passes (S : Store) (roots : List Nat) : Nat → FDS → FDS
+  | 0, st => st
+  | k + 1, st =>
+    let st' := st.pass S roots
+    if st'.defs.size == st.defs.size then st' else FDS.passes S roots k { st' with rounds := st'.rounds + 1 }
+
+/-- The free definitions among the roots' conjuncts (`rootConj`; `passes`: the most passes; 0:
+none). -/
+def freeDefs (S : Store) (roots : List Nat) (passes : Nat) : FDS :=
+  let roots := rootConj S roots
+  let u0 : HashMap Nat Nat := roots.foldl (fun m r => m.insert r (m.getD r 0 + 1)) {}
+  let p := pushNew {} [] roots
+  let uses := useCounts S (S.size + 1) p.2 p.1 u0
+  let kuses := uses.fold (fun (m : HashMap (String × Srt) Nat) n c => match atomKey S n with
+    | some k => m.insert k (m.getD k 0 + c)
+    | none => m) {}
+  let fuel := S.fold (fun k _ e => k + e.args.size + 1) 1
+  FDS.passes S roots passes { fuel, uses, kuses }
+
 /-! ## The formula of a term file -/
 
-/-- The formula of the roots of store S: the conjunction of the roots'
+/-- The roots the formula asserts: all (`none`), or the conjuncts of the
+roots that are not dropped (`some drop`). -/
+def keptRoots (S : Store) (roots : List Nat) : Option (HashSet Nat) → List Nat
+  | none => roots
+  | some drop => (rootConj S roots).filter fun r => !drop.contains r
+
+theorem keptRoots_ok {S : Store} (hS : StoreOk S) {I : Interp} {roots : List Nat}
+    (h : ∀ r ∈ roots, RootHolds S I r) (sel : Option (HashSet Nat)) :
+    ∀ c ∈ keptRoots S roots sel, RootHolds S I c := by
+  cases sel with
+  | none => exact h
+  | some drop =>
+    intro c hc
+    exact flatRoots_ok hS I _ roots {} [] h (by simp) c (List.mem_filter.mp hc).1
+
+
+/-- The formula of the roots of store S (`sel`: all of them, or their
+conjuncts but the dropped ones, `keptRoots`; the free definitions,
+`freeDefs`): the conjunction of the kept roots'
 bits, and the constraints of every node below them (read through their
 own arguments, no view), with Ackermann's constraints of the foreign
 nodes; the nodes of `order` expanded (`expand`, in that order, at most D
 deep; `[]`: no expansion). Also the state of the walk (the atoms' first
 nodes, for a model). `none`: a node not found. -/
-def rootsFormula (S : Store) (roots order : List Nat) (D T : Nat) : Option (LE × GS) :=
-  let M := (expand S (keepOf S roots order T) D order ({}, {})).1
-  let p := pushNew {} [] roots
+def rootsFormula (S : Store) (roots order : List Nat) (D T : Nat) (sel : Option (HashSet Nat)) : Option (LE × GS) :=
+  let rs := keptRoots S roots sel
+  let M := (expand S (keepOf S rs order T) D order ({}, {})).1
+  let p := pushNew {} [] rs
   match gather S M {} true {} (S.size + 1) p.2 { seen := p.1 } with
-  | some g => some (andE (conjE (roots.map (axOf S M).b)) (conjE (g.cs.toList ++ ackC S {} true g.apps.toList)), g)
+  | some g => some (andE (conjE (rs.map (axOf S M).b)) (conjE (g.cs.toList ++ ackC S {} true g.apps.toList)), g)
   | none => none
 
 /-- An unsatisfiable formula of the roots: no interpretation makes them
 all true. -/
 theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf : TermFile}
     (hrel : All2 (fun r t => S.term? r = some t) roots tf) (hb : rootsBool S roots = true)
-    {order : List Nat} {D T : Nat} {φ : LE} {g : GS} (hφ : rootsFormula S roots order D T = some (φ, g))
+    {order : List Nat} {D T : Nat} {sel : Option (HashSet Nat)} {φ : LE} {g : GS}
+    (hφ : rootsFormula S roots order D T sel = some (φ, g))
     (hu : φ.Unsat)
     (I : Interp) :
     meaning I tf = false := by
@@ -230,7 +491,7 @@ theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf :
   · next g' hg =>
     simp only [Option.some.injEq, Prod.mk.injEq] at hφ
     obtain ⟨rfl, -⟩ := hφ
-    have hMs := expand_sound hS (keepOf S roots order T) D order ({}, {}) (MSound.empty S)
+    have hMs := expand_sound hS (keepOf S (keptRoots S roots sel) order T) D order ({}, {}) (MSound.empty S)
     have hcs := gather_ok hMs hS (ViewOk.empty S) true {} _ _ _ _ hg
       (fun c hc => by simp at hc)
     obtain ⟨enc, A, hA⟩ := agreeAll_exists S I
@@ -242,16 +503,19 @@ theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf :
     cases hm : meaning I tf
     · rfl
     · exfalso
-      have hr : (conjE (roots.map (axOf S (expand S (keepOf S roots order T) D order ({}, {})).1).b)).eval A = true :=
-        (eval_conjE A _).mpr fun c hc => by
-        obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hc
+      have hroots : ∀ r ∈ roots, RootHolds S I r := fun r hr => by
         obtain ⟨t, ht, hrt⟩ := hrel.mem_left hr
         have hsb : t.srt = .bool := by
           have := List.all_eq_true.mp hb r hr
           rw [hrt] at this
           simpa using this
-        have hh : holds I t = true := List.all_eq_true.mp hm t ht
-        have hvb : (val I t).1 = .bool := by simp [val, hsb]
+        exact ⟨t, hrt, hsb, List.all_eq_true.mp hm t ht⟩
+      have hr : (conjE ((keptRoots S roots sel).map
+          (axOf S (expand S (keepOf S (keptRoots S roots sel) order T) D order ({}, {})).1).b)).eval A = true :=
+        (eval_conjE A _).mpr fun c hc => by
+        obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hc
+        obtain ⟨t, hrt, hsb, hh⟩ := keptRoots_ok hS hroots sel r hr
+        have hvb : (val I t).1 = .bool := hsb
         rw [(axOf_sound hMs hA hrt).2 hvb]
         exact hh
       have := hu A
@@ -263,12 +527,13 @@ theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf :
 file's node lines and roots (`Terms.read`) convert to terms
 (`Sem.ofFile`) and load into a store (`loadSteps`) whose roots are
 Boolean, and an LRAT proof checks (Std's `LRAT.check`) against the CNF of
-the bit-blasted formula of the roots, then the file is well-sorted and
+the bit-blasted formula of the roots (or of their conjuncts, any of them
+dropped: `keptRoots`), then the file is well-sorted and
 its roots are false together under every interpretation. -/
 theorem solve_unsat_sound (steps : Array Step) (roots : Array Nat) (tf : TermFile)
     (hof : ofFile steps roots = .ok tf) (S : Store) (hS : loadSteps {} steps.toList = .ok S)
-    (hb : rootsBool S roots.toList = true) (order : List Nat) (D T : Nat) (φ : LE) (g : GS)
-    (hφ : rootsFormula S roots.toList order D T = some (φ, g)) (proof : Array LRAT.IntAction)
+    (hb : rootsBool S roots.toList = true) (order : List Nat) (D T : Nat) (sel : Option (HashSet Nat)) (φ : LE) (g : GS)
+    (hφ : rootsFormula S roots.toList order D T sel = some (φ, g)) (proof : Array LRAT.IntAction)
     (hc : LRAT.check proof (AIG.toCNF φ.bitblast.relabelNat'.1) = true) :
     TermFile.wf tf = true ∧ ∀ I : Interp, meaning I tf = false := by
   obtain ⟨hSok, -⟩ := loadSteps_ok StoreOk.empty hS
@@ -278,6 +543,26 @@ theorem solve_unsat_sound (steps : Array Step) (roots : Array Nat) (tf : TermFil
   rw [← AIG.Entrypoint.relabelNat_unsat_iff]
   rw [← AIG.toCNF_equisat]
   exact LRAT.check_sound _ _ hc
+
+/-- Soundness of an `unsat` verdict of `sea-arena-solve`: as
+`solve_unsat_sound`, with the LRAT proof checked against the CNF
+simplified by steps of units and equivalent literals (`simplify`: each
+unit checked against its reason clause, each equivalence against its two
+binary clauses; a step that does not check leaves the CNF as it is). -/
+theorem solve_unsat_sound_units (steps : Array Step) (roots : Array Nat) (tf : TermFile)
+    (hof : ofFile steps roots = .ok tf) (S : Store) (hS : loadSteps {} steps.toList = .ok S)
+    (hb : rootsBool S roots.toList = true) (order : List Nat) (D T : Nat) (sel : Option (HashSet Nat)) (φ : LE) (g : GS)
+    (hφ : rootsFormula S roots.toList order D T sel = some (φ, g)) (cs : List CStep)
+    (proof : Array LRAT.IntAction)
+    (hc : LRAT.check proof (simplify (AIG.toCNF φ.bitblast.relabelNat'.1) cs) = true) :
+    TermFile.wf tf = true ∧ ∀ I : Interp, meaning I tf = false := by
+  obtain ⟨hSok, -⟩ := loadSteps_ok StoreOk.empty hS
+  have hrel := ofFile_rel _ _ _ _ hof hS
+  refine ⟨file_wf hSok hrel hb, rootsFormula_sound hSok hrel hb hφ ?_⟩
+  apply BVLogicalExpr.unsat_of_bitblast
+  rw [← AIG.Entrypoint.relabelNat_unsat_iff]
+  rw [← AIG.toCNF_equisat]
+  exact unsat_of_simplify (LRAT.check_sound _ _ hc)
 
 /-! ## Checking a model: evaluation per node -/
 

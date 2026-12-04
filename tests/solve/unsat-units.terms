@@ -1,0 +1,13 @@
+sea-terms 1
+0 atom bv32 "x"
+1 atom bv32 "y"
+2 num bv32 4
+3 bvult bool 0 2
+4 num bv32 1000
+5 bvult bool 1 4
+6 bvmul bv32 0 1
+7 num bv32 2997
+8 bvult bool 7 6
+assert 3
+assert 5
+assert 8
