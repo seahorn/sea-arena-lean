@@ -231,6 +231,15 @@ checked against the CNF of the steps so far. `--no-equivs` keeps the
 units only, `--no-units` turns all of this off; `solve.size` prints
 `cnf-clauses-blasted=` (before), `units=`, `equivs=` and `rounds=`.
 
+The search keeps its indexes flat: `bcpTrail` puts the clauses of every
+literal in one array (CSR), and builds it only when the CNF has a unit
+clause (after the first round it usually has none, and the round stops
+at once); `findEquivs` finds the partner of a binary clause in the binary
+clauses of its literals, not in a map of all binary clauses. The checks
+read the assignment and the substitution from arrays over the variables
+(`PMap`), sized by the trail's and the replaced variables, so a clause
+that none of them touches costs one array read per literal.
+
 This is what z3's post-blast solve-eqs does on our output, bit = constant
 and bit = bit, on clauses instead of on the bit-blasted formula. It does
 not rebuild the AIG: a gate with one constant input becomes an
@@ -293,8 +302,17 @@ v0.1.0. Ratios are of sums / geometric means of (b+1)/(a+1).
   from 2.07 / 6.04 to 1.59 / 1.95.
 
 The simplification is on by default for its size (the CNF and the LRAT
-proof that is checked), not for speed: total time is about 4% higher.
-Making the simplification itself cheaper is future work.
+proof that is checked), not for speed: total time was about 4% higher before the faster search and checks below.
+
+The flat indexes and array maps above (measured later, on the same 311
+queries with one job) made the simplification about 40% cheaper, with
+the same steps, the same CNF and the same verdicts on every query; it is
+now about 4% of the total time. On the largest queries it costs about
+half of what it did. What remains is spread evenly: building the
+occurrence lists for the first round's unit propagation (memory-bound
+scattered writes), the binary lists of the equivalence search, and the
+two checked passes over the whole CNF (`reduce`, `subst`), whose checks
+of the steps themselves are cheap.
 
 What remains against z3's psolve-aig: the base encoding (before any
 simplification our CNF is 1.6 times z3's naive-aig: the bit-blaster,

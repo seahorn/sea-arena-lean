@@ -21,52 +21,91 @@ equivalences) are computed by untrusted code (`SolveMain.lean`); only the
 checks are part of the proof.
 -/
 import Std.Sat.CNF
-import Std.Data.HashMap
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Std Std.Sat
 
+/-! ## Partial maps on variables
+
+The checks read a partial map from variables (values, equivalent
+literals) at every literal of the CNF; an array indexed by the variable
+is cheaper there than a hash map. A map is made for the variables below
+a bound (`PMap.empty n`); an entry beyond it is not kept (`PMap.set`),
+which only makes later checks fail or keep a clause as it is. -/
+
+/-- A partial map from the variables below its size. -/
+abbrev PMap (α : Type) := Array (Option α)
+
+/-- The empty map for the variables below n. -/
+def PMap.empty {α : Type} (n : Nat) : PMap α := Array.replicate n none
+
+/-- The entry of variable v. -/
+@[inline] def PMap.get {α : Type} (m : PMap α) (v : Nat) : Option α := m[v]?.join
+
+/-- Variable v has an entry. -/
+@[inline] def PMap.has {α : Type} (m : PMap α) (v : Nat) : Bool := (m.get v).isSome
+
+/-- Map v to x (ignored when v is not below the size). -/
+@[inline] def PMap.set {α : Type} (m : PMap α) (v : Nat) (x : α) : PMap α := m.setIfInBounds v (some x)
+
+@[simp] theorem PMap.get_empty {α : Type} (n v : Nat) : (PMap.empty n : PMap α).get v = none := by
+  simp only [PMap.get, PMap.empty, Array.getElem?_replicate]
+  split <;> rfl
+
+theorem PMap.get_set {α : Type} {m : PMap α} {v w : Nat} {x y : α} (h : (m.set v x).get w = some y) :
+    (v = w ∧ x = y) ∨ m.get w = some y := by
+  simp only [PMap.get, PMap.set, Array.getElem?_setIfInBounds] at h
+  split at h
+  · split at h
+    · simp only [Option.join_some, Option.some.injEq] at h
+      exact Or.inl ⟨by assumption, h⟩
+    · simp at h
+  · exact Or.inr h
+
+/-- One more than the largest of the variables (0 for none). -/
+def varBound (vs : List Nat) : Nat := vs.foldl (fun m v => max m (v + 1)) 0
+
 /-- The value of a literal under a partial assignment, if its variable
 has one. -/
-def litV (σ : HashMap Nat Bool) (l : Literal Nat) : Option Bool := σ[l.1]?.map (· == l.2)
+def litV (σ : PMap Bool) (l : Literal Nat) : Option Bool := (σ.get l.1).map (· == l.2)
 
 /-- Literal l is the unit of clause c under σ: l is in c and every other
 literal of c is false. -/
-def unitOk (σ : HashMap Nat Bool) (c : CNF.Clause Nat) (l : Literal Nat) : Bool :=
+def unitOk (σ : PMap Bool) (c : CNF.Clause Nat) (l : Literal Nat) : Bool :=
   c.literals.contains l && c.literals.all fun k => k == l || litV σ k == some false
 
 /-- Check a trail (literal, index of its reason clause), in order, from
 σ; the assignment with the trail's literals. `none`: a step does not
 check. -/
-def checkTrail (f : CNF Nat) (σ : HashMap Nat Bool) : List (Literal Nat × Nat) → Option (HashMap Nat Bool)
+def checkTrail (f : CNF Nat) (σ : PMap Bool) : List (Literal Nat × Nat) → Option (PMap Bool)
   | [] => some σ
   | (l, i) :: tr =>
     match f.clauses[i]? with
-    | some c => if unitOk σ c l then checkTrail f (σ.insert l.1 l.2) tr else none
+    | some c => if unitOk σ c l then checkTrail f (σ.set l.1 l.2) tr else none
     | none => none
 
 /-- A clause under σ: as it is when σ has none of its variables (the
 common case, without rebuilding it), dropped (`none`) when a literal is
 true, else without its false literals. -/
-def reduceC (σ : HashMap Nat Bool) (c : CNF.Clause Nat) : Option (CNF.Clause Nat) :=
-  if !c.atoms.any σ.contains then some c
+@[inline] def reduceC (σ : PMap Bool) (c : CNF.Clause Nat) : Option (CNF.Clause Nat) :=
+  if !c.atoms.any σ.has then some c
   else if c.literals.any fun k => litV σ k == some true then none
   else some (CNF.Clause.ofLiterals (c.literals.filter fun k => litV σ k != some false))
 
 /-- The CNF under σ. -/
-def reduce (σ : HashMap Nat Bool) (f : CNF Nat) : CNF Nat := ⟨f.clauses.filterMap (reduceC σ)⟩
+def reduce (σ : PMap Bool) (f : CNF Nat) : CNF Nat := ⟨f.clauses.filterMap (reduceC σ)⟩
 
 /-- Assignment a agrees with σ. -/
-def Agrees (a : Nat → Bool) (σ : HashMap Nat Bool) : Prop := ∀ v b, σ[v]? = some b → a v = b
+def Agrees (a : Nat → Bool) (σ : PMap Bool) : Prop := ∀ v b, σ.get v = some b → a v = b
 
 theorem clause_eval_iff (a : Nat → Bool) (c : CNF.Clause Nat) :
     c.eval a = true ↔ ∃ k ∈ c.literals, a k.1 = k.2 := by
   simp [CNF.Clause.eval, List.any_eq_true]
 
-theorem litV_true {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) {k : Literal Nat}
+theorem litV_true {a : Nat → Bool} {σ : PMap Bool} (h : Agrees a σ) {k : Literal Nat}
     (hk : a k.1 = k.2) : litV σ k ≠ some false := by
   unfold litV
-  cases hv : σ[k.1]? with
+  cases hv : σ.get k.1 with
   | none => simp
   | some b =>
     have := h _ _ hv
@@ -74,7 +113,7 @@ theorem litV_true {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) {
     intro hne
     exact hne (this ▸ hk)
 
-theorem unitOk_sound {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) {c : CNF.Clause Nat}
+theorem unitOk_sound {a : Nat → Bool} {σ : PMap Bool} (h : Agrees a σ) {c : CNF.Clause Nat}
     (hc : c.eval a = true) {l : Literal Nat} (hu : unitOk σ c l = true) : a l.1 = l.2 := by
   obtain ⟨k, hk, hak⟩ := (clause_eval_iff a c).mp hc
   simp only [unitOk, Bool.and_eq_true, List.all_eq_true, Bool.or_eq_true, beq_iff_eq] at hu
@@ -83,7 +122,7 @@ theorem unitOk_sound {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ
   · exact absurd hf (litV_true h hak)
 
 theorem checkTrail_sound {f : CNF Nat} {a : Nat → Bool} (hf : f.eval a = true) :
-    ∀ (tr : List (Literal Nat × Nat)) (σ σ' : HashMap Nat Bool), Agrees a σ →
+    ∀ (tr : List (Literal Nat × Nat)) (σ σ' : PMap Bool), Agrees a σ →
       checkTrail f σ tr = some σ' → Agrees a σ' := by
   intro tr
   induction tr with
@@ -103,17 +142,13 @@ theorem checkTrail_sound {f : CNF Nat} {a : Nat → Bool} (hf : f.eval a = true)
           exact hf i hi
         have hl := unitOk_sound h hcl hu
         intro v b hv
-        rw [HashMap.getElem?_insert] at hv
-        split at hv
-        · next heq =>
-          simp only [beq_iff_eq] at heq
-          simp only [Option.some.injEq] at hv
-          subst heq; subst hv; exact hl
+        rcases PMap.get_set hv with ⟨rfl, rfl⟩ | hv
+        · exact hl
         · exact h v b hv
       · simp at ht
     · simp at ht
 
-theorem reduceC_sat {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) {c c' : CNF.Clause Nat}
+theorem reduceC_sat {a : Nat → Bool} {σ : PMap Bool} (h : Agrees a σ) {c c' : CNF.Clause Nat}
     (hc : c.eval a = true) (hr : reduceC σ c = some c') : c'.eval a = true := by
   unfold reduceC at hr
   split at hr
@@ -129,7 +164,7 @@ theorem reduceC_sat {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ)
     exact ⟨hk, litV_true h hak⟩
 
 /-- Where a agrees with σ, the reduced CNF is true wherever the CNF is. -/
-theorem reduce_sat {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) {f : CNF Nat}
+theorem reduce_sat {a : Nat → Bool} {σ : PMap Bool} (h : Agrees a σ) {f : CNF Nat}
     (hf : f.eval a = true) : (reduce σ f).eval a = true := by
   simp only [CNF.eval, Array.all_eq_true] at hf
   simp only [reduce, CNF.eval, Array.all_eq_true]
@@ -139,9 +174,10 @@ theorem reduce_sat {a : Nat → Bool} {σ : HashMap Nat Bool} (h : Agrees a σ) 
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hc
   exact reduceC_sat h (hf i hi) hr
 
-/-- The CNF reduced by a checked trail. -/
+/-- The CNF reduced by a checked trail (σ an array over the trail's
+variables). -/
 def reduceBy (f : CNF Nat) (tr : List (Literal Nat × Nat)) : CNF Nat :=
-  match checkTrail f {} tr with
+  match checkTrail f (PMap.empty (varBound (tr.map (·.1.1)))) tr with
   | some σ => reduce σ f
   | none => f
 
@@ -149,7 +185,7 @@ theorem reduceBy_sat {f : CNF Nat} {tr : List (Literal Nat × Nat)} {a : Nat →
     (reduceBy f tr).eval a = true := by
   unfold reduceBy
   split
-  · next σ hσ => exact reduce_sat (checkTrail_sound hf tr {} σ (fun v b hv => by simp at hv) hσ) hf
+  · next σ hσ => exact reduce_sat (checkTrail_sound hf tr _ σ (fun v b hv => by simp at hv) hσ) hf
   · exact hf
 
 /-- A refutation of the CNF reduced by a trail refutes the CNF (a trail
@@ -182,18 +218,18 @@ structure Equiv where
 
 /-- Every entry of ρ holds under a: variable v has the value of literal
 ρ[v]. -/
-def EqValid (a : Nat → Bool) (ρ : HashMap Nat (Literal Nat)) : Prop :=
-  ∀ v l, ρ[v]? = some l → a v = (a l.1 == l.2)
+def EqValid (a : Nat → Bool) (ρ : PMap (Literal Nat)) : Prop :=
+  ∀ v l, ρ.get v = some l → a v = (a l.1 == l.2)
 
 /-- A literal read through ρ, following at most `fuel` entries. -/
-def findLit (ρ : HashMap Nat (Literal Nat)) : Nat → Literal Nat → Literal Nat
+def findLit (ρ : PMap (Literal Nat)) : Nat → Literal Nat → Literal Nat
   | 0, k => k
   | n + 1, k =>
-    match ρ[k.1]? with
+    match ρ.get k.1 with
     | some l => findLit ρ n (l.1, k.2 == l.2)
     | none => k
 
-theorem findLit_val {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqValid a ρ) :
+theorem findLit_val {a : Nat → Bool} {ρ : PMap (Literal Nat)} (h : EqValid a ρ) :
     ∀ (n : Nat) (k : Literal Nat), (a (findLit ρ n k).1 = (findLit ρ n k).2) ↔ (a k.1 = k.2) := by
   intro n
   induction n with
@@ -211,7 +247,7 @@ theorem findLit_val {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqV
     · exact Iff.rfl
 
 /-- Clause c read through ρ is the literals x and y, in either order. -/
-def isPairVia (ρ : HashMap Nat (Literal Nat)) (fuel : Nat) (c : CNF.Clause Nat) (x y : Literal Nat) : Bool :=
+def isPairVia (ρ : PMap (Literal Nat)) (fuel : Nat) (c : CNF.Clause Nat) (x y : Literal Nat) : Bool :=
   let ls := c.literals.map (findLit ρ fuel)
   ls == [x, y] || ls == [y, x]
 
@@ -221,7 +257,7 @@ theorem clause_of_mem {f : CNF Nat} {a : Nat → Bool} (hf : f.eval a = true) {i
   obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hc
   exact hf i hi
 
-theorem isPairVia_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (hρ : EqValid a ρ) {fuel : Nat}
+theorem isPairVia_sat {a : Nat → Bool} {ρ : PMap (Literal Nat)} (hρ : EqValid a ρ) {fuel : Nat}
     {c : CNF.Clause Nat} {x y : Literal Nat} (hc : c.eval a = true)
     (h : isPairVia ρ fuel c x y = true) : a x.1 = x.2 ∨ a y.1 = y.2 := by
   obtain ⟨k, hk, hak⟩ := (clause_eval_iff a c).mp hc
@@ -234,18 +270,18 @@ theorem isPairVia_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (hρ :
 /-- Check the equivalences in order from ρ, each against its two clauses
 read through the earlier ones; the substitution with all of them.
 `none`: one does not check. -/
-def checkEquivs (f : CNF Nat) (fuel : Nat) : List Equiv → HashMap Nat (Literal Nat) → Option (HashMap Nat (Literal Nat))
+def checkEquivs (f : CNF Nat) (fuel : Nat) : List Equiv → PMap (Literal Nat) → Option (PMap (Literal Nat))
   | [], ρ => some ρ
   | e :: es, ρ =>
     match f.clauses[e.i]?, f.clauses[e.j]? with
     | some ci, some cj =>
       if isPairVia ρ fuel ci (e.v, false) e.l && isPairVia ρ fuel cj (e.v, true) (e.l.1, !e.l.2) then
-        checkEquivs f fuel es (ρ.insert e.v e.l)
+        checkEquivs f fuel es (ρ.set e.v e.l)
       else none
     | _, _ => none
 
 theorem checkEquivs_sound {f : CNF Nat} {a : Nat → Bool} (hf : f.eval a = true) (fuel : Nat) :
-    ∀ (es : List Equiv) (ρ ρ' : HashMap Nat (Literal Nat)), EqValid a ρ →
+    ∀ (es : List Equiv) (ρ ρ' : PMap (Literal Nat)), EqValid a ρ →
       checkEquivs f fuel es ρ = some ρ' → EqValid a ρ' := by
   intro es
   induction es with
@@ -265,25 +301,21 @@ theorem checkEquivs_sound {f : CNF Nat} {a : Nat → Bool} (hf : f.eval a = true
         have he : a e.v = (a e.l.1 == e.l.2) := by
           cases hv : a e.v <;> cases hl : a e.l.1 <;> cases hp : e.l.2 <;> simp_all
         intro v l hv
-        rw [HashMap.getElem?_insert] at hv
-        split at hv
-        · next heq =>
-          simp only [beq_iff_eq] at heq
-          simp only [Option.some.injEq] at hv
-          subst heq; subst hv; exact he
+        rcases PMap.get_set hv with ⟨rfl, rfl⟩ | hv
+        · exact he
         · exact h v l hv
       · simp at hc
     · simp at hc
 
 /-- A clause read through ρ: as it is when ρ has none of its variables;
 dropped when it becomes a tautology; its literals once each. -/
-def substC (ρ : HashMap Nat (Literal Nat)) (fuel : Nat) (c : CNF.Clause Nat) : Option (CNF.Clause Nat) :=
-  if !c.atoms.any ρ.contains then some c else
+@[inline] def substC (ρ : PMap (Literal Nat)) (fuel : Nat) (c : CNF.Clause Nat) : Option (CNF.Clause Nat) :=
+  if !c.atoms.any ρ.has then some c else
   let ls := c.literals.map (findLit ρ fuel)
   if ls.any (fun k => ls.contains (k.1, !k.2)) then none
   else some (CNF.Clause.ofLiterals ls.eraseDups)
 
-theorem substC_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqValid a ρ) {fuel : Nat}
+theorem substC_sat {a : Nat → Bool} {ρ : PMap (Literal Nat)} (h : EqValid a ρ) {fuel : Nat}
     {c c' : CNF.Clause Nat} (hc : c.eval a = true) (hr : substC ρ fuel c = some c') : c'.eval a = true := by
   unfold substC at hr
   split at hr
@@ -299,10 +331,10 @@ theorem substC_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqVa
       simp only [CNF.Clause.literals_ofLiterals, List.mem_eraseDups]
       exact List.mem_map_of_mem hk
 
-def subst (ρ : HashMap Nat (Literal Nat)) (fuel : Nat) (f : CNF Nat) : CNF Nat :=
+def subst (ρ : PMap (Literal Nat)) (fuel : Nat) (f : CNF Nat) : CNF Nat :=
   ⟨f.clauses.filterMap (substC ρ fuel)⟩
 
-theorem subst_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqValid a ρ) {fuel : Nat} {f : CNF Nat}
+theorem subst_sat {a : Nat → Bool} {ρ : PMap (Literal Nat)} (h : EqValid a ρ) {fuel : Nat} {f : CNF Nat}
     (hf : f.eval a = true) : (subst ρ fuel f).eval a = true := by
   simp only [CNF.eval, Array.all_eq_true] at hf
   simp only [subst, CNF.eval, Array.all_eq_true]
@@ -314,9 +346,10 @@ theorem subst_sat {a : Nat → Bool} {ρ : HashMap Nat (Literal Nat)} (h : EqVal
   exact substC_sat h (hf i hi) hr
 
 /-- The CNF with checked equivalences substituted (chains followed up to
-the number of equivalences); if one does not check, the CNF as it is. -/
+the number of equivalences; ρ an array over the replaced variables); if
+one does not check, the CNF as it is. -/
 def substBy (f : CNF Nat) (es : List Equiv) : CNF Nat :=
-  match checkEquivs f (es.length + 1) es {} with
+  match checkEquivs f (es.length + 1) es (PMap.empty (varBound (es.map (·.v)))) with
   | some ρ => subst ρ (es.length + 1) f
   | none => f
 
@@ -324,7 +357,7 @@ theorem substBy_sat {f : CNF Nat} {es : List Equiv} {a : Nat → Bool} (hf : f.e
     (substBy f es).eval a = true := by
   unfold substBy
   split
-  · next ρ hρ => exact subst_sat (checkEquivs_sound hf _ es {} ρ (fun v l hv => by simp at hv) hρ) hf
+  · next ρ hρ => exact subst_sat (checkEquivs_sound hf _ es _ ρ (fun v l hv => by simp at hv) hρ) hf
   · exact hf
 
 /-! ## Rounds -/

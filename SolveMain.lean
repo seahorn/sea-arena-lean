@@ -146,49 +146,82 @@ def flipArg : Arg Unit → Arg Unit
   | ⟨.bv w, x⟩ => ⟨.bv w, show BitVec w from ~~~(show BitVec w from x)⟩
   | a => a
 
+/-- The code 2 v + polarity of literal j of clause c (the polarity byte
+read directly: `CNF.Clause.polarity` is not inlined). -/
+@[inline] def litCode (c : CNF.Clause Nat) (j : Nat) : Nat :=
+  2 * c.atoms[j]! + (if c.polarities.get! j == 1 then 1 else 0)
+
+/-- The literal of a code. -/
+@[inline] def codeLit (code : Nat) : Literal Nat := (code / 2, code % 2 == 1)
+
+/-- Lists by key in one flat array (CSR): the entries of key k are
+`data[start[k]]`, ..., `data[start[k+1] - 1]`. `start` from the number
+of entries per key: one array instead of an array per key. -/
+def csrStart (cnt : Array Nat) : Array Nat := Id.run do
+  let mut start := Array.replicate (cnt.size + 1) 0
+  for k in [0:cnt.size] do
+    start := start.set! (k + 1) (start[k]! + cnt[k]!)
+  return start
+
 /-- Unit propagation at level 0 on a CNF (untrusted: `V.checkTrail`
 checks each step): the trail of fixed literals with the index of each
 one's reason clause, and the clause it falsifies if it reaches a conflict
 (then the reasons and that clause are an LRAT refutation, `bcpProof`). Each false literal rescans its clauses; Tseitin clauses
-are short. -/
+are short. Without a unit clause nothing propagates and the occurrence
+lists are not built (after the first round, the common case). -/
 def bcpTrail (cnf : CNF Nat) : Array (Literal Nat × Nat) × Option Nat := Id.run do
   let cls := cnf.clauses
+  -- the unit clauses, the number of variables
+  let mut units : Array Nat := #[]
   let mut nv := 0
-  for c in cls do
-    for a in c.atoms do nv := max nv (a + 1)
-  -- the clauses of each literal (code 2 v + polarity)
-  let mut occ : Array (Array Nat) := Array.replicate (2 * nv) #[]
   for i in [0:cls.size] do
     let c := cls[i]!
-    for j in [0:c.atoms.size] do
-      let code := 2 * c.atoms[j]! + (if c.polarity j then 1 else 0)
-      occ := occ.modify code (·.push i)
+    if c.atoms.size == 1 then units := units.push i
+    for a in c.atoms do nv := max nv (a + 1)
+  if units.isEmpty then return (#[], none)
   -- 0 unknown, 1 false, 2 true
   let mut val : Array UInt8 := Array.replicate nv 0
   let mut tr : Array (Literal Nat × Nat) := #[]
+  for i in units do
+    let c := cls[i]!
+    let v := c.atoms[0]!
+    let p := c.polarity 0
+    let cur := val[v]!
+    if cur == 0 then
+      val := val.set! v (if p then 2 else 1)
+      tr := tr.push ((v, p), i)
+    else if (cur == 2) != p then return (tr, some i)
+  -- the clauses of each literal code, in index order (CSR)
+  let mut cnt : Array Nat := Array.replicate (2 * nv) 0
+  for c in cls do
+    for j in [0:c.atoms.size] do
+      let k := litCode c j
+      cnt := cnt.set! k (cnt[k]! + 1)
+  let start := csrStart cnt
+  let mut fill := start.pop
+  let mut occ : Array Nat := Array.replicate start.back! 0
   for i in [0:cls.size] do
     let c := cls[i]!
-    if c.atoms.size == 1 then
-      let v := c.atoms[0]!
-      let p := c.polarity 0
-      let cur := val[v]!
-      if cur == 0 then
-        val := val.set! v (if p then 2 else 1)
-        tr := tr.push ((v, p), i)
-      else if (cur == 2) != p then return (tr, some i)
+    for j in [0:c.atoms.size] do
+      let k := litCode c j
+      let q := fill[k]!
+      occ := occ.set! q i
+      fill := fill.set! k (q + 1)
   let mut qi := 0
   while qi < tr.size do
     let ((v0, p0), _) := tr[qi]!
     qi := qi + 1
     -- the clauses with the literal made false
-    for ci in occ[2 * v0 + (if p0 then 0 else 1)]! do
+    let k0 := 2 * v0 + (if p0 then 0 else 1)
+    for q in [start[k0]!:start[k0 + 1]!] do
+      let ci := occ[q]!
       let c := cls[ci]!
       let mut sat := false
       let mut n := 0
       let mut un : Literal Nat := (0, false)
       for j in [0:c.atoms.size] do
         let v := c.atoms[j]!
-        let p := c.polarity j
+        let p := c.polarities.get! j == 1
         let cur := val[v]!
         if cur == 0 then
           n := n + 1
@@ -205,47 +238,82 @@ def bcpTrail (cnf : CNF Nat) : Array (Literal Nat × Nat) × Option Nat := Id.ru
 
 /-- The root of literal k under the equivalences so far (as
 `V.findLit`, without its fuel bound: the parents point to smaller
-variables). -/
-partial def findRoot (par : Std.HashMap Nat (Literal Nat)) (k : Literal Nat) : Literal Nat :=
+variables); `par[v]`: 0 for a root, else 1 + the code of v's literal. -/
+partial def findRoot (par : Array Nat) (k : Literal Nat) : Literal Nat :=
   match par[k.1]? with
-  | some l => findRoot par (l.1, k.2 == l.2)
+  | some c => if c == 0 then k else
+    let l := codeLit (c - 1)
+    findRoot par (l.1, k.2 == l.2)
   | none => k
 
 /-- Equivalent literals of a CNF (untrusted: `V.checkEquivs` checks
 each, in order): a pair of binary clauses `(x ∨ y)`, `(¬x ∨ ¬y)` makes x
 and ¬y equivalent; their roots are joined, the larger variable under the
 smaller. Each equivalence names its two clauses, which read through the
-earlier ones are `(¬v ∨ l)` and `(v ∨ ¬l)`. -/
+earlier ones are `(¬v ∨ l)` and `(v ∨ ¬l)`. The binary clauses are found
+through the binary implication lists of their literals (CSR), not a map
+of all binary clauses. -/
 def findEquivs (cnf : CNF Nat) : Array V.Equiv := Id.run do
   let cls := cnf.clauses
-  -- binary clauses by their literal codes (2 v + polarity), smaller first
-  let mut bins : Std.HashMap (Nat × Nat) Nat := {}
+  let mut bins : Array Nat := #[]
+  let mut nv := 0
   for i in [0:cls.size] do
     let c := cls[i]!
     if c.atoms.size == 2 then
-      let x := 2 * c.atoms[0]! + (if c.polarity 0 then 1 else 0)
-      let y := 2 * c.atoms[1]! + (if c.polarity 1 then 1 else 0)
-      bins := bins.insert (min x y, max x y) i
-  let lit (code : Nat) : Literal Nat := (code / 2, code % 2 == 1)
-  let mut out : Array V.Equiv := #[]
-  let mut par : Std.HashMap Nat (Literal Nat) := {}
-  for i in [0:cls.size] do
+      bins := bins.push i
+      nv := max nv (max c.atoms[0]! c.atoms[1]! + 1)
+  -- the binary clauses of each literal code x: (the other literal's code, clause index), in index order;
+  -- a clause (x ∨ x) once
+  let mut cnt : Array Nat := Array.replicate (2 * nv) 0
+  for i in bins do
     let c := cls[i]!
-    if c.atoms.size != 2 then continue
-    let x := 2 * c.atoms[0]! + (if c.polarity 0 then 1 else 0)
-    let y := 2 * c.atoms[1]! + (if c.polarity 1 then 1 else 0)
+    let x := litCode c 0
+    let y := litCode c 1
+    cnt := cnt.set! x (cnt[x]! + 1)
+    if y != x then cnt := cnt.set! y (cnt[y]! + 1)
+  let start := csrStart cnt
+  let mut fill := start.pop
+  let mut oth : Array Nat := Array.replicate start.back! 0
+  let mut cid : Array Nat := Array.replicate start.back! 0
+  for i in bins do
+    let c := cls[i]!
+    let x := litCode c 0
+    let y := litCode c 1
+    let q := fill[x]!
+    oth := oth.set! q y
+    cid := cid.set! q i
+    fill := fill.set! x (q + 1)
+    if y != x then
+      let q := fill[y]!
+      oth := oth.set! q x
+      cid := cid.set! q i
+      fill := fill.set! y (q + 1)
+  let mut out : Array V.Equiv := #[]
+  let mut par : Array Nat := Array.replicate nv 0
+  for i in bins do
+    let c := cls[i]!
+    let x := litCode c 0
+    let y := litCode c 1
     -- (x ∨ y) here, (¬x ∨ ¬y) at j: x ≡ ¬y; each pair once, from its clause with the smaller index
-    let some j := bins[(min (x ^^^ 1) (y ^^^ 1), max (x ^^^ 1) (y ^^^ 1))]? | continue
-    if j < i then continue
-    let rx := findRoot par (lit x)
-    let ry := findRoot par (lit y)
+    -- (j: the last clause (¬x ∨ ¬y), searched in the shorter list of ¬x and ¬y)
+    let (a, b) := if start[(x ^^^ 1) + 1]! - start[x ^^^ 1]! ≤ start[(y ^^^ 1) + 1]! - start[y ^^^ 1]!
+      then (x ^^^ 1, y ^^^ 1) else (y ^^^ 1, x ^^^ 1)
+    let mut found := false
+    let mut j := 0
+    for q in [start[a]!:start[a + 1]!] do
+      if oth[q]! == b then
+        found := true
+        j := max j cid[q]!
+    if !found || j < i then continue
+    let rx := findRoot par (codeLit x)
+    let ry := findRoot par (codeLit y)
     if rx.1 == ry.1 then continue
     -- a: the root with the larger variable (replaced), b: the other; a ≡ ¬b
     let (a, b) := if rx.1 > ry.1 then (rx, ry) else (ry, rx)
     -- v ≡ l: l = ¬b when a is positive, b when a is negative
     let (l, ci, cj) : Literal Nat × Nat × Nat := if a.2 then ((b.1, !b.2), j, i) else (b, i, j)
     out := out.push { v := a.1, l, i := ci, j := cj }
-    par := par.insert a.1 l
+    par := par.set! a.1 (2 * l.1 + (if l.2 then 1 else 0) + 1)
   return out
 
 /-- The LRAT refutation of a conflict of unit propagation: the empty
