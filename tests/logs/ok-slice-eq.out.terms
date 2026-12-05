@@ -1,0 +1,5 @@
+sea-terms 1
+0 atom bv8 "v"
+7 num bv8 255
+8 = bool 0 7
+assert 8

@@ -377,6 +377,10 @@ def walkZeroLow (s : St) (roots : Array UInt32) (w : Walk) : Walk := Id.run do
       for j in kids do stack := stack.push (cargOf s n j)
   return w
 
+/-- slice (arena-check.py `check_slice`, `segments`): concat, extract and
+the extensions read as structures; a Boolean side that is an equation as a
+structure over its two sides (a side with a class constant reads as its
+literal). -/
 def walkSlice (s : St) (roots : Array UInt32) (w : Walk) : Walk := Id.run do
   let mut w := w
   let mut stack := roots
@@ -385,7 +389,8 @@ def walkSlice (s : St) (roots : Array UInt32) (w : Walk) : Walk := Id.run do
     stack := stack.pop
     let o := opOf s n
     if hasConst s n then w := w.markL n
-    else if o == Op.concat || o == Op.extract || o == Op.zext || o == Op.sext then
+    else if o == Op.concat || o == Op.extract || o == Op.zext || o == Op.sext ||
+        (o == Op.eq && arityOf s n == 2) then
       let (nw, w') := w.mark n RI
       w := w'
       if nw then

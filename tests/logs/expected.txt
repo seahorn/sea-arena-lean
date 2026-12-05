@@ -45,6 +45,7 @@ ok-merge: partial
 ok-num-mod: partial
 ok-patch-kill: partial
 ok-q-killed-input: partial
+ok-slice-eq: partial
 ok-subst: partial
 ok-subst-laws: partial
 ok-subst-lit-rep: partial

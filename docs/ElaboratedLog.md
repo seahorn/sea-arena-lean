@@ -160,7 +160,8 @@ The elaborator builds a step's view from what the class can read
 (Elab.lean, `walk*`): ac(op) flattens op nodes and reads the other nodes as
 items, lin reads through bvadd, bvsub, bvneg and bvmul by constants (and
 the cone `zero_low` reads for a refuted equation), slice through concat,
-extract and the extensions, bool through the interpreted Boolean operators
+extract and the extensions (and a Boolean side that is an equation, as a
+structure over its two sides), bool through the interpreted Boolean operators
 within depth 6 plus the ite trees `ite_push` walks, subst a and b, the
 defining conjunct (marked first, so that b_k, a leaf of its class, reads
 as its handle), the sides of its hypothesis, and the conjunct pairs as

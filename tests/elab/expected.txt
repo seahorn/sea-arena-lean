@@ -42,6 +42,7 @@ fb-lin-noview: unbound
 fb-mul-commute: unbound
 fb-ops: unbound
 fb-other: unbound
+fb-slice-eq-var: unbound
 fb-subst-wrong-k: unbound
 ok-ac: partial
 ok-ac-laws: unbound
@@ -58,6 +59,8 @@ ok-explicit: partial
 ok-input-ref: partial
 ok-lin-laws: unbound
 ok-slice: partial
+ok-slice-eq: unbound
+ok-slice-ext0: unbound
 ok-slice-laws: unbound
 ok-subst: partial
 ok-subst-laws: unbound
@@ -108,6 +111,10 @@ rej-lin-diff: unbound
 rej-lin-ne: unbound
 rej-lin-width: unbound
 rej-lin-zero-low: unbound
+rej-slice-eq-false: unbound
+rej-slice-eq-lits: unbound
+rej-slice-eq-term: unbound
+rej-slice-eq-true: unbound
 rej-slice-sext: unbound
 rej-slice-shift: unbound
 rej-slice-swap: unbound
