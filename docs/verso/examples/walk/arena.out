@@ -1,0 +1,9 @@
+$ sea-arena-vcheck --arena q.log --input q.in.terms --output q.out.terms
+steps: d=14 e=3 x=7
+classes: ac(bvadd)=1 lin=1 subst=1
+unchecked:
+direct: versions=2
+binding: 1 roots; input q.in.terms, output q.out.terms
+claim: q.in.terms is equivalent to q.out.terms (V.checkD_sound_vcheckWith: direct path, every step checked, no hypothesis)
+verdict: checked
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0

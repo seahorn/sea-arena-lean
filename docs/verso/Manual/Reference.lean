@@ -43,16 +43,20 @@ file, `3` a log the elaborated format cannot express
 
 # sea-arena-vcheck
 
-The verified checker of elaborated logs.
+The verified checker. With `--arena` it checks the arena log itself (the
+main path); otherwise it checks an elaborated log (the general path, after
+`sea-arena-elab`).
 
 ```fixture "usage/sea-arena-vcheck.out"
 $ sea-arena-vcheck
 usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG
        sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)
+       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)
+       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)
        sea-arena-vcheck --version
        --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default 100000; 0 or unlimited: no limit)
        --survey: report every step a verified class rejects (stderr) and go on; verdict partial
-       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound
+       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)
 ```
 
 Exit status:
@@ -82,6 +86,10 @@ Exit status:
   * `4`
   * `partial`
   * `--survey` only: a measurement run, outside the theorem
+*
+  * `5`
+  * `outside-fast-path`
+  * `--arena` only: a step relies on an equality the log does not perform (`fast.merge`, `fast.cong`, `fast.q`), or, with `--no-fallback`, a class step its class rejects (`fast.class`); the elaborated path decides the log
 :::
 
 A gate that requires a checked certificate can test for exit status `0`.

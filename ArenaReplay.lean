@@ -16,6 +16,7 @@ import ArenaReplay.Terms
 import ArenaReplay.Elab
 import ArenaReplay.ElabWrite
 import ArenaReplay.ECheck
+import ArenaReplay.DirectModel
 import ArenaReplay.Sem.Term
 import ArenaReplay.Sem.Denote
 import ArenaReplay.Sem.OfFile
@@ -37,3 +38,5 @@ import ArenaReplay.V.BVEnc
 import ArenaReplay.V.Fallback
 import ArenaReplay.V.Solve
 import ArenaReplay.V.Complete
+import ArenaReplay.V.Direct
+import ArenaReplay.V.DirectSound

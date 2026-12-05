@@ -1,0 +1,13 @@
+{"t":"arena","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"y","args":[]}
+{"t":"d","id":1,"op":"num","sort":"bv8","val":"0","args":[]}
+{"t":"d","id":2,"op":"bvmul","sort":"bv8","args":[0,1]}
+{"t":"d","id":3,"op":"num","sort":"bv8","val":"1","args":[]}
+{"t":"d","id":4,"op":"bvadd","sort":"bv8","args":[2,3]}
+{"t":"d","id":5,"op":"=","sort":"bool","args":[4,3]}
+{"t":"d","id":6,"op":"bvadd","sort":"bv8","args":[1,3]}
+{"t":"e","id":0,"a":2,"b":1,"rule":"lin.mul0","class":"lin","hints":[]}
+{"t":"e","id":1,"a":6,"b":3,"rule":"eval.fold","class":"eval","hints":[]}
+{"t":"d","id":7,"op":"true","sort":"bool","args":[]}
+{"t":"e","id":2,"a":5,"b":7,"rule":"bool.eq","class":"bool","hints":[]}
+{"t":"q","in":[5],"out":[7]}

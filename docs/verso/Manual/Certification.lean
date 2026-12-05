@@ -25,16 +25,17 @@ definition fails the build.
 
 # The theorem
 
-`sea-arena-vcheck` runs the Lean function `V.check` with the class
-procedures and the SAT fallback. Its theorem:
+`sea-arena-vcheck --arena` runs the Lean function `V.checkD` on the arena
+log, with the class procedures and the SAT fallback. Its theorem:
 
-{docstring ArenaReplay.V.check_sound_vcheckWith}
+{docstring ArenaReplay.V.checkD_sound_vcheckWith}
 
-Read it from the bottom. `check` accepted the log (`h`), and the two term
+Read it from the bottom. `checkD` accepted the log (`h`), and the two term
 files convert to terms `tin` and `tout` (`hin`, `hout`). Then both files
 are well-sorted, and `Claim tin tout` holds. The theorem holds for every
-SAT oracle `sat`, since every answer of the oracle is checked, and for
-every configuration `cfg` of the command-line flags.
+SAT oracle `sat`, since every answer of the oracle is checked, for every
+configuration `cfg` of the command-line flags, and with or without the
+cycle check (`cycle`).
 
 The claim is the statement of the certificate format: the files have one
 truth value under every interpretation.
@@ -50,15 +51,46 @@ An interpretation `I` gives a set for the sort `other`, a value to every
 atom and a function to every `app` symbol. `meaning I f` is the
 conjunction of the roots of `f` under `I`.
 
-The theorem quantifies over every `log`. The reader that turns the
-elaborated log's JSON into steps is therefore not trusted, and neither is
-the elaborator that wrote it.
+The theorem quantifies over every `log`. The reader that turns the log's
+JSON into steps is therefore not trusted.
+
+The proof keeps one invariant over the checker's state: each node's
+definition and its current arguments give the same value. The checker
+holds the current structure as _version nodes_: when a node's arguments
+move, it gets a version over its current arguments, and a _view_ maps
+the node to its version, an equality the proof carries. A class reads
+the current structure through the view, by node identity. A move is
+justified by the fact that caused it; a merge or a `cong` step by one
+operator over current arguments that are the same nodes or joined by
+logged replacements (forward edges); the claim by forward edges from
+each input root to its output root; the output file by the current
+structure of the output roots. Nothing here assumes hash-consing:
+duplicates in the input are fine, and a step that relies on two of them
+being equal needs their merge in the log first.
+
+`docs/Proof.md`, section "Direct checking", also proves the argument for
+an abstract model of the arena, and that every log such an arena writes
+is accepted when the classes accept the arena's rule steps.
+
+# The general path
+
+A log that relies on an equality it never logs (exit status 5,
+`outside-fast-path`) goes through the elaborator, and `sea-arena-vcheck`
+runs the Lean function `V.check` on the elaborated log. Its theorem has
+the same claim:
+
+{docstring ArenaReplay.V.check_sound_vcheckWith}
+
+The elaborator is not trusted: the theorem quantifies over every
+elaborated log.
 
 # Trusted and proved
 
-Proved, with no hypothesis: every step kind ({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`,
-{stepKind}`q`), every certificate class, the fallback, and the binding of the log's
-roots to the term files.
+Proved, with no hypothesis: every step kind of the arena log ({stepKind}`d`,
+{stepKind}`e`, {stepKind}`x`, {stepKind}`f`, {stepKind}`q`) on the direct path and of the elaborated log
+({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`, {stepKind}`q`) on the general path, every
+certificate class, the fallback, and the binding of the log's roots to
+the term files.
 
 Trusted:
 
@@ -67,11 +99,11 @@ Trusted:
   a file to terms. These are the definitions a reader must agree with.
 * Lean's kernel and its three standard axioms (below, "The axiom check").
 * Lean's compiler and runtime. The executable runs the compiled code of
-  `V.check`, as `bv_decide` and `native_decide` run compiled code through
+  `V.checkD` and `V.check`, as `bv_decide` and `native_decide` run compiled code through
   `Lean.ofReduceBool`. The theorems themselves do not use native
   evaluation.
 * The executable's plumbing: reading the files from disk, passing them to
-  `V.check`, printing the verdict.
+  `V.checkD` or `V.check`, printing the verdict.
 
 Not trusted: the arena rewriter, its rule names, the elaborator, the log
 reader, the SAT solver (CaDiCaL) and the parser of its proofs.
@@ -98,9 +130,10 @@ facts that hold, a view whose entries are proved equalities, hints that
 cite earlier facts, and two defined sides of one sort. If it accepts, the
 two sides denote the same value under every interpretation (`EqN`).
 
-The interface hides how the elaborator chose the view. A class proof uses
-only that each view entry is a true equality. One proof covers every view
-the elaborator could write.
+The interface hides where the view comes from. On the direct path it is
+the current structure (each patched node mapped to its version); on the
+general path the elaborator writes one per step. A class proof uses only
+that each view entry is a true equality, so one proof covers both.
 
 Each section below gives a class's job, a few lines of a real elaborated
 log, and its theorem.
@@ -108,9 +141,10 @@ log, and its theorem.
 # cong: congruence
 
 _What it decides._ Equal operators over equal arguments give equal
-results, and equality is transitive. In the arena log, `cong` is a class;
-in the elaborated log it is spelled out as {stepKind}`c` and {stepKind}`t` steps, which the
-checker itself decides.
+results, and equality is transitive. On the direct path a `cong` step is
+checked like a merge: one operator over current arguments that are the
+same nodes or joined by logged replacements. In the elaborated log it is
+spelled out as {stepKind}`c` and {stepKind}`t` steps, which the checker itself decides.
 
 _Example._ After {term}`x * 1 = x` (fact 0), {term}`y + x * 1` (node 4) equals
 {term}`y + x` (node 5) by congruence; then a {stepKind}`t` step chains fact 2 (the {stepKind}`c`

@@ -191,9 +191,59 @@ def runUnbound (survey : Bool) (cfg : V.FbCfg) (bytes : ByteArray) : Except Rej 
   if !c.query then throw { kind := "log.order", msg := "the log has no q step: it claims nothing" }
   return c
 
+/-- `--arena`: the direct path (docs/Proof.md, "Direct checking"): the arena
+log itself, checked by `V.checkD` (`V.checkD_sound`). -/
+def runArena (cfg : V.FbCfg) (cycle : Bool) (bytes inData outData : ByteArray) (inName outName : String) :
+    Except Rej V.DResult := do
+  let m := JsonLog.readMeta bytes
+  let steps ← JsonLog.fold bytes (#[] : Array Step) fun a s => .ok (a.push s)
+  let t ← Terms.readFiles inData outData inName outName
+  if m.input.isSome then Terms.checkHash inName inData m
+  V.checkD (procsOf false cfg) t inName outName m.input.isSome steps.toList cycle
+
+/-- A rejection of the direct path that the elaborated path may accept
+(kind `fast.*`): exit 5, so that a driver falls back. -/
+def isFast (r : Rej) : Bool := r.kind.startsWith "fast."
+
+def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := do
+  let t0 ← IO.monoNanosNow
+  let (bytes, din, dout) ← try
+      pure (← IO.FS.readBinFile path, ← IO.FS.readBinFile i, ← IO.FS.readBinFile o)
+    catch e => IO.eprintln s!"sea-arena-vcheck: {e}"; return 2
+  let t1 ← IO.monoNanosNow
+  let r := runArena cfg cycle bytes din dout i o
+  let t2 ← IO.monoNanosNow
+  let rc : UInt32 ← match r with
+    | .error r =>
+      if isFast r then
+        IO.println s!"error: [{r.kind}] {r.msg}"
+        IO.println "verdict: outside-fast-path (the elaborated path may accept the log: sea-arena-elab, then sea-arena-vcheck)"
+        pure 5
+      else
+        printRej r
+        pure 1
+    | .ok res =>
+      let st := res.c.stats
+      IO.println s!"steps:{kv st.n}"
+      IO.println s!"classes:{kv st.byClass}"
+      IO.println s!"unchecked:{kv st.unchecked}"
+      IO.println s!"direct:{kv res.c.dn}"
+      IO.println s!"binding: {res.c.qs.length} roots; input {i}, output {o}"
+      if st.unchecked.isEmpty then
+        IO.println s!"claim: {i} is equivalent to {o} (V.checkD_sound_vcheckWith: direct path, every step checked, no hypothesis)"
+        IO.println "verdict: checked"
+        pure 0
+      else
+        IO.println s!"claim: {i} is equivalent to {o} (V.checkD_sound, under the soundness of the unverified classes)"
+        IO.println "verdict: partial"
+        pure 4
+  printFb
+  IO.println s!"time.read: {secs t0 t1}\ntime.check: {secs t1 t2}\nmem.peak-kb: {← peakKB}"
+  return rc
+
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-vcheck"); return 0
-  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound\n"
+  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)\n       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)\n"
   let (survey, argv) := match argv with
     | "--survey" :: r => (true, r)
     | r => (false, r)
@@ -222,6 +272,14 @@ def main (argv : List String) : IO UInt32 := do
       IO.println "claim: none (--unbound: the steps are checked, the roots are bound to no file)\nverdict: unbound"
       printFb
       return 3
+  let cycle := argv.contains "--cycle-check"
+  let argv := argv.filter (· != "--cycle-check")
+  match argv with
+    | ["--arena", p, "--input", i, "--output", o] | ["--arena", p, "--output", o, "--input", i]
+    | ["--input", i, "--output", o, "--arena", p] | ["--output", o, "--input", i, "--arena", p] =>
+      if survey then IO.eprint usage; return 2
+      return ← mainArena cfg cycle i o p
+    | _ => if cycle then IO.eprint usage; return 2
   let (i, o, path) ← match argv with
     | ["--input", i, "--output", o, p] => pure (i, o, p)
     | ["--output", o, "--input", i, p] => pure (i, o, p)

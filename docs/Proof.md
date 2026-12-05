@@ -30,6 +30,9 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
 | `V/Procs.lean` | `Procs.vcheck` (the class procedures alone), `Procs.vcheckWith` (with the fallback; what the executable runs), `check_sound_vcheckWith`, `check_sound_vcheck_all` |
 | `V/Log.lean` | the reader of elaborated logs into `V.EStep` (untrusted) |
+| `DirectModel.lean` | direct checking, the abstract model: `run_sound`, `curVal_eq`, `arena_complete` (no dependency on `V/`) |
+| `V/Direct.lean` | the direct checker of arena logs, `checkD` ("Direct checking") |
+| `V/DirectSound.lean` | its invariant and `checkD_sound`, `checkD_sound_vcheckWith` |
 | `VCheckMain.lean` | `sea-arena-vcheck` |
 | `scripts/axioms.lean` | `#print axioms` of the theorems (`just axioms`, part of `just test`) |
 
@@ -937,6 +940,214 @@ one to three orders of magnitude more than a class procedure per step;
 it is a backstop for the steps the procedures miss (none on the corpus)
 and for new rules before their procedure exists.
 
+## Direct checking
+
+The arena logs everything it does: every equality it uses is an `e`
+step or a merge (`x n into v`), and the patches follow from them. A
+checker that keeps only the current structure can therefore check each
+line locally, without an elaborated log, a union-find or congruence
+closure. `sea-arena-vcheck --arena LOG --input IN.terms --output
+OUT.terms` is that checker. The elaborated path (sea-arena-elab, then
+sea-arena-vcheck) stays the general path: it accepts logs that rely on
+equalities the log never states (congruence of duplicate structure). We
+do not need the direct path's contract for certification; when a log
+satisfies it, certification is faster.
+
+### The model (`DirectModel.lean`)
+
+An abstract signature (operators `Op` with parameters and sort,
+interpreted over values `Val` by `opI`); a valuation `I : Nat → Val` is
+consistent with the definitions D when every node's value is its
+operator over its d arguments' values. The state: D (immutable), the
+current arguments `cur`, the facts, the forward edges (a -> b after `e a
+b` and after `x a into b`, in log order) and the claim. The invariant,
+for a consistent valuation: (1) every node's value is its operator over
+its current arguments' values; (2) the facts hold; (3) the forward edges
+join equal values; (4) the claimed pairs are equal. Steps: `d` (a fresh
+id, its arguments defined earlier), `e a b` (the oracle accepts; patch any subset of a's users), the
+merge (one operator, current arguments pairwise joined by forward
+edges: some node reached from both), kill (no effect on the
+semantics), `q` (each output root reached from its input root through
+forward edges). The oracle's contract `OSound`: it accepts only
+equalities that hold under every consistent valuation satisfying the
+invariant.
+
+- `run_sound`: an accepted log from the empty state proves every claimed
+  pair equal under every consistent valuation.
+- `curVal_eq`: the value of a node's current tree (read to any depth) is
+  the node's value: the binding of the output file through the current
+  structure.
+- `arena_complete` (relative completeness): the arena as a transition
+  system over the same state with root slots: `mk` (a fresh node over
+  arguments defined earlier, duplicates allowed), `replace a b` when its rule claims
+  a = b (patching any subset of the uses and of the root slots), merge,
+  kill, the input roots, the claim (input roots against slots). Every
+  log a run writes from the empty state is accepted, and the checker's
+  state after each line is the arena's. Assumptions, both explicit:
+  `OComplete` (the oracle accepts every equality the arena's rule
+  claims, on the arena's state), and the arena merges only when the
+  checker's merge condition holds (`mergeOk` itself: one operator,
+  current arguments joined by forward edges already in the log), the
+  contract below. The model's `e` and merge steps name the users they
+  patch, so an arena that patches a subset of the uses is covered; the
+  log format and `checkD` patch every live user, so subset patching is a
+  property of the model only.
+
+Neither theorem assumes hash-consing or liveness. The definitions are
+well-founded (a `d` step's arguments are defined earlier), so every
+consistent valuation is the terms' value; the current structure may be
+cyclic (values are fixed by D, so a cycle there is harmless to
+soundness), and duplicates in the input are allowed.
+
+### The contract
+
+What the direct path needs is about how the arena evolves, not how it
+starts: every equality a step relies on is performed in the log before
+the step uses it, and the classes read the current structure by node
+identity. An arena may create terms without sharing checks and strash
+later; the strash is a sequence of logged merges. Concretely:
+
+- a merge `x n into v` and a `cong` step `e a b`: one head (operator with
+  its parameters, `iff` as `=`, and sort) and current arguments pairwise
+  identical or joined by forward edges. Bottom-up merges have identical
+  arguments; a merge whose arguments were replaced (an `e` step) or merged
+  before is joined through the forward edges. A merge that relies on an
+  inner merge that comes later, or never (top-down order, skipped inner
+  merges), relies on an equality not yet performed;
+- `q`: each output root reached from its input root through forward
+  edges (the root slots of the arena follow the edges);
+- a class step: decided by its procedure or the fallback on the current
+  structure (the view). Since the fallback encodes the operators'
+  semantics, it decides a step whose sides are equal through duplicate
+  structure (the class procedures, which compare leaves by identity,
+  may not).
+
+A log outside the contract is rejected with a kind `fast.*`
+(`fast.merge`, `fast.cong`, `fast.q`), verdict `outside-fast-path` and
+exit code 5: it relies on an equality it never performs, and the
+elaborated path decides it. A class step that its procedure and the
+fallback both reject is `e.class`, exit code 1, as in the elaborated
+path: the fallback encodes the operators' semantics, so the elaborated
+path's classes would not prove it either. With `--no-fallback` (the
+class procedures alone) such a step is `fast.class`, exit code 5: the
+elaborated path's views read class constants and leaf classes, which may
+decide it. Every other rejection (format, sort rules, liveness, fact
+ids, the binding, `e.cycle` with `--cycle-check`) is exit code 1.
+
+Hash-consing of the input is not a precondition. A duplicate-free input
+is the common case in which no merge of input nodes is needed; with
+duplicates, a step that relies on two of them being equal needs their
+merge in the log first. On our producer's logs no such merge occurs
+(the arena hash-conses its import), and the direct path accepts every
+corpus log ("Corpus").
+
+### The checker (`V/Direct.lean`)
+
+The proved state (`DS`): the node store of the elaborated checker
+(`Store`), holding the d nodes and one version node per patched user u,
+with id `VBASE + u` (`VBASE` = 2^32; log node ids are below it, checked):
+its term is the operator over the d terms of u's current arguments, and
+each patch of u replaces it; the view (u -> `VBASE + u`), which is the
+current structure as one persistent view; the facts; the eval memo;
+the forward edges; the claimed pairs. Untrusted bookkeeping: M0's node
+table without closure (`St`, `noClosure`: arity, sort rules, liveness,
+the sorts the term files fix), the users of each node (which nodes a
+patch visits; any subset is sound), the map from the log's fact ids to
+the fact table, counters.
+
+Per line: `d` adds the node (`addNode`, the sort rules of `Sem`); `e`
+checks liveness, fact ids, hints and sorts, decides the class (a `cong`
+step by the local check, eval by the built-in evaluator, the other
+classes by `Procs` on `ClassIn` with the current view), adds the fact,
+with `--cycle-check` rejects a cycle through the current structure
+(`e.cycle`), patches every current user of a (its version node
+replaced, the view updated, the version's memo entry erased), adds the
+forward
+edge; `f` as in the elaborated checker, with the current view; `x n
+into v` the local merge check, the patch, the forward edge, the kill; `x
+n` checks that n has no live user; `q` checks liveness, premises and the
+forward-edge reachability of each pair. The binding: input roots by id
+(by reference) or as d trees (`teq`), output roots through the view
+(`teqV`: the current structure, version by version, against the output
+file's trees).
+
+### The theorem (`V/DirectSound.lean`)
+
+```lean
+theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outName : String)
+    (byRef : Bool) (log : List Step) (cycle : Bool) (r : DResult)
+    (h : checkD P F inName outName byRef log cycle = .ok r) (tin tout : TermFile)
+    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+```
+
+The claim of `check_sound`, for any list of arena steps (the reader
+`JsonLog.stepOf` is not trusted). `checkD_sound_vcheckWith` is the
+executable's instance (`Procs.vcheckWith`, any SAT oracle): no
+hypothesis, whether the cycle check runs or not. The invariant `DInv`:
+`StoreOk`, `FactsOk`, `ViewOk` (every entry u -> `VBASE + u` a proved
+equality), `MemoOk`, `FwdOk` (every forward edge a proved equality), the
+claimed pairs; and what makes a version replaceable: no node has a
+version as an argument (`Low`), facts, forward edges and claimed pairs
+name log nodes only, and the view maps u to `VBASE + u`. The store is
+not monotone (a version is replaced); a step keeps every log node of
+the store (`SubO`), which is what the facts, edges and pairs need. The class procedures
+and the fallback are reused unchanged with their contract
+`ClassSound`: they are handed the current view, which satisfies
+`ViewOk`. The patch is the v-step argument (congruence of the old
+version and the new one over the patched argument's fact); the merge
+and `cong` check are the c-step argument (`cong_ok`) over arguments
+joined by forward edges; q chains forward edges; the output binding is
+`teq` through the view (`teqV_ok`). `#print axioms` of `checkD_sound`,
+`checkD_sound_vcheckWith`: `propext`, `Classical.choice`, `Quot.sound`;
+of `DirectModel.run_sound`, `curVal_eq`, `arena_complete`: `propext`,
+`Quot.sound`.
+
+Not proved: the relative completeness of the concrete checker (the
+model's `arena_complete` is about the abstract checker; the concrete
+one adds format checks and uses the class procedures, whose completeness
+is the fallback's, `fallback_complete`). The `e.cycle` check is a format
+rule, not used by the proof: it is off unless `--cycle-check` is given;
+without it, a cyclic current structure below an output root fails the
+binding (its walk does not match the output file's finite tree), unless
+the root's pair is not joined by forward edges, which is `fast.q`
+first; a cycle elsewhere is harmless.
+
+### Corpus
+
+`scripts/direct-sweep.py` (`just direct-sweep`) runs both paths on every
+log of a corpus with its term files, each run under `/usr/bin/time`.
+Wall time of the direct path against sea-arena-elab plus sea-arena-vcheck,
+four runs in parallel on one machine:
+
+| corpus | logs | direct checked | elaborated checked | direct | elab + vcheck | median speed-up | slowest relative |
+|---|---|---|---|---|---|---|---|
+| term-format gate (inline input) | 389 | 389 | 389 | 107 s | 201 s | 1.9x | 1.33x |
+| extension rules | 311 | 311 | 311 | 386 s | 614 s | 1.65x | 1.09x |
+
+No log is outside the fast path: every merge has identical current
+arguments (`merge.fwd` is 0) and every q pair is joined by forward edges.
+No log is slower on the direct path. One log dominates the second corpus
+(127 s direct, 192 s vcheck: its time is in the fallback, which both
+paths share). Peak memory against the larger of sea-arena-elab and
+sea-arena-vcheck: median ratio 0.98 on both corpora, at most 1.30x
+(212 MB against 163 MB); the largest run takes 432 MB against 403 MB.
+Each user has one version node, replaced by each patch: keeping every
+version instead took up to 1.37 GB on a log that patches `or` nodes of
+7476 arguments one argument at a time.
+
+The direct path spends its time in the class procedures (as vcheck), the
+d steps (M0's table and the store) and the JSON reader. The cycle check
+(`--cycle-check`, off by default) walks the cone of b on every `e` step;
+it took about a quarter of the time on the slowest log.
+
+Planted faults: 100 mutants of the first corpus (`scripts/mutate.py
+make --per 20`: a merge into another atom, a killed node used again, a
+wrong eval value, a wrong q root, a cycle) are all refused: 60 rejected
+(`d.dead-arg`, `e.class`; the cycles fail the output binding,
+`q.bind-out`, since the cycle check is off), 40 outside the fast path
+(`fast.merge`, `fast.q`; the elaborated path rejects them).
+
 ## Proved, assumed, trusted
 
 Proved (`check_sound`): every step kind d, v, c (with `-1`), t, e with
@@ -967,6 +1178,10 @@ Trusted:
   (CaDiCaL) and the LRAT parser are not trusted: their output is checked.
   The oracle is an `opaque` constant implemented by `unsafeBaseIO`
   (`cadicalOracle`); the theorems quantify over every oracle.
+
+The direct path ("Direct checking"): the same, with `checkD` for `check`;
+its arena-log reader `JsonLog.stepOf`/`fold` and M0's node table (sorts
+fixed by the term files, arity and liveness checks) are not trusted.
 
 Not trusted: the log reader `V.readLog` (the theorem is about every list
 of steps), the input hash check (it binds the log to the file it was
@@ -1012,7 +1227,32 @@ its class. A rejection after a call stopped at the limit is `error:
 conflicts): the step is not shown false`. `ARENA_FB_TRACE=1` prints each
 call's class, CNF size, exit code, conflicts and time on stderr.
 
+`sea-arena-vcheck --arena ARENA_LOG --input IN.terms --output OUT.terms`
+(with the measurement flags above, not `--survey`) is the direct path
+("Direct checking"): it reads the arena log itself and runs `V.checkD`.
+Verdicts `checked` (exit 0), `rejected` (exit 1), and
+`outside-fast-path` (exit 5, a rejection of kind `fast.*`: run the
+elaborated path). `--cycle-check` adds the `e.cycle` format check.
+The report has a line `direct:` with the patches (`versions`: one
+version node per user, replaced by each patch) and the merges
+(`merge.local`: identical current arguments, `merge.fwd`: joined by
+forward edges).
+
 ## Tests
+
+The direct path: tests/direct (`scripts/run-direct-tests.py`, part of
+`just test`) runs `--arena`, `--arena --no-fallback` and the elaborated
+path on tests/direct and on the logs of tests/logs with term files, and
+requires that a log the direct path accepts is accepted by the
+elaborated path. Logs: cong steps over patched arguments and over
+merged duplicates (checked) and over unmerged duplicates (`fast.cong`);
+merges bottom-up and through forward edges (checked), top-down and with
+a skipped inner merge (`fast.merge`); a q pair of duplicates
+(`fast.q`); the counterexample logs of the no-congruence experiment
+(duplicates, stale handles and facts, an unmerged twin's constant:
+checked with the fallback, `fast.class` with the classes alone); false
+steps, a cycle, a wrong output file, merges of nodes with other
+operators, parameters or sorts (`fast.merge`).
 
 Planted faults (`just elab-faults`, scripts/mutate-elab.py on 20 corpus
 logs, and the unit faults of `just test`) are rejected by both
@@ -1076,3 +1316,12 @@ is decided by the classes alone (`--no-fallback` gives its verdict).
   a smaller reader) is the remaining trusted reading step.
 - The binding's messages name the root, not the first differing node pair
   (sea-arena-echeck's do).
+- The direct path: its relative completeness is proved for the model
+  (`arena_complete`), not for `checkD` (format checks, the class
+  procedures and the conflict limit come on top). It reads the whole log
+  into memory before checking (the theorem is about a list of steps); a
+  streaming reader would need the theorem stated over reachable states.
+  The cycle check (`--cycle-check`) walks the cone of b on every `e`
+  step, as M0 does. A version node copies all arguments of its user, so
+  a wide node patched one argument at a time costs its width in time per
+  patch (memory is one version per user).

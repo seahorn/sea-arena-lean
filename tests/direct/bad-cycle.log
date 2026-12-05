@@ -1,0 +1,7 @@
+{"t":"arena","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"bvneg","sort":"bv8","args":[0]}
+{"t":"d","id":2,"op":"bvneg","sort":"bv8","args":[1]}
+{"t":"d","id":3,"op":"=","sort":"bool","args":[2,0]}
+{"t":"e","id":0,"a":0,"b":2,"rule":"lin.negneg","class":"lin","hints":[]}
+{"t":"q","in":[3],"out":[3]}

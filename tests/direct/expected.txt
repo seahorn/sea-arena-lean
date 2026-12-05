@@ -1,0 +1,38 @@
+bad-bind-out: direct q.bind-out 12 | no-fallback q.bind-out 12 | elab q.bind-out 14
+bad-cycle: direct q.bind-out 7 | no-fallback q.bind-out 7 | elab elab-rejected | --cycle-check e.cycle 6
+bad-false-lin: direct e.class 7 | no-fallback outside fast.class 7 | elab e.class 7
+bad-merge-head: direct outside fast.merge 9 | no-fallback outside fast.merge 9 | elab elab-rejected
+bad-merge-param: direct outside fast.merge 6 | no-fallback outside fast.merge 6 | elab elab-rejected
+bad-merge-sort: direct outside fast.merge 7 | no-fallback outside fast.merge 7 | elab elab-rejected
+cx-dup: direct checked | no-fallback outside fast.class 7 | elab checked
+cx-staled: direct checked | no-fallback outside fast.class 11 | elab checked
+cx-stalefact: direct checked | no-fallback outside fast.class 11 | elab checked
+cx-substtwin: direct checked | no-fallback checked | elab checked
+cx-twinconst: direct checked | no-fallback outside fast.class 12 | elab checked
+logs/bad-qsort-terms: direct d.sort 5 | no-fallback d.sort 5 | elab elab-rejected
+logs/bad-terms-dsort: direct d.sort 4 | no-fallback d.sort 4 | elab elab-rejected
+logs/bad-terms-format: direct terms.format - | no-fallback terms.format - | elab elab-rejected
+logs/bad-terms-hash: direct terms.format - | no-fallback terms.format - | elab elab-rejected
+logs/bad-terms-name: direct terms.format - | no-fallback terms.format - | elab elab-rejected
+logs/bad-terms-num: direct terms.format - | no-fallback terms.format - | elab elab-rejected
+logs/bad-terms-other: direct d.sort 3 | no-fallback d.sort 3 | elab elab-rejected
+logs/bad-terms-sort: direct d.sort 3 | no-fallback d.sort 3 | elab elab-rejected
+logs/ok-cmp: direct checked | no-fallback checked | elab checked
+logs/ok-cmp-shared: direct checked | no-fallback checked | elab checked
+logs/ok-cong: direct checked | no-fallback checked | elab checked
+logs/ok-elab-cong: direct outside fast.merge 18 | no-fallback outside fast.merge 18 | elab checked
+logs/ok-merge: direct checked | no-fallback checked | elab checked
+logs/ok-slice-eq: direct checked | no-fallback checked | elab checked
+logs/ok-subst: direct checked | no-fallback checked | elab checked
+logs/ok-terms-byref: direct outside fast.q 6 | no-fallback outside fast.q 6 | elab q.bind-out 6
+logs/ok-terms-fix: direct q.bind-out 9 | no-fallback q.bind-out 9 | elab q.bind-out 6
+logs/ok-trim: direct checked | no-fallback outside fast.class 15 | elab checked
+ok-cong-merged: direct checked | no-fallback checked | elab checked
+ok-cong-patched: direct checked | no-fallback checked | elab checked
+ok-merge-bottomup: direct checked | no-fallback checked | elab checked
+ok-merge-fwd: direct checked | no-fallback checked | elab checked
+ok-repatch: direct checked | no-fallback checked | elab checked
+out-cong-dup: direct outside fast.cong 8 | no-fallback outside fast.cong 8 | elab checked
+out-merge-skip: direct outside fast.merge 8 | no-fallback outside fast.merge 8 | elab checked
+out-merge-topdown: direct outside fast.merge 8 | no-fallback outside fast.merge 8 | elab checked
+out-q-dup: direct outside fast.q 5 | no-fallback outside fast.q 5 | elab checked

@@ -468,6 +468,40 @@ The input roots are then bound by ids: `q.in[i]` must be the file's i-th
 root id (`q.bind-in` otherwise, even when another node has the same
 tree). For an input defined inline in the log, trees are compared.
 
+### The direct path
+
+`sea-arena-vcheck --arena` checks an arena log without congruence
+closure (docs/Proof.md, "Direct checking"). It accepts a log of this
+section when, in addition, every equality a step relies on is in the log
+before the step:
+
+- a merge `x n into v`: n and v have one head (operator, parameters,
+  `iff` as `=`, sort) and their current arguments are pairwise the same
+  node or joined by forward edges (`fast.merge` otherwise). The forward
+  edges are a -> b for each `e a b` and each merge `x a into b` so far;
+  two nodes are joined when some node is reached from both. A merge
+  that needs an inner merge first (two duplicates below it) comes after
+  that merge;
+- a `cong` step: the same condition for a and b (`fast.cong`);
+- `q`: each output root is its input root or reached from it through
+  forward edges (`fast.q`);
+- a class step: its class or the fallback decides it on the current
+  structure, nodes compared by identity. With the fallback a rejection
+  is `e.class` (exit code 1); with `--no-fallback` it is `fast.class`
+  (exit code 5).
+
+The `e.cycle` rule of the `e` step is checked only with `--cycle-check`:
+the direct path's soundness does not use it (a cycle below an output root
+fails the binding).
+
+How a log starts is free: the input may have duplicate nodes. Before a
+step relies on two of them being equal, the log merges them (a
+strash is a sequence of merges). The `fast.*` kinds are exit code 5 of
+sea-arena-vcheck, "outside the fast path": the elaborated path
+(sea-arena-elab, then sea-arena-vcheck) decides such a log. Logs
+written by the arena rewriter satisfy these rules (bottom-up merges with
+identical current arguments, a hash-consed import).
+
 ## 3. The elaborated log, version 1
 
 The elaborated log states what a checker of the arena log works out: every
@@ -602,11 +636,21 @@ they name a redefined id `d.id`, an argument that is not defined before
 these three as `terms.format`. A wrong arity or sort is `d.sort` in
 both. A class step (`e` or `f`) that the class procedure and the
 fallback both reject is `e.class`.
+With `--arena` (the arena log itself) the kinds are those of section 2
+for the steps' format, the d checks of M0 (`d.redefined`, `d.arity`, `d.op`,
+`d.dead-arg`, `d.sort`, the sorts fixed by the term files) with the sort
+rules of `Sem` behind them, `q.bind-in` / `q.bind-out` for the binding,
+`e.class` for a class step the class and the fallback reject (`fast.class`
+with `--no-fallback`), `e.cycle` only with `--cycle-check`, and
+`fast.merge`, `fast.cong`, `fast.q` for a step outside
+the direct path's rules ("The direct path").
 
 ## Limits of these tools
 
 Where the tools accept less than the formats allow, they stop with a
-`limit.*` kind, never with a verdict about the log:
+`limit.*` kind. The kind says that the input is outside what the tool
+represents, not that the log is wrong; `sea-arena-vcheck` (with or
+without `--arena`) prints it with `verdict: rejected` and exit code 1:
 
 - `limit.width`: a sort `bv<w>` or an extract bound of 2^31 - 1 or more.
   `sea-arena-replay`, `sea-arena-echeck`, `sea-arena-elab`,

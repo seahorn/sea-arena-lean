@@ -21,9 +21,13 @@ SAT solvers have certified proofs (DRAT, LRAT). SMT preprocessing and
 term rewriting usually do not: the simplifier is trusted. Here the
 [sea-mlir](https://github.com/seahorn/sea-mlir) arena rewriter, which is
 DAG-aware and untrusted, logs each step with a certificate, and
-`sea-arena-vcheck`, written and proved in Lean 4, decides every step.
-Its theorem `V.check_sound`: when it accepts, the input and output
-queries are equivalent under every interpretation.
+`sea-arena-vcheck --arena`, written and proved in Lean 4, checks every
+line of the log against the current structure, with no congruence
+closure. Its theorem `V.checkD_sound`: when it accepts, the input and
+output queries are equivalent under every interpretation. It needs the
+log to state every equality before relying on it, as the rewriter's
+logs do; other logs go through the elaborator, the general path
+(`V.check_sound`).
 
 ## 🌊 What a certified rewrite looks like
 
@@ -48,7 +52,7 @@ toolchain in `lean-toolchain`, the only dependency.
 ```sh
 lake build
 B=.lake/build/bin; D=docs/verso/examples/walk
-$B/sea-arena-vcheck --input $D/q.in.terms --output $D/q.out.terms $D/q.elab   # verdict: checked
+$B/sea-arena-vcheck --arena $D/q.log --input $D/q.in.terms --output $D/q.out.terms   # verdict: checked
 just test
 ```
 
@@ -57,9 +61,9 @@ to the executable, then in the Lean toolchain, then on `PATH`.
 
 | tool | role |
 |---|---|
-| `sea-arena-vcheck` | certified checker: verified procedures per rule class, a SAT fallback behind each |
+| `sea-arena-vcheck` | certified checker of the arena log (`--arena`) or of an elaborated log: verified procedures per rule class, a SAT fallback behind each |
 | `sea-arena-solve` | certified decision procedure for one term file |
-| `sea-arena-elab` | untrusted elaborator from an arena log to an elaborated log |
+| `sea-arena-elab` | untrusted elaborator from an arena log to an elaborated log (the general path) |
 | `sea-arena-echeck`, `sea-arena-replay` | untrusted differential references |
 
 ## 🐢 Trust
