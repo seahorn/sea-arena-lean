@@ -35,11 +35,14 @@ for bit-vector queries, written in C++ and not trusted; it will be in a
 later sea-mlir release. sea-arena-lean has
 three tools for its certificates and one for the queries themselves:
 
-* `sea-arena-elab`, an untrusted elaborator, turns the rewriter's log into
-  an _elaborated log_ that states every equality the check needs;
-* `sea-arena-vcheck`, the verified checker, decides each step of the
-  elaborated log with a procedure that has a soundness theorem, and falls
+* `sea-arena-vcheck`, the verified checker, reads the rewriter's log and
+  checks each line against the current structure (`--arena`), deciding
+  each fact with a procedure that has a soundness theorem, and falling
   back to a SAT solver, whose answer it checks, for anything else;
+* `sea-arena-elab`, an untrusted elaborator, is the general path for logs
+  that rely on equalities they do not state: it re-derives them by
+  congruence closure and writes an _elaborated log_, which
+  `sea-arena-vcheck` checks;
 * `sea-arena-solve`, a certified back end, decides a query with Lean's
   verified bit-blaster and LRAT checker, and checks satisfying assignments
   against the semantics.

@@ -1,0 +1,4 @@
+$ sea-arena-vcheck --arena bad.log --input q.in.terms --output bad.out.terms
+error: [e.class] line 22: e 2: class lin and the fallback reject the step
+verdict: rejected
+fallback: sat-calls=3 unsat=0 limit-hit=0 max-conflicts=0 time=0.026 by-class: ac=0 lin=3 slice=0 bool=0 subst=0 cmp=0 eval=0 fact=0

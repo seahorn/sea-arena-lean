@@ -61,19 +61,37 @@ that propagation uses, in order. An LRAT checker only follows the hints.
 It is small enough to verify formally, and Lean's standard library ships
 one with a soundness proof.
 
-The arena's certificates follow the same path:
+The arena's log is closer to LRAT than it looks. The arena logs every
+equality it relies on, before it relies on it: each rule's claim is a
+fact with its class, and each merge of two equal nodes is a line of its
+own, as is each node it removes. What it does not write, moving the users of a replaced node to
+its replacement, follows from the fact just logged. A checker can
+therefore keep only the current structure, the definitions with each
+node's current arguments, and check every line locally:
 
-* The arena log is like DRUP. Its checker must rebuild a union-find with
-  congruence closure, and re-derive every place where the rewriter
-  redirected an argument from one node to another.
-* `sea-arena-elab` turns it into an _elaborated log_, which is like LRAT.
-  Every congruence, every chain of equalities and every redirected
-  argument is a step of its own, and each step cites the facts it uses.
-* `sea-arena-vcheck` checks the elaborated log. It needs no union-find and
-  no search, and its soundness is a theorem in Lean.
+* a fact, by its class, on the current structure;
+* the moves of users, by the fact that justifies them;
+* a merge, by one operator and the same current arguments, up to the
+  replacements logged so far;
+* the claim, by following the logged replacements from each input root
+  to its output root.
 
-The elaborator is not trusted, as an LRAT trimmer is not. Whatever it
-writes is checked.
+`sea-arena-vcheck --arena` is that checker. It needs no union-find, no
+congruence closure and no search, and its soundness is a theorem in
+Lean. Its invariant is that each node's definition and its current
+arguments give the same value. No hash-consing is needed: an input with
+duplicate nodes is fine, and merging them later is a sequence of logged
+merges.
+
+A producer that relies on equalities it never logs, for example two
+identical subterms used as one without a merge, needs more: its log is
+like DRUP, and a checker must rebuild a union-find with congruence
+closure to re-derive what was left out. That is the general path.
+`sea-arena-elab`, not trusted, does the re-derivation and writes an
+_elaborated log_ in which every congruence, every chain of equalities and
+every moved argument is a step of its own; `sea-arena-vcheck` checks it.
+`sea-arena-vcheck --arena` points to this path (exit status 5) when a
+log is outside what it checks directly.
 
 # What a checked certificate says
 
@@ -89,7 +107,7 @@ that the executable runs; there is no separate model of the checker.
 
 # The pipeline
 
-![The pipeline. The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and the certificate log q.log. sea-arena-elab (untrusted) makes q.elab from the log. sea-arena-vcheck (verified) concludes q.in.terms equals q.out.terms, verdict checked. sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked.](pipeline.svg)
+![The pipeline. The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and the certificate log q.log. sea-arena-vcheck --arena (verified) checks q.log line by line and concludes q.in.terms equals q.out.terms, verdict checked. The general path, for a log that relies on an equality it does not state (exit 5): sea-arena-elab (untrusted) makes q.elab from the log, and sea-arena-vcheck (verified) checks it. sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked.](pipeline.svg)
 
 The two halves compose. If the rewrite is checked and the output is
 unsatisfiable, the input is unsatisfiable (a theorem, `unsat_of_claim`,

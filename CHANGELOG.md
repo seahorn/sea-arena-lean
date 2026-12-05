@@ -6,6 +6,15 @@
   with a constant side, read bit by bit as literals on the other side's
   segments (e.g. `extract(63, 1, sign_extend(v)) = 0` to
   `extract(31, 1, v) = 0`, or to false); `slice_sound` covers them.
+- `sea-arena-vcheck --arena LOG --input IN --output OUT`: the direct path,
+  a verified check of the arena log itself without elaboration
+  (`V.checkD_sound`, `V.checkD_sound_vcheckWith`); a log that relies on
+  an equality it does not perform is `outside-fast-path`, exit code 5
+  (a class step the class and the fallback reject is `e.class`, exit 1;
+  `--cycle-check` adds the `e.cycle` format check).
+  The abstract model with soundness and relative completeness is
+  `ArenaReplay/DirectModel.lean`. Tests in tests/direct, `just
+  direct-sweep` for corpora.
 - `sea-arena-solve`: root conjuncts `x = t` whose atom `x` nothing else
   reads are not encoded, and a model gets `x` from `t` (`--free-defs`);
   the CNF is simplified by units and equivalent literals, each step

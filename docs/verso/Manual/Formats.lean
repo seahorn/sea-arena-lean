@@ -167,11 +167,17 @@ that they differ, citing the first fact, then pushes the equation into the
 
 The output is {term}`ite(c, false, x + 8 = y)`.
 
-A log is cheap to write and expensive to check. The arena moves a use of
-`a` to `b` after `e a b` and logs nothing for it; a checker must re-derive
-each move. Equalities that follow by congruence are not logged either. So
-a checker keeps a union-find over the facts, closes it under congruence,
-and tracks the current arguments of every node. That is the DRUP side.
+After `e a b` the arena moves every use of `a` to `b` and logs nothing for
+it: the move follows from the fact. `sea-arena-vcheck --arena` makes the
+moves itself, keeping each node's current arguments, and checks every
+line against that current structure. Its rule for the log is that an
+equality is logged before a step relies on it; a merge is accepted when
+the two nodes have one operator and the same current arguments, up to
+the replacements and merges logged so far. A log that relies on
+equalities it never states, such as two identical subterms used as one
+without a merge, is outside that rule (exit status 5); a checker of such
+a log keeps a union-find over the facts and closes it under congruence,
+as the elaborator does.
 
 A log can also refer to its input file instead of defining it again: the
 header then names the file and its SHA-256 hash, and the checker reads the

@@ -1,0 +1,7 @@
+sea-terms 1
+0 atom bv8 "x"
+1 zero_extend bv16 0
+2 zero_extend bv32 0
+3 extract bv16 15 0 2
+4 = bool 1 3
+assert 4

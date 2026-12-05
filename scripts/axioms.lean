@@ -50,3 +50,8 @@ import ArenaReplay
 #print axioms ArenaReplay.V.solve_unsat_sound_units
 #print axioms ArenaReplay.V.solve_sat_sound
 #print axioms ArenaReplay.V.unsat_of_claim
+#print axioms ArenaReplay.DirectModel.run_sound
+#print axioms ArenaReplay.DirectModel.curVal_eq
+#print axioms ArenaReplay.DirectModel.arena_complete
+#print axioms ArenaReplay.V.checkD_sound
+#print axioms ArenaReplay.V.checkD_sound_vcheckWith

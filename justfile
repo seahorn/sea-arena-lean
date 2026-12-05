@@ -42,11 +42,12 @@ spdx:
 spdx-fix:
     python3 scripts/spdx.py --fix
 
-# Unit logs (tests/logs) against expected.txt, the elaborator and checker tests, the back end's tests; the differential against arena-check.py when ARENA_CHECK or SEA_MLIR is set.
+# Unit logs (tests/logs) against expected.txt, the elaborator and checker tests, the back end's tests, the direct path's tests (tests/direct); the differential against arena-check.py when ARENA_CHECK or SEA_MLIR is set.
 test: require-lake build axioms
     python3 scripts/run-tests.py
     python3 scripts/run-elab-tests.py
     python3 scripts/run-solve-tests.py
+    python3 scripts/run-direct-tests.py
 
 # Time the replay against the Python checker (M0 scope, then full classes + binding) on one log.
 bench log: build
@@ -106,3 +107,8 @@ docs: require-lake
 # Check the manual's examples against the tools and its pins.
 docs-check: require-lake
     python3 docs/verso/check.py
+
+# The direct path (sea-arena-vcheck --arena) against the elaborated path (elab + vcheck) on every log of a corpus: verdicts, times, memory (OUT/direct).
+direct-sweep: build
+    test -n "{{corpus}}" || (echo "set ARENA_CORPUS"; exit 2)
+    python3 scripts/direct-sweep.py "{{corpus}}" "{{out}}/direct" -j {{jobs}}

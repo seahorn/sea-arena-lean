@@ -64,6 +64,12 @@ FORGERIES = [
 # exit status). An output file None keeps no output (the elaborated log is
 # the product).
 RUNS = [
+    ('walk', 'arena.out', 'sea-arena-vcheck',
+     ['--arena', 'q.log', '--input', 'q.in.terms', '--output', 'q.out.terms'], 0),
+    ('walk', 'bad-arena.out', 'sea-arena-vcheck',
+     ['--arena', 'bad.log', '--input', 'q.in.terms', '--output', 'bad.out.terms'], 1),
+    ('walk', 'bad-bind-arena.out', 'sea-arena-vcheck',
+     ['--arena', 'q.log', '--input', 'q.in.terms', '--output', 'bad.out.terms'], 1),
     ('walk', 'elab.out', 'sea-arena-elab',
      ['--input', 'q.in.terms', '--output', 'q.out.terms', 'q.log', '-o', 'q.elab'], 0),
     ('walk', 'vcheck.out', 'sea-arena-vcheck',
