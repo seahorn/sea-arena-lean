@@ -1,0 +1,9 @@
+sea-terms 1
+3 atom bool "p"
+0 atom bv8 "x"
+5 num bv8 1
+11 = bool 0 5
+12 iff bool 3 11
+4 atom bool "q"
+13 and bool 12 4
+assert 13

@@ -32,6 +32,9 @@ def q : UInt8 := 5
 /-- a version: defines a node with the head of `a` and new arguments, and
 states a = it. -/
 def v : UInt8 := 6
+/-- a drop (w): `a` -> `b`, `view` the definitions and atoms (E, x)
+alternating (node refs); states the weak fact. -/
+def w : UInt8 := 7
 end OK
 
 /-- One step of the elaborated log (before ids are assigned).
@@ -75,6 +78,9 @@ structure El where
   pepoch : UInt32 := 0
   nViews : Nat := 0
   nViewEntries : Nat := 0
+  /-- the w steps: original a, b, the fact a = a's version, the w step,
+  the fact b = b's version. -/
+  weak : Array (UInt32 × UInt32 × UInt32 × UInt32 × UInt32) := #[]
   /-- what the elaborator cannot express (the log is not rejected: M0
   accepts it; the elaborated log would be wrong). -/
   issues : Array String := #[]
@@ -463,6 +469,53 @@ def substKey (s : St) (n : UInt32) : UInt64 :=
   | some v => if s.sort[n.toNat]! == sBool then 2 + (if v != 0 then 1 else 0) else (s.find n).toUInt64 <<< 2
   | none => (s.find n).toUInt64 <<< 2
 
+/-- Batch subst (`adv` [k_1 .. k_m], m >= 2): the hypotheses are read
+from b's conjuncts b_kj, so each is read as a structure (its sides as
+leaves) and marked first in its class, so that a leaf of its class (a_kj
+when the definition is unchanged) reads as its handle; a b_kj that is not
+`=`, `iff` or `not` is its own hypothesis and a leaf. Then every conjunct
+pair, the definitions included, is walked as eqh walks it under all the
+hypotheses. -/
+def walkSubstBatch (s : St) (a b : UInt32) (adv : Array Int) (n : Nat) (w : Walk) : Walk := Id.run do
+  let mut w := w
+  if opOf s a != Op.and || opOf s b != Op.and || arityOf s b != n then return w
+  let mut hyps : Std.HashSet (UInt64 × UInt64) := {}
+  for k in adv do
+    if k < 0 || k.toNat >= n then return w
+    let d := cargOf s b k.toNat
+    let o := opOf s d
+    if (o == Op.eq || o == Op.iff) && arityOf s d == 2 then
+      w := (w.mark d (RI ||| RN ||| RL)).2
+      let (p, q) := (cargOf s d 0, cargOf s d 1)
+      w := (w.markL p).markL q
+      hyps := (hyps.insert (substKey s p, substKey s q)).insert (substKey s q, substKey s p)
+    else if o == Op.not && arityOf s d == 1 then
+      w := (w.mark d (RI ||| RN ||| RL)).2
+      w := w.markL (cargOf s d 0)
+      hyps := (hyps.insert (substKey s (cargOf s d 0), 2)).insert (2, substKey s (cargOf s d 0))
+    else
+      w := w.markL d
+      hyps := (hyps.insert (substKey s d, 3)).insert (3, substKey s d)
+  let mut seen : Std.HashSet (UInt32 × UInt32) := {}
+  let mut stack : Array (UInt32 × UInt32) := #[]
+  for i in [0:n] do stack := stack.push (cargOf s a i, cargOf s b i)
+  while h : stack.size > 0 do
+    let (x, y) := stack[stack.size - 1]
+    stack := stack.pop
+    if seen.contains (x, y) then continue
+    seen := seen.insert (x, y)
+    let kx := substKey s x
+    let ky := substKey s y
+    if kx == ky || hyps.contains (kx, ky) then
+      w := (w.markL x).markL y
+    else if opOf s x == opOf s y && s.p1[x.toNat]! == s.p1[y.toNat]! && s.p2[x.toNat]! == s.p2[y.toNat]! &&
+        s.sort[x.toNat]! == s.sort[y.toNat]! && arityOf s x == arityOf s y then
+      w := (w.mark x (RI ||| RN)).2
+      w := (w.mark y (RI ||| RN)).2
+      for j in [0:arityOf s x] do stack := stack.push (cargOf s x j, cargOf s y j)
+    else w := (w.markL x).markL y
+  return w
+
 /-- subst (arena-check.py `check_subst`): a and b and the defining
 conjunct d = a_k are read as structures (d first, so that b_k, a leaf of
 its class, reads as d's handle); the sides of d's hypothesis are leaves;
@@ -473,6 +526,7 @@ def walkSubst (s : St) (a b : UInt32) (adv : Array Int) (w : Walk) : Walk := Id.
   let mut w := (w.mark a (RI ||| RN)).2
   w := (w.mark b (RI ||| RN)).2
   let n := arityOf s a
+  if adv.size >= 2 then return walkSubstBatch s a b adv n w
   let k := (adv[0]?.getD (-1))
   if opOf s a != Op.and || opOf s b != Op.and || arityOf s b != n || k < 0 || k.toNat >= n then
     return w
@@ -680,7 +734,7 @@ def mapHints (el : El) (hs : Array Nat) : Array UInt32 := hs.map fun h => el.fac
 def step (p : St × El) (st : Step) : R (St × El) := do
   let (s, el) := p
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q then "q" else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -737,6 +791,19 @@ def step (p : St × El) (st : Step) : R (St × El) := do
     let el := { el with orig := el.orig.push st, atomArgs := el.atomArgs.insert st.id st.args }
     let (i, el) := el.push { kind := OK.f, a := 0, refs := mapHints el st.hints, view, src }
     return (s', setFact el st.id i)
+  | .w =>
+    let s' ← s.doW st
+    -- the w step relates the versions of a and b (their current structure)
+    let (memo, el) := deep s el #[st.a.toUInt32, st.b.toUInt32]
+    let (ha, fa) := memo.get! st.a.toUInt32
+    let (hb, fb) := memo.get! st.b.toUInt32
+    let mut dv : Array UInt32 := #[]
+    for (e, x) in st.defs do
+      dv := (dv.push (memo.getD e.toUInt32 (e.toUInt32, REFL)).1).push (memo.getD x.toUInt32 (x.toUInt32, REFL)).1
+    let src := el.orig.size
+    let el := { el with orig := el.orig.push st }
+    let (i, el) := el.push { kind := OK.w, a := ha, b := hb, view := dv, src }
+    return (s', { el with weak := el.weak.push (st.a.toUInt32, st.b.toUInt32, fa, i, fb) })
   | .q =>
     let s ← s.doQ st
     let outs := st.outs.map Nat.toUInt32
@@ -744,12 +811,25 @@ def step (p : St × El) (st : Step) : R (St × El) := do
     let mut el := el
     let mut by_ : Array UInt32 := #[]
     let mut hs : Array UInt32 := #[]
+    let mut weakOf : Std.HashMap UInt32 (UInt32 × UInt32 × UInt32 × UInt32 × UInt32) := {}
+    for w in el.weak do weakOf := weakOf.insert (s.find w.1) w
     for i in [0:st.ins.size] do
       let x := st.ins[i]!.toUInt32
       let y := outs[i]!
       let (hy, fy) := memo.get! y
-      let (cs, el') := chain s el x y
-      let (f, el') := mkTrans el' x hy (cs.push fy)
+      -- along the weak edges (a = a', a' -> b', b' = b) to y's class
+      let mut cur := x
+      let mut fs : Array UInt32 := #[]
+      let mut guard := 0
+      while s.find cur != s.find y && weakOf.contains (s.find cur) && guard <= el.weak.size do
+        let (wa, wb, fa, wi, fb) := weakOf[s.find cur]!
+        let (cs, el') := chain s el cur wa
+        el := el'
+        fs := (((fs ++ cs).push fa).push wi).push fb
+        cur := wb
+        guard := guard + 1
+      let (cs, el') := chain s el cur y
+      let (f, el') := mkTrans el' x hy ((fs ++ cs).push fy)
       el := el'
       by_ := by_.push f
       hs := hs.push hy
@@ -786,6 +866,9 @@ def trim (s : St) (el : El) : ByteArray := Id.run do
       deps := deps.push (nodeDep o.a)
       for j in [0:arityOf s o.a] do deps := deps.push (nodeDep el.verArgs[(vb + j.toUInt32).toNat]!)
       deps := deps ++ o.refs
+    else if o.kind == OK.w then
+      deps := (deps.push (nodeDep o.a)).push (nodeDep o.b)
+      for x in o.view do deps := deps.push (nodeDep x)
     else if o.kind == OK.q then
       let st := el.orig[o.src]!
       for x in st.ins do deps := deps.push (nodeDep x.toUInt32)

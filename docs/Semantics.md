@@ -12,7 +12,7 @@ is total (no `partial def`), so proofs can unfold them.
 | file | content |
 |---|---|
 | `Sem/Term.lean` | `Srt`, `Op`, `Term`, the sort rules `opOk` and the typing judgment `Term.wf` |
-| `Sem/Denote.lean` | values, interpretations, `evalOp`, `denote`, `meaning`, `TermFile.wf`, `Claim` |
+| `Sem/Denote.lean` | values, interpretations, `evalOp`, `denote`, `meaning`, `TermFile.wf`, `Claim`, `ClaimUpTo` |
 | `Sem/OfFile.lean` | the conversion of a parsed term file (`Terms.read`) to its roots' terms |
 | `Sem/Examples.lean` | pinned cases, decided by evaluation in the build |
 
@@ -159,6 +159,13 @@ let-expressions over bvudiv / bvurem (`SmtLib.bvOp_div`).
 - `TermFile.wf f`: every root is `wf` and of sort bool.
 - `Claim input output := ∀ I : Interp, meaning I input = true ↔ meaning
   I output = true`.
+- `ClaimUpTo input output X` (X a list of atoms, name and sort): `∀ I :
+  Interp, meaning I output = true ↔ ∃ atom, (∀ n s, (n, s) ∉ X → atom n
+  s = I.atom n s) ∧ meaning { I with atom } input = true`, output <=>
+  exists X . input; the interpretation that the input needs has the
+  carrier and functions of I and differs from it only on X. With X empty
+  it is `Claim` (`V.claim_of_claimUpTo`). It is the claim of a log with
+  drops (`w` steps, docs/Format.md).
 
 The conversion `ofFile steps roots` (Sem/OfFile.lean) is the trusted
 conversion of M4: the reader `Terms.read` (tokens, header, lines, sort
@@ -179,9 +186,11 @@ The theorem of the certified checker, for term files `fin`, `fout` read
 by `Terms.read` and converted by `ofFile` to `tin`, `tout`, and an
 elaborated log that the checker accepts:
 
-    TermFile.wf tin ∧ TermFile.wf tout ∧ Claim tin tout
+    TermFile.wf tin ∧ TermFile.wf tout ∧ ClaimUpTo tin tout r.hidden
 
-The steps:
+where `r.hidden` are the atoms the log's drops hide at q; for a log
+without drops it is empty and the claim is `Claim tin tout`
+(`V.check_sound_claim`). The steps:
 
 1. The store: `termOf store n` (the d / v structure of node n) is `wf`
    for every node the d checks accepted (d checks imply `opOk`).

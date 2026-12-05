@@ -43,6 +43,8 @@ fb-mul-commute: unbound
 fb-ops: unbound
 fb-other: unbound
 fb-slice-eq-var: unbound
+fb-subst-batch-dup: unbound
+fb-subst-batch-order: unbound
 fb-subst-wrong-k: unbound
 ok-ac: checked
 ok-ac-laws: unbound
@@ -55,6 +57,9 @@ ok-bool-shared-open: unbound
 ok-checked: checked
 ok-cmp: checked
 ok-cmp-laws: unbound
+ok-drop-multi: checked
+ok-drop-positive: checked
+ok-drop-root: checked
 ok-explicit: checked
 ok-input-ref: checked
 ok-lin-laws: unbound
@@ -63,6 +68,8 @@ ok-slice-eq: unbound
 ok-slice-ext0: unbound
 ok-slice-laws: unbound
 ok-subst: checked
+ok-subst-batch: checked
+ok-subst-batch-order: unbound
 ok-subst-laws: unbound
 rej-ac-count: e.class 5
 rej-ac-items: e.class 6
@@ -90,6 +97,15 @@ rej-cmp-bases: e.class 9
 rej-cmp-off: e.class 8
 rej-cmp-signed: e.class 8
 rej-cmp-wrap: e.class 11
+rej-drop-antecedent: w.walk 12
+rej-drop-iff: w.walk 12
+rej-drop-ite-cond: w.walk 12
+rej-drop-multi-dup: w.def 11
+rej-drop-multi-term: w.occurs 11
+rej-drop-not: w.walk 11
+rej-drop-other: q.hidden 12
+rej-drop-roots: q.hidden 15
+rej-drop-shared-neg: w.walk 12
 rej-fb-app-result-sort: e.class 6
 rej-fb-app-sorts: e.class 8
 rej-fb-bool-deep: e.class 11
@@ -111,6 +127,7 @@ rej-lin-diff: e.class 7
 rej-lin-ne: e.class 9
 rej-lin-width: e.class 8
 rej-lin-zero-low: e.class 11
+rej-se-batch-own: e.class 16
 rej-slice-eq-false: e.class 8
 rej-slice-eq-lits: e.class 8
 rej-slice-eq-term: e.class 8
@@ -119,6 +136,8 @@ rej-slice-sext: e.class 6
 rej-slice-shift: e.class 6
 rej-slice-swap: e.class 6
 rej-subst-arity: e.class 15
+rej-subst-batch-own: e.class 11
+rej-subst-batch-rest: e.class 14
 rej-subst-cmp: e.class 13
 rej-subst-kept: e.class 14
 rej-subst-lit: e.class 9

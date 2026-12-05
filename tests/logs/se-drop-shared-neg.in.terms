@@ -1,0 +1,9 @@
+sea-terms 1
+0 atom bv8 "x"
+1 atom bv8 "y"
+5 num bv8 1
+7 bvadd bv8 1 5
+8 = bool 0 7
+9 not bool 8
+10 and bool 8 9
+assert 10

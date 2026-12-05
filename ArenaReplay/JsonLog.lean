@@ -83,6 +83,23 @@ def premisesOf (f : Fields) (line : Nat) : R (Array String) := do
     | _ => throw (fmt line s!"field '{name}' is not a list of [name, node..]")
   return out
 
+/-- The nodes of the premises (q.hidden reads them); the format is checked
+by `premisesOf`. -/
+def premiseNodes (f : Fields) : Array Nat := Id.run do
+  let mut out := #[]
+  for k in [Key.assume, Key.oblige] do
+    match f[k]! with
+    | some (.arr us) =>
+      for u in us do
+        match u with
+        | .arr xs => for x in xs[1:] do
+            match x with
+            | .int i => if i ≥ 0 then out := out.push i.toNat
+            | _ => pure ()
+        | _ => pure ()
+    | _ => pure ()
+  return out
+
 def programFields (s : Step) (f : Fields) (line : Nat) : R Step := do
   let mut s := s
   s := { s with cls := strOf? f Key.class_ }
@@ -145,7 +162,22 @@ def stepOf (f : Fields) (line : Nat) : R Step := do
   | some "q" =>
     let ins ← idsOf f Key.in_ line "in"
     let outs ← idsOf f Key.out line "out"
-    return { kind := .q, line, ins, outs, premises := ← premisesOf f line }
+    return { kind := .q, line, ins, outs, premises := ← premisesOf f line, premNodes := premiseNodes f }
+  | some "w" =>
+    let a ← natOf f Key.a line "a"
+    let b ← natOf f Key.b line "b"
+    let single := f[Key.e]!.isSome || f[Key.var]!.isSome
+    if single == f[Key.defs]!.isSome then throw (fmt line "w needs e and var, or defs")
+    let defs ← if single then
+        pure #[(← natOf f Key.e line "e", ← natOf f Key.var line "var")]
+      else match f[Key.defs]! with
+        | some (.arr ds) => ds.mapM fun d => match d with
+          | .ints #[e, x] =>
+            if e < 0 || x < 0 then throw (fmt line "w defs are [E, X] pairs of node ids") else pure (e.toNat, x.toNat)
+          | _ => throw (fmt line "w defs are [E, X] pairs")
+        | _ => throw (fmt line "w defs are [E, X] pairs")
+    if defs.isEmpty then throw (fmt line "w defs are [E, X] pairs")
+    return { kind := .w, line, a, b, defs, rule := (strOf? f Key.rule).getD "" }
   | some "f" =>
     let id ← natOf f Key.id line "id"
     let atom := (strOf? f Key.atom).getD ""

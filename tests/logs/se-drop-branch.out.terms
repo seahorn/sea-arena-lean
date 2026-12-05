@@ -1,0 +1,6 @@
+sea-terms 1
+3 atom bool "p"
+6 true bool
+4 atom bool "q"
+11 ite bool 3 6 4
+assert 11

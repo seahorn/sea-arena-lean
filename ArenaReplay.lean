@@ -25,6 +25,7 @@ import ArenaReplay.V.Basic
 import ArenaReplay.V.Check
 import ArenaReplay.V.Log
 import ArenaReplay.V.Sound
+import ArenaReplay.V.Drop
 import ArenaReplay.V.Div
 import ArenaReplay.V.Checked
 import ArenaReplay.V.AC

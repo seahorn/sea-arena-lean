@@ -111,6 +111,15 @@ def line (s : St) (el : El) (ids : Ids) (i : Nat) : String :=
     let view := if o.view.isEmpty then "" else s!",\"view\":{viewStr ids o.view}"
     let args := st.args.map Nat.toUInt32
     s!"\{\"t\":\"f\",\"atom\":{jsonStr st.atom},\"args\":{nodes ids args},\"ints\":{ints st.ints}{cls},\"rule\":{jsonStr st.rule}{hints}{view}}"
+  else if o.kind == OK.w then
+    let st := el.orig[o.src]!
+    let rule := if st.rule.isEmpty then "" else s!",\"rule\":{jsonStr st.rule}"
+    if o.view.size == 2 then
+      s!"\{\"t\":\"w\",\"a\":{nodeId ids o.a},\"b\":{nodeId ids o.b},\"e\":{nodeId ids o.view[0]!},\"var\":{nodeId ids o.view[1]!}{rule}}"
+    else
+      let pairs := (List.range (o.view.size / 2)).map fun j =>
+        s!"[{nodeId ids o.view[2 * j]!},{nodeId ids o.view[2 * j + 1]!}]"
+      s!"\{\"t\":\"w\",\"a\":{nodeId ids o.a},\"b\":{nodeId ids o.b},\"defs\":[{",".intercalate pairs}]{rule}}"
   else
     let st := el.orig[o.src]!
     s!"\{\"t\":\"q\",\"in\":{nodes ids (st.ins.map Nat.toUInt32)},\"out\":{nodes ids o.view},\"by\":{factList ids o.refs}}"

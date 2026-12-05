@@ -24,7 +24,8 @@ DAG-aware and untrusted, logs each step with a certificate, and
 `sea-arena-vcheck --arena`, written and proved in Lean 4, checks every
 line of the log against the current structure, with no congruence
 closure. Its theorem `V.checkD_sound`: when it accepts, the input and
-output queries are equivalent under every interpretation. It needs the
+output queries are equivalent under every interpretation (up to the atoms
+a drop step projects away, when the log has one). It needs the
 log to state every equality before relying on it, as the rewriter's
 logs do; other logs go through the elaborator, the general path
 (`V.check_sound`).

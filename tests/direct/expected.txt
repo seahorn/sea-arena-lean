@@ -24,11 +24,47 @@ logs/ok-elab-cong: direct outside fast.merge 18 | no-fallback outside fast.merge
 logs/ok-merge: direct checked | no-fallback checked | elab checked
 logs/ok-slice-eq: direct checked | no-fallback checked | elab checked
 logs/ok-subst: direct checked | no-fallback checked | elab checked
+logs/ok-subst-batch: direct checked | no-fallback checked | elab checked
 logs/ok-terms-byref: direct outside fast.q 6 | no-fallback outside fast.q 6 | elab q.bind-out 6
 logs/ok-terms-fix: direct q.bind-out 9 | no-fallback q.bind-out 9 | elab q.bind-out 6
 logs/ok-trim: direct checked | no-fallback outside fast.class 15 | elab checked
+logs/se-batch-dup: direct checked | no-fallback outside fast.class 18 | elab checked
+logs/se-batch-ok: direct checked | no-fallback checked | elab checked
+logs/se-batch-order: direct checked | no-fallback outside fast.class 18 | elab checked
+logs/se-drop-antecedent: direct w.walk 14 | no-fallback w.walk 14 | elab elab-rejected
+logs/se-drop-branch: direct checked | no-fallback checked | elab checked
+logs/se-drop-chain: direct checked | no-fallback checked | elab checked
+logs/se-drop-def: direct w.def 15 | no-fallback w.def 15 | elab elab-rejected
+logs/se-drop-double-not: direct checked | no-fallback checked | elab checked
+logs/se-drop-fork: direct w.shape 21 | no-fallback w.shape 21 | elab elab-rejected
+logs/se-drop-iff: direct w.walk 14 | no-fallback w.walk 14 | elab elab-rejected
+logs/se-drop-implies: direct checked | no-fallback checked | elab checked
+logs/se-drop-in-t: direct w.occurs 16 | no-fallback w.occurs 16 | elab elab-rejected
+logs/se-drop-ite-both: direct w.walk 13 | no-fallback w.walk 13 | elab elab-rejected
+logs/se-drop-ite-cond: direct w.walk 14 | no-fallback w.walk 14 | elab elab-rejected
+logs/se-drop-nested: direct checked | no-fallback checked | elab checked
+logs/se-drop-not: direct w.walk 14 | no-fallback w.walk 14 | elab elab-rejected
+logs/se-drop-occurs: direct w.walk 15 | no-fallback w.walk 15 | elab elab-rejected
+logs/se-drop-ok: direct checked | no-fallback checked | elab checked
+logs/se-drop-other: direct q.hidden 15 | no-fallback q.hidden 15 | elab elab-rejected
+logs/se-drop-output: direct q.hidden 20 | no-fallback q.hidden 20 | elab elab-rejected
+logs/se-drop-overlap: direct q.hidden 27 | no-fallback q.hidden 27 | elab elab-rejected
+logs/se-drop-phase: direct w.phase 17 | no-fallback w.phase 17 | elab elab-rejected
+logs/se-drop-premise: direct q.hidden 14 | no-fallback q.hidden 14 | elab elab-rejected
+logs/se-drop-roots: direct outside fast.q 18 | no-fallback outside fast.q 18 | elab elab-rejected
+logs/se-drop-shape: direct w.walk 15 | no-fallback w.walk 15 | elab elab-rejected
+logs/se-drop-shared-neg: direct w.walk 15 | no-fallback w.walk 15 | elab elab-rejected
+logs/se-drop-symbol: direct w.walk 16 | no-fallback w.walk 16 | elab elab-rejected
+logs/se-drop-used: direct w.used 15 | no-fallback w.used 15 | elab elab-rejected
+logs/se-drop-xor: direct w.walk 14 | no-fallback w.walk 14 | elab elab-rejected
+logs/se-mdrop-cross: direct w.occurs 17 | no-fallback w.occurs 17 | elab elab-rejected
+logs/se-mdrop-dupvar: direct w.def 17 | no-fallback w.def 17 | elab elab-rejected
+logs/se-mdrop-nested: direct w.occurs 17 | no-fallback w.occurs 17 | elab elab-rejected
+logs/se-mdrop-ok: direct checked | no-fallback checked | elab checked
+logs/se-mdrop-polarity: direct w.walk 19 | no-fallback w.walk 19 | elab elab-rejected
 ok-cong-merged: direct checked | no-fallback checked | elab checked
 ok-cong-patched: direct checked | no-fallback checked | elab checked
+ok-drop-patched: direct checked | no-fallback checked | elab checked
 ok-merge-bottomup: direct checked | no-fallback checked | elab checked
 ok-merge-fwd: direct checked | no-fallback checked | elab checked
 ok-repatch: direct checked | no-fallback checked | elab checked

@@ -1,0 +1,7 @@
+sea-terms 1
+6 true bool
+12 not bool 6
+13 not bool 12
+4 atom bool "q"
+14 and bool 13 4
+assert 14

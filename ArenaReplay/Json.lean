@@ -27,7 +27,7 @@ def keyNames : Array String := #[
   "t", "version", "rules", "id", "op", "sort", "opaque", "text", "val",
   "hi", "lo", "args", "a", "b", "rule", "hints", "class", "rid", "bind",
   "adv", "assume", "oblige", "into", "in", "out", "atom", "ints",
-  "view", "chain", "by", "of", "input", "input-hash"]
+  "view", "chain", "by", "of", "input", "input-hash", "e", "var", "defs"]
 
 namespace Key
 def t := 0
@@ -63,6 +63,9 @@ def by_ := 29
 def of := 30
 def input := 31
 def inputHash := 32
+def e := 33
+def var := 34
+def defs := 35
 end Key
 
 def keyBytes : Array ByteArray := keyNames.map String.toUTF8

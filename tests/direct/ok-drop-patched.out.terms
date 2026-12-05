@@ -1,0 +1,7 @@
+sea-terms 1
+1 atom bv8 "y"
+2 atom bv8 "z"
+10 bvult bool 1 2
+11 true bool
+12 and bool 11 10
+assert 12

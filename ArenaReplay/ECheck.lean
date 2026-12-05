@@ -262,13 +262,21 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
     if ch.isEmpty then throw (c.fail "el.trans" s!"t {id}: an empty chain")
     c.sameSort a b s!"t {id}"
     let mut x := a
+    let mut weak := false
     for fi in ch do
+      if fi ≥ 0 && fi.toNat < c.fk.size && c.fk[fi.toNat]! == 3 then
+        -- a weak edge (w step): forward only
+        if c.fa[fi.toNat]! != x then
+          throw (c.fail "el.trans" s!"t {id}: weak fact {fi} does not leave the chain at {x}")
+        x := c.fb[fi.toNat]!
+        weak := true
+        continue
       let (p, q) ← c.eq fi
       if p == x then x := q
       else if q == x then x := p
       else throw (c.fail "el.trans" s!"t {id}: fact {fi} ({p} = {q}) does not continue the chain at {x}")
     if x != b then throw (c.fail "el.trans" s!"t {id}: the chain ends at {x}, not {b}")
-    let c ← c.addFact a b 1
+    let c ← c.addFact a b (if weak then 3 else 1)
     return { c with n := bump c.n "t" }
   | some "e" =>
     let id := c.fk.size
@@ -327,6 +335,13 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
     let c ← c.addFact NIL NIL 2
     return { c with n := bump c.n "f", byClass := bump c.byClass s!"fact.{cls}",
                     unchecked := bump c.unchecked s!"fact.{cls}" }
+  | some "w" =>
+    -- drop-def: a weak edge a -> b; counted, not checked here (the
+    -- certified checker decides it, docs/Proof.md "Drops")
+    let a ← c.node (← natF f Key.a c "a") "a"
+    let b ← c.node (← natF f Key.b c "b") "b"
+    let c ← c.addFact a b 3
+    return { c with n := bump c.n "w", unchecked := bump c.unchecked "w" }
   | some "q" =>
     let ins ← intsF f Key.in_ c "in"
     let outs ← intsF f Key.out c "out"
@@ -339,7 +354,11 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
       let x ← c.node ins[i]! "input root"
       let y ← c.node outs[i]! "output root"
       c.sameSort x y s!"q root {i}"
-      c.proves by_[i]! x y s!"q root {i}"
+      let fi := by_[i]!
+      if fi ≥ 0 && fi.toNat < c.fk.size && c.fk[fi.toNat]! == 3 then
+        if c.fa[fi.toNat]! != x || c.fb[fi.toNat]! != y then
+          throw (c.fail "el.cite" s!"q root {i}: weak fact {fi} does not lead from {x} to {y}")
+      else c.proves fi x y s!"q root {i}"
       qin := qin.push x
       qout := qout.push y
     return { c with query := true, qin, qout, qline := line }

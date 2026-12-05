@@ -54,7 +54,13 @@ structure DS where
   memo : Memo := {}
   fwd : Fwd := {}
   qs : List (Nat × Nat) := []
+  /-- the atoms hidden per root of q (its weak edges), in root order -/
+  qx : List (List Sym) := []
+  /-- the w steps' weak edges a -> b hiding the atoms -/
+  weak : List (Nat × Nat × List Sym) := []
   -- untrusted
+  /-- a w step was checked: the final phase (only d, w, x, q follow) -/
+  dropped : Bool := false
   st : St := { noClosure := true }
   users : HashMap Nat (Array Nat) := {}
   fid : HashMap Nat Nat := {}
@@ -240,7 +246,7 @@ def dOp (s : Step) (srt : UInt32) : Option (Op × Srt) :=
 
 def DS.withLine (c : DS) (s : Step) : St :=
   { c.st with curLine := s.line, curSrc := s.src,
-              curName := if s.kind == Kind.q then "q" else s!"{s.kind.name} {s.id}" }
+              curName := if s.kind == Kind.q || s.kind == Kind.w then s.kind.name else s!"{s.kind.name} {s.id}" }
 
 def addUsers (us : HashMap Nat (Array Nat)) (n : Nat) (args : Array Nat) : HashMap Nat (Array Nat) :=
   args.foldl (fun m a => let l := m.getD a #[]; if l.back? == some n then m else m.insert a (l.push n)) us
@@ -332,6 +338,7 @@ def DS.addEq (c : DS) (s : Step) (memo : Memo) (cname : String) (unch : Bool) : 
                                    unchecked := if unch then bump c.stats.unchecked cname else c.stats.unchecked } }
 
 def DS.dE (P : Procs) (c : DS) (s : Step) : R DS :=
+  if c.dropped then .error (frej s.line "w.phase" "a step after a w step (drops are the final phase)") else
   match c.live s s.a "e.dead" "a", c.live s s.b "e.dead" "b" with
   | .error r, _ | _, .error r => .error r
   | .ok _, .ok _ =>
@@ -372,6 +379,7 @@ def DS.addAtom (c : DS) (s : Step) (k : AtomK) (verified : Bool) : DS :=
                                    unchecked := if verified then c.stats.unchecked else bump c.stats.unchecked "fact.lin" } }
 
 def DS.dF (P : Procs) (c : DS) (s : Step) : R DS :=
+  if c.dropped then .error (frej s.line "w.phase" "a step after a w step (drops are the final phase)") else
   match s.args.toList.mapM (fun n => c.live s n "f.dead" "argument") with
   | .error r => .error r
   | .ok _ =>
@@ -429,12 +437,55 @@ def DS.dX (c : DS) (s : Step) : R DS :=
     | some u => .error (frej s.line "x.used" s!"node {n} is used (by {u}) and the x names no survivor")
     | none => .ok (c.countX.kill n s.line)
 
-/-- The root pairs of q, each joined by forward edges from its input root
-to its output root. -/
-def DS.qPairs (c : DS) : List Nat → List Nat → Bool
-  | [], [] => true
-  | x :: xs, y :: ys => (x == y || (reachSet c.fwd c.fuel [x] {}).contains y) && c.qPairs xs ys
-  | _, _ => false
+/-- drop-def (docs/Format.md, the `w` step): the checks of the certified
+checker (`dropCheck`, over the current structure through the view), and a
+without live users; a weak edge a -> b. -/
+def DS.dW (c : DS) (s : Step) : R DS :=
+  match c.live s s.a "w.shape" "a", c.live s s.b "w.shape" "b" with
+  | .error r, _ | _, .error r => .error r
+  | .ok _, .ok _ =>
+  match s.defs.toList.mapM (fun d => match c.live s d.1 "w.shape" "e" with
+      | .ok _ => c.live s d.2 "w.shape" "var"
+      | .error r => .error r) with
+  | .error r => .error r
+  | .ok _ =>
+  if !(s.a < VBASE && s.b < VBASE) then .error (frej s.line "w.shape" "w: a node is not defined") else
+  match c.store[s.a]?, c.store[s.b]? with
+  | some _, some _ =>
+    -- a format rule (not needed by the proof): one weak edge out of a node
+    -- and the nodes forward edges join it, as the arena checkers' classes
+    if c.weak.any (fun w => c.joined w.1 s.a) then
+      .error (frej s.line "w.shape" s!"w: a second w step out of the class of node {s.a}") else
+    match dropCheck c.store c.view s.a s.b s.defs.toList with
+    | .error (k, m) => .error (frej s.line k s!"w: {m}")
+    | .ok syms =>
+      -- a format rule (not needed by the proof)
+      match c.usedBy s.a with
+      | some u => .error (frej s.line "w.used" s!"w: node {s.a} has users (by {u})")
+      | none => .ok { c with weak := (s.a, s.b, syms) :: c.weak, dropped := true,
+                             stats := { c.stats with n := bump c.stats.n "w" } }
+  | _, _ => .error (frej s.line "w.shape" "w: a node is not defined")
+
+/-- A path from x to y: forward edges, and a weak edge from a node they
+reach (its atoms hidden), again; the hidden atoms in path order. -/
+def DS.qPath (c : DS) : Nat → Nat → Nat → Option (List Sym)
+  | 0, _, _ => none
+  | k + 1, x, y =>
+    let R := reachSet c.fwd c.fuel [x] {}
+    if x == y || R.contains y then some [] else
+    match c.weak.find? (fun w => R.contains w.1) with
+    | some (_, b, X) => (c.qPath k b y).map (X ++ ·)
+    | none => none
+
+/-- The root pairs of q, each joined by forward edges (and weak edges)
+from its input root to its output root: the hidden atoms per root. -/
+def DS.qPaths (c : DS) : List Nat → List Nat → Option (List (List Sym))
+  | [], [] => some []
+  | x :: xs, y :: ys =>
+    match c.qPath (c.weak.length + 1) x y, c.qPaths xs ys with
+    | some X, some Xs => some (X :: Xs)
+    | _, _ => none
+  | _, _ => none
 
 def DS.dQ (c : DS) (s : Step) : R DS :=
   if s.ins.size != s.outs.size then
@@ -448,9 +499,14 @@ def DS.dQ (c : DS) (s : Step) : R DS :=
   let listed : HashSet String := addPremises {} s.premises
   let missing := c.premises.toList.filter (!listed.contains ·)
   if !missing.isEmpty then .error (frej s.line "q.premise" s!"the steps used premises that q does not list: {missing}") else
-  if !c.qPairs s.ins.toList s.outs.toList then
-    .error (frej s.line "fast.q" "an output root is not reached from its input root through forward edges (e steps and merges)")
-  else .ok { c with qs := s.ins.toList.zip s.outs.toList, query := true, qline := s.line }
+  match c.qPaths s.ins.toList s.outs.toList with
+  | none => .error (frej s.line "fast.q" "an output root is not reached from its input root through forward edges (e steps and merges) and weak edges (w steps)")
+  | some qx =>
+    -- a format rule (not needed by the proof): no hidden atom in a premise
+    if !qx.all List.isEmpty &&
+        (noOccList c.store {} (HashSet.ofList qx.flatten) (c.store.size + 1) {} s.premNodes.toList).isNone then
+      .error (frej s.line "q.hidden" "a hidden atom in a premise")
+    else .ok { c with qs := s.ins.toList.zip s.outs.toList, qx, query := true, qline := s.line }
 
 /-- One line of the arena log. -/
 def dstep (P : Procs) (c : DS) (s : Step) : R DS :=
@@ -461,6 +517,7 @@ def dstep (P : Procs) (c : DS) (s : Step) : R DS :=
   | .f => c.dF P s
   | .x => c.dX s
   | .q => c.dQ s
+  | .w => c.dW s
 
 def dsteps (P : Procs) (c : DS) : List Step → R DS
   | [] => .ok c
@@ -504,6 +561,8 @@ structure DResult where
   tin : TermFile
   tout : TermFile
   c : DS
+  /-- the atoms projected away (empty: the claim is equivalence) -/
+  hidden : List Sym := []
 
 /-- The state before the log's lines: with the input by reference, the
 input file's node lines are the first d steps; the term files' trees fix
@@ -563,6 +622,8 @@ def checkD (P : Procs) (F : Terms.Files) (inName outName : String) (byRef : Bool
       throw { kind := "q.bind-in", msg := pre ++ "the input roots are not the input file's roots (as trees, in order)" }
   if (teqVList c.store c.view FO (FO.size + 1) {} qout F.outRoots.toList).isNone then
     throw { kind := "q.bind-out", msg := pre ++ "the output roots' current structure is not the output file's roots (as trees, in order)" }
-  return { tin, tout, c }
+  if !hiddenOk c.store c.view c.qs c.qx then
+    throw { kind := "q.hidden", msg := pre ++ "a hidden atom of one root is hidden by another root, occurs in another root's input or in an output root" }
+  return { tin, tout, c, hidden := c.qx.flatten }
 
 end ArenaReplay.V

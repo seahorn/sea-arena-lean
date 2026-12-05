@@ -112,6 +112,26 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
     return .f k args ints rule (← intsF f Key.hints line "hints" true) (← viewF f line)
   | some "q" =>
     return .q (← nodesF f Key.in_ line "in") (← nodesF f Key.out line "out") (← intsF f Key.by_ line "by")
+  | some "w" =>
+    let a ← nodeF f Key.a line "a"
+    let b ← nodeF f Key.b line "b"
+    -- one definition (`e`, `var`) or a list (`defs`: [[E, x], ..])
+    if f[Key.defs]!.isSome && (f[Key.e]!.isSome || f[Key.var]!.isSome) then
+      throw (fmt line "w needs e and var, or defs")
+    if f[Key.defs]!.isSome then
+      match f[Key.defs]! with
+      | some (.arr ds) =>
+        let mut out := #[]
+        for d in ds do
+          match d with
+          | .ints #[e, x] =>
+            if e < 0 || x < 0 then throw (rej line "el.node" "w: a negative node id")
+            out := out.push (e.toNat, x.toNat)
+          | _ => throw (fmt line "w: defs is not a list of [E, x] pairs")
+        return .w a b out
+      | _ => throw (fmt line "w: defs is not a list of [E, x] pairs")
+    else
+      return .w a b #[(← nodeF f Key.e line "e", ← nodeF f Key.var line "var")]
   | t => throw (fmt line s!"unknown step {repr t}")
 
 /-- An elaborated log, read: its header's input by reference and its

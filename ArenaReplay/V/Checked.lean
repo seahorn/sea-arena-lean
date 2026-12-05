@@ -9,7 +9,7 @@ of a class that P does not call verified (the counter `unchecked` is empty),
 claim holds under the soundness of the verified classes alone
 (`check_sound_checked`).
 -/
-import ArenaReplay.V.Sound
+import ArenaReplay.V.Drop
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std
@@ -185,7 +185,7 @@ theorem check_sound_checked (P : Procs) (hP : P.restrict.Sound) (F : Terms.Files
     (h : check P F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
   check_sound P.restrict hP F byRef log r (check_restrict P F byRef log r h he) tin tout hin hout
 
 /-- `Procs.unverified` calls no class verified: its restriction rejects

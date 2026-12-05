@@ -25,6 +25,7 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
 | `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
+| `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound`; the theorem `check_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
@@ -43,14 +44,26 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool)
     (log : Array (Nat × EStep)) (r : Result) (h : check P F byRef log = .ok r)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
 ```
+
+`ClaimUpTo tin tout X` (`Sem/Denote.lean`) is the claim of a log with
+drops, output <=> exists X . input: under every interpretation I, the
+output holds iff the input holds under an interpretation that agrees
+with I outside the atoms X (name and sort; the same carrier and
+functions).
+`r.hidden` is the list of atoms the roots' weak facts hide at q; it is
+empty for a log without `w` steps, and `ClaimUpTo tin tout []` is `Claim
+tin tout` (`claim_of_claimUpTo`; `check_sound_claim` states it).
+`check_sound` is `check_sound_of` (`V/Sound.lean`, with the soundness of
+the w step's check, `DropSound`, as a hypothesis) applied to
+`drop_sound`.
 
 `F` is the claim's two term files as `Terms.read` reads them (node lines
 as d steps, asserted roots), `ofFile` the trusted conversion to terms,
-`TermFile.wf` and `Claim` the definitions of `Sem/Denote.lean`
-(docs/Semantics.md): both files are well-sorted, and under every
-interpretation the input file holds iff the output file holds. `byRef`
+`TermFile.wf`, `Claim` and `ClaimUpTo` the definitions of
+`Sem/Denote.lean` (docs/Semantics.md): both files are well-sorted, and the
+input file is equivalent to the output file up to the hidden atoms. `byRef`
 says the log refers to its input file (the header's `input`); `log` is
 any list of steps with their lines: the reader that produces it is not
 trusted. `check` also runs `ofFile` on both files and rejects a file it
@@ -100,7 +113,10 @@ as unchecked now.
 `check_sound_vcheckWith`, `opDef_iff`, `agreeAll_exists`, `ackC_valid`,
 `formula_complete`, `formula_some`, `fallback_complete`,
 `factFormula_complete`, `fallbackF_complete`, `vcheckWith_complete`,
-`step_e_complete`: `propext`, `Classical.choice`,
+`step_e_complete`, `batch_sound`, `batchDefs_ok`, `substOne_sound`,
+`drop_sound`, `pw_ok`, `check_sound_of`, `check_sound_claim`,
+`roots_claim`, `claimW_cons`, `claimUpTo_of_claimW`, `claim_of_claimUpTo`,
+`unsat_of_claimUpTo`: `propext`, `Classical.choice`,
 `Quot.sound`. Std's theorems they use (`LRAT.check_sound`,
 `unsat_of_bitblast`, ...) add none. No
 `sorry`, no `Lean.ofReduceBool`: the theorems are about the definitions,
@@ -140,7 +156,15 @@ Steps (as docs/Format.md, section 3; kinds of rejection in parentheses):
   class: eval below (a step the evaluator rejects goes to `P.eval`, the
   fallback in M5); ac(op), lin, slice, bool, subst, cmp through the `Procs`.
 - f: the atom's shape, bit-vectors of one width, hints, view, `P.linF`.
-- q: as many in, out and by; in defined; `by[i]` proves `in[i] = out[i]`.
+- q: as many in, out and by; in defined; `by[i]` proves `in[i] = out[i]`
+  or is a weak fact `in[i]` -> `out[i]` (its atoms are root i's hidden
+  atoms).
+- w (`dropCheck`): the definitions, their distinct atom symbols, no
+  dropped atom in a definition's term, and the positive walk (`pw`) from
+  a and b ("Drops"); states the weak fact a -> b hiding the atoms.
+- t through weak facts (`walkW`): an equality either way, a weak fact
+  forward only; states a weak fact hiding the atoms of the weak facts it
+  cites. A chain of equalities alone is checked as before (`walk`).
 
 eval (`ev`, `evList`): the value of a node is `Sem.evalOp` of its
 operator over the values of its arguments read through the view (`rd`:
@@ -169,12 +193,16 @@ on (fuel, list length)); every check is a `Bool`. Fuel can only reject
   arguments' terms are the terms of its argument ids (`termsOf`).
 - `FactsOk S fs` (the facts table invariant): every fact id maps to an
   equality `EqN S a b` (a and b defined, `EqT` of their terms: one sort
-  and one value under every interpretation) or to an f atom that holds
-  under every interpretation (`AtomHolds`, below).
+  and one value under every interpretation), to an f atom that holds
+  under every interpretation (`AtomHolds`, below), or to a weak fact
+  `WeakN S a b X` (`WeakT` of their terms: a implies b, and every
+  interpretation of b extends to one of a agreeing outside X).
 - `ViewOk S V`: every view entry n -> h is `EqN S n h`.
 - `MemoOk S memo`: a memoized value is the node's value under every
   interpretation (`ValOk`: `val I t = up v`).
-- `Inv c`: the four above for the state, and `EqN` for q's pairs.
+- `Inv c`: the four above for the state, and `WeakN` for q's pairs with
+  their hidden atoms (an equality is the case of no hidden atom,
+  `WeakN.ofEq`).
 
 `step_ok`: a step keeps `Inv` and only extends the store (`Sub`; nodes
 are never redefined, so every fact about old nodes stays true).
@@ -512,6 +540,29 @@ argument lists have equal values and so do the sides. Both cases give
 `val I a = val I b` for every I: a plain `EqN`, so `ClassSound` and the q
 claim are unchanged.
 
+Batch subst (`batchProc`, `adv` [k_1 .. k_m], m >= 2; sea-mlir's
+SolveEqs.md "Checker extensions"). a and b (read) are `and` nodes of one
+arity; the k_j are distinct and in range (`defPairs`). The hypothesis
+pairs are read from b's conjuncts b_kj (`hypOf`), not from a. Check 4
+(`batchDefs`): in witness order, eqh(a_kj, b_kj) under the pairs of the
+definitions before it, then b_kj's pair joins the set (a `HashSet`, both
+orders looked up: `hypSet`). Check 5: every conjunct pair by eqh under all
+the pairs; a pair of check 4 passes again at once (its memo entry or its
+key test, under a larger set). One memo for all checks holds successes
+only; the sets only grow along that order, so a memoized pair stays
+proved. eqh takes its hypotheses as a test on two keys (`hyp1` for one
+pair, `hypSet` for a batch) and `eqh_ok` assumes only that every pair
+the test accepts has one meaning (`HypOk`).
+
+Proof (`batch_sound`, per interpretation I; `batchDefs_ok`): if every
+pair holds under I, the memo and the set hold, and check 5 gives every
+conjunct pair by congruence. Otherwise let j be the least index whose
+pair is false; its check used only the pairs before it, all true, so
+a_kj = b_kj under I; b_kj is not true (`hyp_ok`: a true conjunct makes
+its pair hold), so both a_kj and b_kj are false and so are both `and`
+nodes. `subst_sound` is `substOne_sound` (one pair, as before) or
+`batch_sound`.
+
 ### cmp (`V/Cmp.lean`, `cmp_sound : ClassSound cmpProc`)
 
 As arena-check.py's `check_cmp`, `cmp_atom` and `cmp_bit` on the view.
@@ -585,6 +636,62 @@ view, and big-number arithmetic for 64-bit coefficients above 2^63
 tree, so a step with n atoms in an `or` has n + 1 leaves of up to n
 evaluations each. bool's evaluator keeps a memo down the tree and a hash
 map for the assignment, with no memo for literals and leaves.
+
+## Drops (`V/Drop.lean`, `drop_sound : DropSound`)
+
+A w step (`EStep.w a b defs`, docs/Format.md "Drops") states the weak
+fact a -> b hiding the atoms x_j of its definitions E_j. `dropCheck`:
+each E_j is `=` or `iff` with the atom node x_j as one side and t_j the
+other (`defOf`); the symbols are pairwise distinct (`distinctSyms`); no
+symbol occurs in a t_j (`noOccList`, a walk over node ids with a visited
+set); and the positive walk `pw` from (a, b) at polarity + succeeds.
+
+`pw` (memo of pairs and polarities shown, visited set of nodes free of the
+symbols): a pair (u, v) holds when u is one of the E_j at polarity + and v
+is the literal `true`; when u and v are one node free of the symbols; or
+when they have one operator and sort, the operator is `and`, `or`, `not`,
+`=>` or a Boolean `ite`, and the arguments hold pairwise at their
+polarities (`not` and the antecedent of `=>` flip it; an `ite` has one
+condition node, free of the symbols). Its invariant (`PWOk`): v's term
+does not depend on the symbols (`Indep`); under every I, u implies v (polarity +) or v implies u
+(polarity -); and under every I where every E_j holds (`HE`), u and v have
+one value. The step per operator is the monotonicity of `and` and `or` in
+their arguments, of `=>` in its consequent and antitonicity in its
+antecedent, of `not` (antitone) and of `ite` in its branches
+(`holds_and`, `holds_or`, `holds_implies`, `holds_not`, `holds_ite`); the
+value part is congruence (`pw_ok`). The proof does not depend on where
+the E_j are: a root conjunct is one case of the same walk.
+
+`drop_sound`: a implies b by `PWOk` at +. Given I with b true, let I'
+set each x_j to the value of t_j under I (`updAtoms`; the symbols are
+distinct, so each gets its own term's value). No t_j mentions a dropped
+symbol, so t_j keeps its value and E_j holds under I' (`holds_eq_same`);
+b is free of the symbols, so it holds under I' too; and where every E_j
+holds, a and b have one value, so a holds under I'. I' agrees with I
+outside the symbols: `WeakT a b xs`.
+
+The claim at q (`hiddenOk`, `roots_claim`): each root's fact gives
+`WeakT` of its input and output terms (through the binding, as for
+equalities). `owners` maps each hidden atom to its root (failing when two
+roots hide one atom), `coneOwn` gives each node the one root whose hidden
+atoms occur in its cone (memoized; a cone with two roots' atoms fails),
+and `rootsOwn` requires root i's input to have hidden atoms of root i
+only and every output root none. `claimW_cons` composes the roots into
+`ClaimW` (the input implies the output, and every interpretation of the
+output extends to one of the input agreeing outside the hidden atoms):
+extend an interpretation of the outputs for the later roots first; root
+i's output keeps its value (no hidden atom in an output), its drop
+extends further, and the later roots' inputs keep theirs (no atom of root
+i in another root's input). Disjointness of the hidden sets is checked as
+specified; the composition uses the other two conditions.
+`claimUpTo_of_claimW` turns `ClaimW` into the trusted `ClaimUpTo`: an
+interpretation that satisfies the input after the hidden atoms are
+changed satisfies the output, and the output, free of hidden atoms
+(`rootsOwn`, through `RootsOk.outs`), has the same value under the
+unchanged interpretation. So the check that no hidden atom occurs in an
+output root is part of the proof of the printed claim. With no hidden
+atom (`hiddenOk` by `qx.all isEmpty`) the owner map is empty and the
+claim is `Claim`.
 
 ## The fallback (M5)
 
@@ -1065,8 +1172,18 @@ replaced, the view updated, the version's memo entry erased), adds the
 forward
 edge; `f` as in the elaborated checker, with the current view; `x n
 into v` the local merge check, the patch, the forward edge, the kill; `x
-n` checks that n has no live user; `q` checks liveness, premises and the
-forward-edge reachability of each pair. The binding: input roots by id
+n` checks that n has no live user; `w` runs the elaborated checker's
+`dropCheck` through the current view (the definitions read through the
+view, the positive walk `pw` over a's and b's current structure),
+checks that a has no live user and that no earlier weak edge leaves a
+node joined with a (a format rule), and records the weak edge a -> b with
+its hidden atoms; `e` and `f` steps after a `w` step are `w.phase`; `q`
+checks liveness, premises and, per pair, a path from the input root to
+the output root through forward edges and weak edges (`qPath`: the
+forward-edge reach of the current node, then a weak edge leaving it),
+the hidden atoms of the weak edges per root. After the binding,
+`hiddenOk` as in the elaborated checker: inputs by their d structure,
+outputs through the view (`noOcc` over the current structure). The binding: input roots by id
 (by reference) or as d trees (`teq`), output roots through the view
 (`teqV`: the current structure, version by version, against the output
 file's trees).
@@ -1078,10 +1195,11 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
     (byRef : Bool) (log : List Step) (cycle : Bool) (r : DResult)
     (h : checkD P F inName outName byRef log cycle = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
 ```
 
-The claim of `check_sound`, for any list of arena steps (the reader
+The claim of `check_sound` (`Claim` when no atom is hidden,
+`checkD_sound_claim`), for any list of arena steps (the reader
 `JsonLog.stepOf` is not trusted). `checkD_sound_vcheckWith` is the
 executable's instance (`Procs.vcheckWith`, any SAT oracle): no
 hypothesis, whether the cycle check runs or not. The invariant `DInv`:
@@ -1098,10 +1216,24 @@ and the fallback are reused unchanged with their contract
 version and the new one over the patched argument's fact); the merge
 and `cong` check are the c-step argument (`cong_ok`) over arguments
 joined by forward edges; q chains forward edges; the output binding is
-`teq` through the view (`teqV_ok`). `#print axioms` of `checkD_sound`,
+`teq` through the view (`teqV_ok`). A `w` step is `drop_sound` on the
+direct store and view (`DS.dW_ok`; `DropSound` takes the view, the
+elaborated checker passes the empty one): the walk reads through the
+view, so its invariant states that b's term does not depend on the
+hidden atoms (`Indep`, semantic, preserved by the view's equalities)
+rather than that they do not occur in it. Weak edges are kept with
+`WeakN` in `DInv` (log nodes, so preserved by `SubO`), q's paths chain
+forward edges and weak edges (`DS.qPath_ok`), and the claim composes the
+roots as in the elaborated checker (`roots_claim`, `claimUpTo_of_claimW`
+with the outputs' current structure independent of the hidden atoms, from
+`hiddenOk_ok`). `#print axioms` of `checkD_sound`, `checkD_sound_claim`,
 `checkD_sound_vcheckWith`: `propext`, `Classical.choice`, `Quot.sound`;
 of `DirectModel.run_sound`, `curVal_eq`, `arena_complete`: `propext`,
 `Quot.sound`.
+
+The model (`DirectModel.lean`) does not have `w` steps: `run_sound` and
+`arena_complete` are about logs without drops; a model of drops needs
+its claim up to hidden atoms, not the equality of claimed pairs.
 
 Not proved: the relative completeness of the concrete checker (the
 model's `arena_complete` is about the abstract checker; the concrete
@@ -1151,7 +1283,8 @@ wrong eval value, a wrong q root, a cycle) are all refused: 60 rejected
 ## Proved, assumed, trusted
 
 Proved (`check_sound`): every step kind d, v, c (with `-1`), t, e with
-class eval, view entries, f steps as facts cited by classes, q's chains,
+class eval, view entries, f steps as facts cited by classes, w steps
+(`drop_sound`), q's chains and the checks of the hidden atoms,
 and the binding (input by tree or by id, output by tree), from the two
 files' conversion by `ofFile` to the claim. The classes ac(op), slice,
 lin, bool, subst and cmp (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
@@ -1164,7 +1297,7 @@ hypothesis for any other `Procs` (a class added later, or a test's).
 
 Trusted:
 
-- the statement: `Sem` (terms, `denote`, `Claim`, `TermFile.wf`),
+- the statement: `Sem` (terms, `denote`, `Claim`, `ClaimUpTo`, `TermFile.wf`),
   `ofFile`, and the reader `Terms.read` that produces `F` (M4 work);
 - Lean's kernel and the standard axioms;
 - the compiler: `sea-arena-vcheck` runs the compiled code of `V.check`
@@ -1172,7 +1305,8 @@ Trusted:
   `native_decide` trust compiled code; the theorem itself does not use
   native evaluation;
 - `VCheckMain.lean`'s plumbing: reading the files, passing `byRef` from
-  the header, printing the verdict;
+  the header, printing the verdict and the hidden atoms (`r.hidden`, the
+  claim's X);
 - Std's bit-blaster and LRAT checker run as compiled code, like the rest;
   their soundness theorems are part of `fallback_sound`. The SAT solver
   (CaDiCaL) and the LRAT parser are not trusted: their output is checked.

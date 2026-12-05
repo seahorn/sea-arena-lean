@@ -327,9 +327,15 @@ interpretation. -/
 def AtomHolds (S : Store) (k : AtomK) (args : Array Nat) (ints : Array Int) : Prop :=
   ∃ ts, termsOf S args.toList = some ts ∧ ∀ I, atomMeaning I k ts ints.toList
 
+/-- Nodes a and b are defined and related by a drop of the atoms X
+(`WeakT`). -/
+def WeakN (S : Store) (a b : Nat) (X : List Sym) : Prop :=
+  ∃ ta tb, S.term? a = some ta ∧ S.term? b = some tb ∧ WeakT ta tb X
+
 def FactOk (S : Store) : Fact → Prop
   | .eq a b => EqN S a b
   | .atom k args ints => AtomHolds S k args ints
+  | .weak a b X => WeakN S a b X
 
 /-- The facts table invariant: every fact id maps to an equality (or an f
 atom) that holds under every interpretation. -/
@@ -358,9 +364,26 @@ theorem EqN.trans {S : Store} {a b c : Nat} (h : EqN S a b) (h' : EqN S b c) : E
 theorem EqN.left {S : Store} {a b : Nat} (h : EqN S a b) : ∃ t, S.term? a = some t := by
   obtain ⟨ta, _, ha, _⟩ := h; exact ⟨ta, ha⟩
 
+theorem WeakN.mono {S S' : Store} (h : Sub S S') {a b : Nat} {X : List Sym} (hab : WeakN S a b X) :
+    WeakN S' a b X := by
+  obtain ⟨ta, tb, ha, hb, e⟩ := hab
+  exact ⟨ta, tb, h.term? ha, h.term? hb, e⟩
+
+theorem WeakN.ofEq {S : Store} {a b : Nat} (h : EqN S a b) : WeakN S a b [] := by
+  obtain ⟨ta, tb, ha, hb, e⟩ := h
+  exact ⟨ta, tb, ha, hb, WeakT.ofEq e⟩
+
+theorem WeakN.trans {S : Store} {a b c : Nat} {X Y : List Sym} (h : WeakN S a b X) (h' : WeakN S b c Y) :
+    WeakN S a c (X ++ Y) := by
+  obtain ⟨ta, tb, ha, hb, e⟩ := h
+  obtain ⟨tb', tc, hb', hc, e'⟩ := h'
+  rw [hb] at hb'; cases hb'
+  exact ⟨ta, tc, ha, hc, e.trans e'⟩
+
 theorem FactOk.mono {S S' : Store} (h : Sub S S') {f : Fact} (hf : FactOk S f) : FactOk S' f := by
   cases f with
   | eq a b => exact EqN.mono h hf
+  | weak a b X => exact WeakN.mono h hf
   | atom k args ints =>
     obtain ⟨ts, hts, hm⟩ := hf
     exact ⟨ts, h.termsOf hts, hm⟩
@@ -434,6 +457,81 @@ theorem walk_ok {S : Store} {fs : Array Fact} (hf : FactsOk S fs) {ch : List Int
             simp at hq; subst hq
             exact hpq'.symm.trans (ih hpq'.left h)
           · simp at h
+      · simp at h
+
+theorem walkW_ok {S : Store} {fs : Array Fact} (hf : FactsOk S fs) {ch : List Int} {x y : Nat}
+    {X : List Sym} (hx : ∃ t, S.term? x = some t) (h : walkW fs x ch = some (y, X)) : WeakN S x y X := by
+  induction ch generalizing x X with
+  | nil =>
+    simp only [walkW, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    obtain ⟨t, ht⟩ := hx
+    exact WeakN.ofEq (EqN.refl ht)
+  | cons f ch ih =>
+    unfold walkW at h
+    split at h
+    · simp at h
+    · split at h
+      · next p q hpq =>
+        have hpq' : EqN S p q := hf _ _ hpq
+        split at h
+        · next hp =>
+          simp at hp; subst hp
+          simpa using (WeakN.ofEq hpq').trans (ih (hpq'.symm.left) h)
+        · split at h
+          · next hq =>
+            simp at hq; subst hq
+            simpa using (WeakN.ofEq hpq'.symm).trans (ih hpq'.left h)
+          · simp at h
+      · next p q xs hpq =>
+        have hpq' : WeakN S p q xs := hf _ _ hpq
+        split at h
+        · next hp =>
+          simp at hp; subst hp
+          cases hr : walkW fs q ch with
+          | none => rw [hr] at h; simp at h
+          | some r =>
+            rw [hr] at h
+            simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, rfl⟩ := h
+            have hq : ∃ t, S.term? q = some t := by obtain ⟨_, tq, _, hq, _⟩ := hpq'; exact ⟨tq, hq⟩
+            exact hpq'.trans (ih hq hr)
+        · simp at h
+      · simp at h
+
+theorem provesW_ok {S : Store} {fs : Array Fact} (hf : FactsOk S fs) {f : Int} {x y : Nat} {X : List Sym}
+    (hx : ∃ t, S.term? x = some t) (h : provesW fs f x y = some X) : WeakN S x y X := by
+  unfold provesW at h
+  split at h
+  · next hp => simp only [Option.some.injEq] at h; subst h; exact WeakN.ofEq (proves_ok hf hx hp)
+  · split at h
+    · simp at h
+    · split at h
+      · next p q xs hpq =>
+        split at h
+        · next he =>
+          simp only [Option.some.injEq] at h; subst h
+          simp only [Bool.and_eq_true, beq_iff_eq] at he
+          obtain ⟨rfl, rfl⟩ := he
+          exact hf _ _ hpq
+        · simp at h
+      · simp at h
+
+theorem provesWAll_ok {S : Store} {fs : Array Fact} (hf : FactsOk S fs) {bs : List Int} {xs ys : List Nat}
+    {Xs : List (List Sym)} (hx : ∀ x ∈ xs, ∃ t, S.term? x = some t) (h : provesWAll fs bs xs ys = some Xs) :
+    All2 (fun p X => WeakN S p.1 p.2 X) (xs.zip ys) Xs := by
+  induction bs generalizing xs ys Xs with
+  | nil =>
+    match xs, ys, h with
+    | [], [], h => simp only [provesWAll, Option.some.injEq] at h; subst h; exact .nil
+  | cons b bs ih =>
+    match xs, ys, h with
+    | x :: xs, y :: ys, h =>
+      simp only [provesWAll] at h
+      split at h
+      · next X1 Xr h1 h2 =>
+        simp only [Option.some.injEq] at h; subst h
+        exact .cons (provesW_ok hf (hx x (by simp)) h1) (ih (fun z hz => hx z (by simp [hz])) h2)
       · simp at h
 
 theorem readView_ok {S : Store} {fs : Array Fact} (hf : FactsOk S fs) {line : Nat}
@@ -705,11 +803,11 @@ structure Inv (c : CS) : Prop where
   store : StoreOk c.store
   facts : FactsOk c.store c.facts
   memo : MemoOk c.store c.memo
-  qs : ∀ p ∈ c.qs, EqN c.store p.1 p.2
+  qs : All2 (fun p X => WeakN c.store p.1 p.2 X) c.qs c.qx
 
 theorem Inv.mono {c : CS} (hc : Inv c) {S : Store} (h : Sub c.store S) :
-    FactsOk S c.facts ∧ MemoOk S c.memo ∧ ∀ p ∈ c.qs, EqN S p.1 p.2 :=
-  ⟨hc.facts.mono h, hc.memo.mono h, fun p hp => (hc.qs p hp).mono h⟩
+    FactsOk S c.facts ∧ MemoOk S c.memo ∧ All2 (fun p X => WeakN S p.1 p.2 X) c.qs c.qx :=
+  ⟨hc.facts.mono h, hc.memo.mono h, hc.qs.imp fun _ _ e => e.mono h⟩
 
 theorem hintsOk_ok {fs : Array Fact} {hs : Array Int} (h : hintsOk fs hs = true) :
     ∀ x ∈ hs.map Int.toNat, x < fs.size := by
@@ -776,8 +874,14 @@ theorem Inv.addFact {c : CS} (hc : Inv c) {f : Fact} (hf : FactOk c.store f) (st
     Inv { c.addFact f with stats := st } :=
   ⟨hc.store, hc.facts.push hf, hc.memo, hc.qs⟩
 
+/-- The soundness of the w step's check (`dropCheck`), proved in
+`V/Drop.lean` (`drop_sound`); a hypothesis here, as the classes are. -/
+def DropSound : Prop :=
+  ∀ (S : Store) (V : View) (a b : Nat) (defs : List (Nat × Nat)) (syms : List Sym) (ea eb : Node), StoreOk S →
+    ViewOk S V → S[a]? = some ea → S[b]? = some eb → dropCheck S V a b defs = .ok syms → WeakN S a b syms
+
 /-- One step keeps the invariant and only extends the store. -/
-theorem step_ok {P : Procs} (hP : P.Sound) {c c' : CS} {ls : Nat × EStep} (hc : Inv c)
+theorem step_ok {P : Procs} (hP : P.Sound) (hD : DropSound) {c c' : CS} {ls : Nat × EStep} (hc : Inv c)
     (h : step P c ls = .ok c') : Inv c' ∧ Sub c.store c'.store := by
   obtain ⟨line, st⟩ := ls
   unfold step at h
@@ -851,11 +955,19 @@ theorem step_ok {P : Procs} (hP : P.Sound) {c c' : CS} {ls : Nat × EStep} (hc :
       · split at h
         · simp at h
         · split at h
-          · simp at h
           · next hw =>
             simp only [Except.ok.injEq] at h; subst h
             have hw' : walk c.facts a chain.toList = some b := by simpa using hw
             exact ⟨hc.addFact (f := .eq a b) (walk_ok hc.facts ⟨_, term?_of ha⟩ hw') _, Sub.refl _⟩
+          · split at h
+            · next y xs hw =>
+              split at h
+              · next hy =>
+                simp only [Except.ok.injEq] at h; subst h
+                simp only [beq_iff_eq] at hy; subst hy
+                exact ⟨hc.addFact (f := .weak a y xs) (walkW_ok hc.facts ⟨_, term?_of ha⟩ hw) _, Sub.refl _⟩
+              · simp at h
+            · simp at h
     · simp at h
     · simp at h
   | e a b cls rule hints adv view =>
@@ -989,19 +1101,31 @@ theorem step_ok {P : Procs} (hP : P.Sound) {c c' : CS} {ls : Nat × EStep} (hc :
     split at h
     · simp at h
     next hdef =>
-    split at h
-    · simp at h
-    next hp =>
-    simp only [Except.ok.injEq] at h; subst h
     have hdef' : ∀ x ∈ ins.toList, ∃ t, c.store.term? x = some t := by
       intro x hx
       have hdef2 : (ins.toList.all fun x => (c.store.term? x).isSome) = true := by
         simpa only [Bool.not_eq_true', Bool.not_eq_false] using hdef
       exact defined_of_term (List.all_eq_true.mp hdef2 x hx)
-    have hall := provesAll_ok hc.facts hdef' (by simpa using hp)
-    exact ⟨⟨hc.store, hc.facts, hc.memo, hall.zip⟩, Sub.refl _⟩
+    split at h
+    · simp at h
+    · next xs hxs =>
+      simp only [Except.ok.injEq] at h; subst h
+      exact ⟨⟨hc.store, hc.facts, hc.memo, provesWAll_ok hc.facts hdef' hxs⟩, Sub.refl _⟩
+  | w a b defs =>
+    simp only at h
+    split at h
+    · next ea eb ha hb =>
+      have ha := CS.node_ok ha
+      have hb := CS.node_ok hb
+      split at h
+      · simp at h
+      · next syms hd =>
+        simp only [Except.ok.injEq] at h; subst h
+        exact ⟨hc.addFact (f := .weak a b syms) (hD _ _ _ _ _ _ _ _ hc.store (ViewOk.empty _) ha hb hd) _, Sub.refl _⟩
+    · simp at h
+    · simp at h
 
-theorem steps_ok {P : Procs} (hP : P.Sound) {c c' : CS} {l : List (Nat × EStep)} (hc : Inv c)
+theorem steps_ok {P : Procs} (hP : P.Sound) (hD : DropSound) {c c' : CS} {l : List (Nat × EStep)} (hc : Inv c)
     (h : steps P c l = .ok c') : Inv c' ∧ Sub c.store c'.store := by
   induction l generalizing c with
   | nil => simp [steps] at h; subst h; exact ⟨hc, Sub.refl _⟩
@@ -1009,7 +1133,7 @@ theorem steps_ok {P : Procs} (hP : P.Sound) {c c' : CS} {l : List (Nat × EStep)
     simp only [steps] at h
     split at h
     · next c1 h1 =>
-      obtain ⟨hc1, hs1⟩ := step_ok hP hc h1
+      obtain ⟨hc1, hs1⟩ := step_ok hP hD hc h1
       obtain ⟨hc', hs'⟩ := ih hc1 h
       exact ⟨hc', hs1.trans hs'⟩
     · simp at h
@@ -1143,15 +1267,414 @@ theorem All2.flip {α β : Type} {R : α → β → Prop} {l : List α} {l' : Li
   | nil => exact .nil
   | cons hab _ ih => exact .cons hab ih
 
+/-! ## The hidden atoms at q -/
+
+/-- The hidden atoms of root k, k + 1, ... are owned by their root. -/
+def XsOk (O : HashMap Sym Nat) : Nat → List (List Sym) → Prop
+  | _, [] => True
+  | k, X :: rest => (∀ y ∈ X, O[y]? = some k) ∧ XsOk O (k + 1) rest
+
+/-- Root k's input has hidden atoms of root k only. -/
+def RootsOk (S : Store) (O : HashMap Sym Nat) : Nat → List (Nat × Nat) → Prop
+  | _, [] => True
+  | k, (a, _) :: rest =>
+    (∀ t, S.term? a = some t → ∀ y j, t.hasAtom y = true → O[y]? = some j → j = k) ∧
+    RootsOk S O (k + 1) rest
+
+abbrev OSub (O O' : HashMap Sym Nat) : Prop := ∀ (y : Sym) (j : Nat), O[y]? = some j → O'[y]? = some j
+
+theorem XsOk.mono {O O' : HashMap Sym Nat} (h : OSub O O') {k : Nat} {Xs : List (List Sym)}
+    (hx : XsOk O k Xs) : XsOk O' k Xs := by
+  induction Xs generalizing k with
+  | nil => trivial
+  | cons X Xs ih =>
+    simp only [XsOk] at hx ⊢
+    exact ⟨fun y hy => h y _ (hx.1 y hy), ih hx.2⟩
+
+theorem ownersOf_ok (i : Nat) : ∀ (xs : List Sym) (O O' : HashMap Sym Nat), ownersOf i xs O = some O' →
+    OSub O O' ∧ ∀ y ∈ xs, O'[y]? = some i := by
+  intro xs
+  induction xs with
+  | nil => intro O O' h; simp only [ownersOf, Option.some.injEq] at h; subst h; exact ⟨fun _ _ h => h, by simp⟩
+  | cons y ys ih =>
+    intro O O' h
+    simp only [ownersOf] at h
+    split at h
+    · next j hj =>
+      split at h
+      · next hji =>
+        simp only [beq_iff_eq] at hji; subst hji
+        obtain ⟨h1, h2⟩ := ih _ _ h
+        refine ⟨h1, fun z hz => ?_⟩
+        simp only [List.mem_cons] at hz
+        rcases hz with rfl | hz
+        · exact h1 _ _ hj
+        · exact h2 z hz
+      · simp at h
+    · next hn =>
+      obtain ⟨h1, h2⟩ := ih _ _ h
+      have hins : OSub O (O.insert y i) := by
+        intro z j hz
+        rw [HashMap.getElem?_insert]
+        split
+        · next he => simp only [beq_iff_eq] at he; subst he; rw [hz] at hn; cases hn
+        · exact hz
+      refine ⟨fun z j hz => h1 z j (hins z j hz), fun z hz => ?_⟩
+      simp only [List.mem_cons] at hz
+      rcases hz with rfl | hz
+      · exact h1 _ _ (by simp)
+      · exact h2 z hz
+
+theorem owners_ok : ∀ (Xs : List (List Sym)) (k : Nat) (O O' : HashMap Sym Nat), owners k Xs O = some O' →
+    OSub O O' ∧ XsOk O' k Xs := by
+  intro Xs
+  induction Xs with
+  | nil => intro k O O' h; simp only [owners, Option.some.injEq] at h; subst h; exact ⟨fun _ _ h => h, trivial⟩
+  | cons X rest ih =>
+    intro k O O' h
+    simp only [owners] at h
+    split at h
+    · next O1 h1 =>
+      obtain ⟨s1, x1⟩ := ownersOf_ok k X _ _ h1
+      obtain ⟨s2, x2⟩ := ih _ _ _ h
+      exact ⟨fun y j hy => s2 y j (s1 y j hy), fun y hy => s2 _ _ (x1 y hy), x2⟩
+    · simp at h
+
+/-- The hidden atoms of t with an owner are owned by root c (none: t has
+none). -/
+def OwnT (O : HashMap Sym Nat) (t : Term) (c : Option Nat) : Prop :=
+  ∀ y j, t.hasAtom y = true → O[y]? = some j → c = some j
+
+/-- c dominates a: an owner a names is c's. -/
+abbrev Dom (a c : Option Nat) : Prop := ∀ i : Nat, a = some i → c = some i
+
+theorem OwnT.dom {O : HashMap Sym Nat} {t : Term} {a c : Option Nat} (h : OwnT O t a) (hd : Dom a c) :
+    OwnT O t c := fun y j hy hj => hd j (h y j hy hj)
+
+theorem joinO_dom {a b c : Option Nat} (h : joinO a b = some c) : Dom a c ∧ Dom b c := by
+  match a, b, h with
+  | none, b, h => simp only [joinO, Option.some.injEq] at h; subst h; exact ⟨fun _ h => (by cases h), fun _ h => h⟩
+  | some i, none, h => simp only [joinO, Option.some.injEq] at h; subst h; exact ⟨fun _ h => h, fun _ h => (by cases h)⟩
+  | some i, some j, h =>
+    simp only [joinO] at h
+    split at h
+    · next he =>
+      simp only [beq_iff_eq] at he; subst he; simp only [Option.some.injEq] at h; subst h
+      exact ⟨fun _ h => h, fun _ h => h⟩
+    · simp at h
+
+def MemoO (S : Store) (O : HashMap Sym Nat) (memo : OMemo) : Prop :=
+  ∀ n c, memo[n]? = some c → ∃ t, S.term? n = some t ∧ OwnT O t c
+
+def ConeClaim (S : Store) (O : HashMap Sym Nat) (fuel : Nat) : Prop :=
+  ∀ (memo memo' : OMemo) (n : Nat) (c : Option Nat), MemoO S O memo → coneOwn S O fuel memo n = some (memo', c) →
+    MemoO S O memo' ∧ ∃ t, S.term? n = some t ∧ OwnT O t c
+
+theorem coneOwnList_ok {S : Store} {O : HashMap Sym Nat} {fuel : Nat} (ih : ConeClaim S O fuel) :
+    ∀ (l : List Nat) (memo memo' : OMemo) (acc c : Option Nat), MemoO S O memo →
+      coneOwnList S O fuel memo acc l = some (memo', c) →
+      MemoO S O memo' ∧ Dom acc c ∧ ∀ n ∈ l, ∃ t, S.term? n = some t ∧ OwnT O t c := by
+  intro l
+  induction l with
+  | nil =>
+    intro memo memo' acc c hm h
+    simp only [coneOwnList, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact ⟨hm, fun _ h => h, by simp⟩
+  | cons n l ihl =>
+    intro memo memo' acc c hm h
+    simp only [coneOwnList] at h
+    split at h
+    · next memo1 c1 h1 =>
+      obtain ⟨hm1, t, ht, ho⟩ := ih _ _ _ _ hm h1
+      split at h
+      · next acc1 hj =>
+        obtain ⟨d1, d2⟩ := joinO_dom hj
+        obtain ⟨hm2, d3, hrest⟩ := ihl _ _ _ _ hm1 h
+        refine ⟨hm2, fun i hi => d3 i (d1 i hi), fun m hm' => ?_⟩
+        simp only [List.mem_cons] at hm'
+        rcases hm' with rfl | hm'
+        · exact ⟨t, ht, ho.dom fun i hi => d3 i (d2 i hi)⟩
+        · exact hrest m hm'
+      · simp at h
+    · simp at h
+
+theorem coneOwn_ok {S : Store} (hS : StoreOk S) (O : HashMap Sym Nat) : ∀ fuel, ConeClaim S O fuel := by
+  intro fuel
+  induction fuel with
+  | zero => intro memo memo' n c _ h; unfold coneOwn at h; simp at h
+  | succ fuel ih =>
+    intro memo memo' n c hm h
+    unfold coneOwn at h
+    split at h
+    · next c' hc => simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h; exact ⟨hm, hm n c' hc⟩
+    · split at h
+      · simp at h
+      · next e he =>
+        split at h
+        · next memo1 c1 h1 =>
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨hm1, d0, hargs⟩ := coneOwnList_ok ih _ _ _ _ _ hm h1
+          have hown : OwnT O e.term c1 := by
+            intro y j hy hj
+            rcases hte : e.term with ⟨o, s, ts⟩
+            rw [hte] at hy
+            rcases (hasAtom_node _ _ _ _).mp hy with ⟨ho, hs⟩ | ⟨u, hu, huy⟩
+            · apply d0
+              simp only [atomOwner, hte, ho, hs, atomSym?]
+              exact hj
+            · have hall := hS.args he
+              rw [hte] at hall
+              obtain ⟨m, hm', hmu⟩ := hall.mem_right hu
+              obtain ⟨t', ht', ho'⟩ := hargs m hm'
+              rw [hmu] at ht'; cases ht'
+              exact ho' y j huy hj
+          refine ⟨?_, e.term, term?_of he, hown⟩
+          intro m c' hmc
+          rw [HashMap.getElem?_insert] at hmc
+          split at hmc
+          · next hnm =>
+            simp only [beq_iff_eq] at hnm; subst hnm
+            simp only [Option.some.injEq] at hmc; subst hmc
+            exact ⟨e.term, term?_of he, hown⟩
+          · exact hm1 m c' hmc
+        · simp at h
+
+theorem rootsOwn_ok {S : Store} (hS : StoreOk S) (O : HashMap Sym Nat) (fuel : Nat) :
+    ∀ (qs : List (Nat × Nat)) (memo : OMemo) (k : Nat), MemoO S O memo → rootsOwn S O fuel memo k qs = true →
+      RootsOk S O k qs := by
+  intro qs
+  induction qs with
+  | nil => intro _ _ _ _; trivial
+  | cons p qs ih =>
+    intro memo k hm h
+    obtain ⟨a, b⟩ := p
+    simp only [rootsOwn] at h
+    split at h
+    · next memo1 ca h1 =>
+      obtain ⟨hm1, ta, hta, hoa⟩ := coneOwn_ok hS O fuel _ _ _ _ hm h1
+      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+      obtain ⟨hca, hr⟩ := h
+      refine ⟨fun t ht y j hy hj => ?_, ih _ _ hm1 hr⟩
+      rw [hta] at ht; cases ht
+      have := hoa y j hy hj
+      rcases hca with hca | hca <;> rw [hca] at this <;> simp_all
+    · simp at h
+
+theorem RootsOk.empty (S : Store) (k : Nat) (qs : List (Nat × Nat)) : RootsOk S {} k qs := by
+  induction qs generalizing k with
+  | nil => trivial
+  | cons p qs ih =>
+    obtain ⟨a, b⟩ := p
+    simp only [RootsOk]
+    exact ⟨fun _ _ _ _ _ hj => by simp at hj, ih _⟩
+
+theorem XsOk.empty (O : HashMap Sym Nat) (k : Nat) (Xs : List (List Sym)) (h : (Xs.all List.isEmpty) = true) :
+    XsOk O k Xs := by
+  induction Xs generalizing k with
+  | nil => trivial
+  | cons X Xs ih =>
+    simp only [List.all_cons, Bool.and_eq_true, List.isEmpty_iff] at h
+    simp only [XsOk]
+    exact ⟨fun y hy => (by rw [h.1] at hy; cases hy), ih _ h.2⟩
+
+/-! ### Occurrence through a view: independence of the symbols -/
+
+/-- The node read through the view is n's equal. -/
+theorem rd_eqN' {S : Store} {V : View} (hV : ViewOk S V) {n : Nat} {e : Node} (he : S[rd V n]? = some e) :
+    ∃ t, S.term? n = some t ∧ EqT t e.term := by
+  unfold rd at he
+  rw [HashMap.getD_eq_getD_getElem?] at he
+  cases hv : V[n]? with
+  | none => rw [hv] at he; exact ⟨e.term, term?_of he, EqT.refl _⟩
+  | some h =>
+    rw [hv] at he
+    simp only [Option.getD_some] at he
+    obtain ⟨tn, th, hn, hh, eq⟩ := hV n h hv
+    rw [term?_of he] at hh; cases hh
+    exact ⟨tn, hn, eq⟩
+
+/-- Visited nodes are independent of the symbols x. -/
+def FreeV (S : Store) (x : HashSet Sym) (vis : HashSet Nat) : Prop :=
+  ∀ n, vis.contains n = true → ∃ t, S.term? n = some t ∧ Indep (fun y => x.contains y = true) t
+
+theorem FreeV.empty (S : Store) (x : HashSet Sym) : FreeV S x {} := by intro n h; simp at h
+
+def NoOccClaim (S : Store) (V : View) (x : HashSet Sym) (fuel : Nat) : Prop :=
+  ∀ (vis vis' : HashSet Nat) (n : Nat), FreeV S x vis → noOcc S V x fuel vis n = some vis' →
+    FreeV S x vis' ∧ ∃ t, S.term? n = some t ∧ Indep (fun y => x.contains y = true) t
+
+theorem noOccList_ok {S : Store} {V : View} {x : HashSet Sym} {fuel : Nat} (ih : NoOccClaim S V x fuel) :
+    ∀ (l : List Nat) (vis vis' : HashSet Nat), FreeV S x vis → noOccList S V x fuel vis l = some vis' →
+      FreeV S x vis' ∧ ∀ n ∈ l, ∃ t, S.term? n = some t ∧ Indep (fun y => x.contains y = true) t := by
+  intro l
+  induction l with
+  | nil => intro vis vis' hv h; simp only [noOccList, Option.some.injEq] at h; subst h; exact ⟨hv, by simp⟩
+  | cons n l ihl =>
+    intro vis vis' hv h
+    simp only [noOccList] at h
+    split at h
+    · next vis1 h1 =>
+      obtain ⟨hv1, hn⟩ := ih _ _ _ hv h1
+      obtain ⟨hv2, hl⟩ := ihl _ _ hv1 h
+      refine ⟨hv2, fun m hm => ?_⟩
+      simp only [List.mem_cons] at hm
+      rcases hm with rfl | hm
+      · exact hn
+      · exact hl m hm
+    · simp at h
+
+/-- No symbol of x in the cone of n, read through the view: n's term does
+not depend on them. -/
+theorem noOcc_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (x : HashSet Sym) :
+    ∀ fuel, NoOccClaim S V x fuel := by
+  intro fuel
+  induction fuel with
+  | zero => intro vis vis' n _ h; unfold noOcc at h; simp at h
+  | succ fuel ih =>
+    intro vis vis' n hv h
+    unfold noOcc at h
+    split at h
+    · next hc => simp only [Option.some.injEq] at h; subst h; exact ⟨hv, hv n hc⟩
+    · split at h
+      · simp at h
+      · next e he =>
+        split at h
+        · simp at h
+        · next hsym =>
+          split at h
+          · next vis1 h1 =>
+            simp only [Option.some.injEq] at h; subst h
+            obtain ⟨hv1, hargs⟩ := noOccList_ok ih _ _ _ hv h1
+            have hind : Indep (fun y => x.contains y = true) e.term := by
+              have hall := hS.args he
+              rcases hte : e.term with ⟨o, s, ts⟩
+              rw [hte] at hall hsym
+              refine Indep.node (fun nm ho hm => hsym ?_) fun t ht => ?_
+              · subst ho; simp [symIn, atomSym?, hm]
+              · obtain ⟨m, hm, hmt⟩ := hall.mem_right ht
+                obtain ⟨t', ht', hi⟩ := hargs m hm
+                rw [hmt] at ht'; cases ht'; exact hi
+            obtain ⟨tn, htn, eq⟩ := rd_eqN' hV he
+            have hn : Indep (fun y => x.contains y = true) tn := hind.ofEqT eq
+            refine ⟨fun m hm => ?_, tn, htn, hn⟩
+            rw [HashSet.contains_insert] at hm
+            simp only [Bool.or_eq_true, beq_iff_eq] at hm
+            rcases hm with rfl | hm
+            · exact ⟨tn, htn, hn⟩
+            · exact hv1 m hm
+          · simp at h
+
+theorem Indep.nil {t : Term} : Indep (· ∈ ([] : List Sym)) t := by
+  intro I atom hag
+  have e : atom = I.atom := funext fun n => funext fun s => hag n s (by simp)
+  subst e; rfl
+
+theorem hiddenOk_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {qs : List (Nat × Nat)}
+    {qx : List (List Sym)} (h : hiddenOk S V qs qx = true) :
+    ∃ O, XsOk O 0 qx ∧ RootsOk S O 0 qs ∧
+      ∀ y ∈ qs.map (·.2), ∀ t, S.term? y = some t → Indep (· ∈ qx.flatten) t := by
+  unfold hiddenOk at h
+  simp only [Bool.or_eq_true] at h
+  rcases h with h | h
+  · refine ⟨{}, XsOk.empty _ 0 qx h, RootsOk.empty S 0 qs, fun _ _ t _ => ?_⟩
+    have hf : qx.flatten = [] := by
+      simp only [List.all_eq_true, List.isEmpty_iff] at h
+      exact List.flatten_eq_nil_iff.mpr h
+    rw [hf]; exact Indep.nil
+  · split at h
+    · next O hO =>
+      simp only [Bool.and_eq_true] at h
+      obtain ⟨h1, h2⟩ := h
+      obtain ⟨vis, hvis⟩ := Option.isSome_iff_exists.mp h2
+      obtain ⟨-, hout⟩ := noOccList_ok (noOcc_ok hS hV _ _) _ _ _ (FreeV.empty _ _) hvis
+      refine ⟨O, (owners_ok _ _ _ _ hO).2, rootsOwn_ok hS O _ qs {} 0 (fun _ _ h => by simp at h) h1,
+        fun y hy t ht => ?_⟩
+      obtain ⟨t', ht', hi⟩ := hout y hy
+      rw [ht] at ht'; cases ht'
+      exact hi.mono fun z hz => by simp [HashSet.contains_ofList, hz]
+    · simp at h
+
+theorem XsOk.owned {O : HashMap Sym Nat} {k : Nat} {Xs : List (List Sym)} (hx : XsOk O k Xs) :
+    ∀ y ∈ Xs.flatten, ∃ j, k ≤ j ∧ O[y]? = some j := by
+  induction Xs generalizing k with
+  | nil => intro y hy; simp at hy
+  | cons X Xs ih =>
+    intro y hy
+    simp only [XsOk] at hx
+    simp only [List.flatten_cons, List.mem_append] at hy
+    rcases hy with hy | hy
+    · exact ⟨k, Nat.le_refl _, hx.1 y hy⟩
+    · obtain ⟨j, hj, hy⟩ := ih hx.2 y hy
+      exact ⟨j, by omega, hy⟩
+
+theorem RootsOk.ins {S : Store} {O : HashMap Sym Nat} {k : Nat} {qs : List (Nat × Nat)} {tin : List Term}
+    (hr : RootsOk S O k qs) (ha : All2 (fun x t => S.term? x = some t) (qs.map (·.1)) tin) :
+    ∀ t ∈ tin, ∀ y j, t.hasAtom y = true → O[y]? = some j → k ≤ j := by
+  induction qs generalizing k tin with
+  | nil => cases ha; simp
+  | cons p qs ih =>
+    obtain ⟨a, b⟩ := p
+    simp only [RootsOk] at hr
+    cases ha with
+    | cons ha hrest =>
+      intro t ht y j hy hj
+      simp only [List.mem_cons] at ht
+      rcases ht with rfl | ht
+      · exact Nat.le_of_eq (hr.1 _ ha y j hy hj).symm
+      · have := ih hr.2 hrest t ht y j hy hj; omega
+
+/-- The claim of the roots: each root's drop, composed across the roots
+by the checks at q (inputs: `RootsOk`; outputs: independent of the hidden
+atoms Y, which include every root's). -/
+theorem roots_claim {S : Store} (O : HashMap Sym Nat) (k : Nat) (qs : List (Nat × Nat)) (Xs : List (List Sym))
+    (tin tout : List Term) (Y : List Sym) (hY : ∀ y ∈ Xs.flatten, y ∈ Y)
+    (hi : All2 (fun x t => S.term? x = some t) (qs.map (·.1)) tin)
+    (hw : All2 (fun p X => WeakN S p.1 p.2 X) qs Xs) (hx : XsOk O k Xs) (hr : RootsOk S O k qs)
+    (ho : All2 (fun y u => ∃ t, S.term? y = some t ∧ EqT t u) (qs.map (·.2)) tout)
+    (hout : ∀ u ∈ tout, Indep (· ∈ Y) u) :
+    ClaimW tin tout Xs.flatten := by
+  induction hw generalizing k tin tout with
+  | nil => cases hi; cases ho; exact claimW_nil
+  | cons hw0 hws ih =>
+    rename_i p X qs Xs
+    obtain ⟨a, b⟩ := p
+    cases hi with
+    | cons ha hin =>
+    cases ho with
+    | cons hb hrest =>
+    rename_i ti tin to tout
+    simp only [XsOk] at hx
+    simp only [RootsOk] at hr
+    obtain ⟨ta, tb, ha', hb', e⟩ := hw0
+    obtain ⟨tb2, hb2, eb⟩ := hb
+    simp only at ha' hb' ha hb2
+    rw [ha] at ha'; cases ha'
+    rw [hb2] at hb'; cases hb'
+    simp only [List.flatten_cons]
+    have hY' : ∀ y ∈ Xs.flatten, y ∈ Y := fun y hy => hY y (by simp [List.flatten_cons, hy])
+    refine claimW_cons (WeakT.trans_eq e eb)
+      (ih (k + 1) tin tout hY' hin hx.2 hr.2 hrest fun u hu => hout u (by simp [hu])) ?_ ?_
+    · exact (hout to (by simp)).mono fun y hy => hY y (by simp [List.flatten_cons, hy])
+    · intro t ht
+      apply Indep.ofFree
+      intro y hy
+      cases hty : t.hasAtom y
+      · rfl
+      · have := RootsOk.ins hr.2 hin t ht y k hty (hx.1 y hy); omega
+
 /-- Soundness of the checker. If `check` accepts an elaborated log against
-the term files `F` (as `Terms.read` reads them), and the class procedures
-`P` are sound, then the files' terms (`Sem.ofFile`) are well-sorted and
-the input file is equivalent to the output file under every
-interpretation. -/
-theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep))
+the term files `F` (as `Terms.read` reads them), the class procedures `P`
+are sound and so is the w step's check (`DropSound`, proved in
+`V/Drop.lean`), then the files' terms (`Sem.ofFile`) are well-sorted and
+the input file is equivalent to the output file up to the hidden atoms
+(`ClaimUpTo`; equivalence when none is hidden, `claim_of_claimUpTo`). -/
+theorem check_sound_of (P : Procs) (hP : P.Sound) (hD : DropSound) (F : Terms.Files) (byRef : Bool)
+    (log : Array (Nat × EStep))
     (r : Result) (h : check P F byRef log = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout := by
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden := by
   unfold check at h
   simp only [hin, hout, bind, Except.bind, pure, Except.pure] at h
   split at h
@@ -1178,11 +1701,11 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) 
   · simp at h
   next c hc =>
   have h0 : Inv ({ store := if byRef = true then FI else ∅ } : CS) := by
-    refine ⟨?_, FactsOk.empty _, MemoOk.empty _, by simp⟩
+    refine ⟨?_, FactsOk.empty _, MemoOk.empty _, .nil⟩
     cases byRef
     · exact StoreOk.empty
     · exact hFIok
-  obtain ⟨hinv, hsub⟩ := steps_ok hP h0 hc
+  obtain ⟨hinv, hsub⟩ := steps_ok hP hD h0 hc
   split at h
   · simp at h
   -- the output binding, common to both inputs
@@ -1195,10 +1718,18 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) 
       obtain ⟨t, ht1, ht2⟩ := h1; rw [ht2] at h2; cases h2; exact ht1) hall hrout
   have hfin : All2 (fun x t => c.store.term? x = some t) (c.qs.map (·.1)) tin →
       ¬ ((teqList c.store FO (FO.size + 1) ∅ (c.qs.map (·.2)) F.outRoots.toList).isNone = true) →
-      Claim tin tout := by
-    intro hi ho I
-    have hq := all2_of_pairs hinv.qs
-    rw [meaning_eq (all2_eqT hi (hbout ho) hq) I]
+      ¬ ((!hiddenOk c.store {} c.qs c.qx) = true) →
+      ClaimUpTo tin tout c.qx.flatten := by
+    intro hi ho hh
+    obtain ⟨O, hx, hr, hof⟩ := hiddenOk_ok hinv.store (ViewOk.empty _) (by simpa using hh)
+    -- the output roots are independent of the hidden atoms (`hiddenOk`):
+    -- load-bearing for the claim
+    have hout : ∀ u ∈ tout, Indep (· ∈ c.qx.flatten) u := by
+      intro u hu
+      obtain ⟨y, hy, hyu⟩ := (hbout ho).mem_right hu
+      exact hof y hy u hyu
+    exact claimUpTo_of_claimW (roots_claim O 0 c.qs c.qx tin tout c.qx.flatten (fun _ h => h) hi
+      hinv.qs hx hr ((hbout ho).imp fun _ u h => ⟨u, h, EqT.refl u⟩) hout) hout
   split at h
   · -- by reference: q's input roots are the file's roots
     next hbr =>
@@ -1210,7 +1741,11 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) 
     split at h
     · simp at h
     next ho =>
-    refine hfin ?_ ho
+    split at h
+    · simp at h
+    next hh =>
+    simp only [Except.ok.injEq] at h; subst h
+    refine hfin ?_ ho hh
     rw [hids']
     simp only [ite_true] at hsub
     exact hrin.imp fun _ _ h => hsub.term? h
@@ -1220,18 +1755,14 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) 
     split at h
     · simp at h
     next ho =>
-    refine hfin ?_ ho
+    split at h
+    · simp at h
+    next hh =>
+    simp only [Except.ok.injEq] at h; subst h
+    refine hfin ?_ ho hh
     obtain ⟨m, hm⟩ := some_of_not_none hi
     obtain ⟨-, hall⟩ := teqList_ok (teq_ok hinv.store hFIok _) _ _ _ _ (MemoT.empty _ _) hm
     exact All2.trans (fun _ _ _ (h1 : SameT c.store FI _ _) (h2 : FI.term? _ = some _) => by
       obtain ⟨t, ht1, ht2⟩ := h1; rw [ht2] at h2; cases h2; exact ht1) hall hrin
-
-/-- Without class procedures (`Procs.none`: every class step rejected)
-the theorem has no hypothesis. -/
-theorem check_sound_none (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep)) (r : Result)
-    (h : check Procs.none F byRef log = .ok r) (tin tout : TermFile)
-    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
-  check_sound Procs.none Procs.none_sound F byRef log r h tin tout hin hout
 
 end ArenaReplay.V

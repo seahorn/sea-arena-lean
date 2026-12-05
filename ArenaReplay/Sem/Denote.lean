@@ -218,4 +218,13 @@ one truth value under every interpretation. -/
 def Claim (input output : TermFile) : Prop :=
   ∀ I : Interp, meaning I input = true ↔ meaning I output = true
 
+/-- The claim of a certificate with drops (docs/Format.md, the `w` step):
+output <=> exists X . input, X a list of atoms (name, sort). Under every
+interpretation I, the output holds iff the input holds under some
+interpretation that agrees with I on every atom outside X (the same
+carrier and functions). With X empty it is `Claim`. -/
+def ClaimUpTo (input output : TermFile) (X : List (String × Srt)) : Prop :=
+  ∀ I : Interp, meaning I output = true ↔ ∃ atom : String → (s : Srt) → s.Val I.U,
+    (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ meaning { I with atom := atom } input = true
+
 end ArenaReplay.Sem

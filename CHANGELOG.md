@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Batch subst: class `subst` with `adv` [k_1 .. k_m], m >= 2, hypotheses
+  read from b in witness order (`batch_sound`, part of `subst_sound`).
+- drop-def: the `w` step (one definition, or a list in elaborated logs)
+  replaces definitions by `true` at positive positions; the claim of a
+  log with drops is `ClaimUpTo` (output <=> exists hidden . input), and
+  `V.check_sound` now concludes `ClaimUpTo tin tout r.hidden` (`Claim`
+  when nothing is hidden, `check_sound_claim`). New kinds `w.shape`,
+  `w.def`, `w.occurs`, `w.polarity`, `w.used`, `w.phase`, `q.hidden`
+  (arena log) and `w.walk` (`sea-arena-vcheck`); `hidden:` output line.
+- The direct path (`sea-arena-vcheck --arena`) checks batch subst and `w`
+  steps; `V.checkD_sound` concludes `ClaimUpTo tin tout r.hidden`
+  (`checkD_sound_claim`: `Claim` when nothing is hidden).
 - Class `slice` decides Boolean sides too: `true`, `false` or equations
   with a constant side, read bit by bit as literals on the other side's
   segments (e.g. `extract(63, 1, sign_extend(v)) = 0` to
