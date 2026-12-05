@@ -294,16 +294,53 @@ store's size + 1).
 
 ### slice (`V/Slice.lean`, `slice_sound : ClassSound sliceProc`)
 
-As arena-check.py's `check_slice` / `segments` / `seg_cut` / `seg_norm`
+Bit-vector sides (`sliceSeg`): as arena-check.py's `check_slice` / `segments` / `seg_cut` / `seg_norm`
 on the view: a node read is a list of segments, most significant first:
 `k w v` (a constant, `v : BitVec w`) or `t n hi lo` (bits hi..lo of node
 n). A numeral is a constant; concat is its arguments' lists in order;
 extract hi..lo cuts its argument's list (`cut`); zero_extend puts a zero
 constant in front; sign_extend puts w - wx copies of the argument's top
 bit in front; any other node of sort bv w is `t n (w-1) 0`. Lists are
-normalized (`norm`: adjacent constants merge by `++`, adjacent slices of
-one node with contiguous bits merge). The sides are equal when their
+normalized (`norm`: a constant of width 0, from an extension by 0, is
+dropped; adjacent constants merge by `++`, adjacent slices of one node
+with contiguous bits merge). The sides are equal when their
 lists are.
+
+Boolean sides (`sliceEq`, arena-check.py `check_slice` on sides of sort
+bool). Each side is read (`eqSide`) as false or as a set of literals
+(n, j, v), "bit j of node n is v" (the reference names the class of n):
+
+- `true` (in the reference: a node whose class has the constant true) is
+  the empty set; `false` is false;
+- `=` of two bit-vectors x and y of width w (read through the view): T is
+  y when the segment list of y has only constants, else x when that of x
+  has; S is the other side. Neither: the class rejects the step. For each
+  bit i < w, with t the bit i of T: a constant bit of S other than t
+  makes the side false; bit j of a slice of node n in S gives the literal
+  (n, j, t). When the literals include (n, j, false) and (n, j, true) (a
+  sign_extend copies a bit), the side is false; else it is the set of
+  its literals;
+- any other node: the class rejects the step.
+
+The step holds when both sides are false or both have the same set of
+literals (repeats do not matter). Examples: `extract(63, 1,
+sign_extend(v)) = 0`, v of width 32, has the literals (v, j, 0), j =
+1..31, as `extract(31, 1, v) = 0`; `zero_extend(v) = 256`, v of width 8,
+is false (bit 8 of the extension is 0); `sign_extend(v) = 128`, v of width
+8 and the result of width 16, is false (bit 7 of v is required 1, its
+copies 0).
+
+The bits come from the segment lists (`bitAt`: a constant bit, or bit j of
+node n; `bitAt_ev`: its value is `bits`), so by `segs_ok` an equation
+holds iff every bit of S equals T's (`bv_eq_iff`), iff every literal
+holds (`eqLits_ok`), and a constant mismatch or two opposite literals
+make it false (`conflict_ok`, `eqRes_ok`). `bitAt` walks the segment
+list per bit and `conflict` and `EqV.same` compare literal lists pairwise:
+quadratic in the width, which matters only for very wide extensions. `eqSide_ok`: the reading is
+the side's meaning; `EqV.same_ok`: two false sides, or two sides with one
+set of literals, have one truth value (`sliceEq_sound`). `slice_sound`
+is the disjunction of `sliceSeg_sound` (bit-vector sides) and
+`sliceEq_sound`.
 
 The meaning of a list is its bit function (`bits`, from the low end);
 `segs_ok` proves that a node's list has the node's width and, under

@@ -414,7 +414,10 @@ docs/Proof.md and then a SAT fallback within its conflict limit.
 - `lin`: linear forms mod 2^w through `bvadd`, `bvsub`, `bvneg` and
   `bvmul` by a numeral; for an equation, its value or an equation with
   the same form.
-- `slice`: segment lists through `concat`, `extract` and the extensions.
+- `slice`: segment lists through `concat`, `extract` and the extensions;
+  for Boolean sides, each `true`, `false` or an equation with a constant
+  side, read bit by bit as literals on the bits of the other side
+  (docs/Proof.md, slice).
 - `bool`: Boolean reasoning over the atoms of both sides, with the push
   of an equation into an `ite`.
 - `subst`: and(a_1..a_n) = and(b_1..b_n) by substitution of the defining

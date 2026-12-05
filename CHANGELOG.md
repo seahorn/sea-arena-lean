@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Class `slice` decides Boolean sides too: `true`, `false` or equations
+  with a constant side, read bit by bit as literals on the other side's
+  segments (e.g. `extract(63, 1, sign_extend(v)) = 0` to
+  `extract(31, 1, v) = 0`, or to false); `slice_sound` covers them.
 - `sea-arena-solve`: root conjuncts `x = t` whose atom `x` nothing else
   reads are not encoded, and a model gets `x` from `t` (`--free-defs`);
   the CNF is simplified by units and equivalent literals, each step

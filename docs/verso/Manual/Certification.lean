@@ -212,7 +212,13 @@ _Theorems._
 _What it decides._ The procedure reads each side as a list of segments,
 most significant first: constants, and bit ranges `n[hi:lo]` of other
 nodes. It reads through `concat`, `extract`, `zero_extend` and
-`sign_extend`, merges adjacent pieces, and compares the lists.
+`sign_extend`, merges adjacent pieces, and compares the lists. Boolean
+sides are `true`, `false` or equations with a constant side; an equation is
+read bit by bit through the other side's segments as literals "bit j of
+node n is v" (or false, at a constant bit that differs or a bit required
+both 0 and 1), and the two sides must both be false or have one set of
+literals: {term}`extract(63, 1, sign_extend(v)) = 0` becomes
+{term}`extract(31, 1, v) = 0`.
 
 _Example._ The low byte of {term}`concat(x, y)` is `y`.
 

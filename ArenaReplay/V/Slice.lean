@@ -13,8 +13,12 @@ sign_extend; any other node is the slice of all its bits. Adjacent
 constants merge, adjacent slices of one node with contiguous bits merge.
 The meaning of a list is the bit function `bits`; `segs_ok` proves that
 the list of a node has the node's width and its bits.
+
+Boolean sides (`sliceEq`): each is `true`, `false` or an equation S = T
+with T's list all constant, read bit by bit as literals on the bits of S
+(section "Equations against a constant"); `slice_sound` covers both.
 -/
-import ArenaReplay.V.Sound
+import ArenaReplay.V.Cmp
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std
@@ -44,8 +48,8 @@ def bits (G : Nat → Nat → Bool) : List Seg → Nat → Bool
   | [], _ => false
   | g :: r, i => if i < segsW r then bits G r i else g.bit G (i - segsW r)
 
-/-- seg_norm, one segment: g in front of a normalized list. -/
-def push (g : Seg) : List Seg → List Seg
+/-- seg_norm, one segment of positive width: g in front of a normalized list. -/
+def push1 (g : Seg) : List Seg → List Seg
   | [] => [g]
   | h :: r => match g, h with
     | .k w1 v1, .k w2 v2 => .k (w1 + w2) (v1 ++ v2) :: r
@@ -53,7 +57,14 @@ def push (g : Seg) : List Seg → List Seg
       if n1 = n2 ∧ lo1 = hi2 + 1 ∧ lo1 ≤ hi1 ∧ lo2 ≤ hi2 then .t n1 hi1 lo2 :: r else g :: h :: r
     | _, _ => g :: h :: r
 
-/-- seg_norm: adjacent constants merge; adjacent slices of one node with
+/-- seg_norm, one segment: a constant of width 0 (an extension by 0) is
+dropped, as it holds no bits. -/
+def push (g : Seg) (l : List Seg) : List Seg :=
+  match g with
+  | .k 0 _ => l
+  | _ => push1 g l
+
+/-- seg_norm: zero-width constants are dropped; adjacent constants merge; adjacent slices of one node with
 contiguous bits merge. -/
 def norm (l : List Seg) : List Seg := l.foldr push []
 
@@ -117,16 +128,16 @@ theorem bits_append (l l' : List Seg) (i : Nat) :
       · simp only [h2, if_false, show ¬ i < segsW r + segsW l' by omega]
         congr 1; omega
 
-theorem push_ok (g : Seg) (l : List Seg) :
-    segsW (push g l) = segsW (g :: l) ∧ ∀ i, bits G (push g l) i = bits G (g :: l) i := by
+theorem push1_ok (g : Seg) (l : List Seg) :
+    segsW (push1 g l) = segsW (g :: l) ∧ ∀ i, bits G (push1 g l) i = bits G (g :: l) i := by
   cases l with
-  | nil => simp [push]
+  | nil => simp [push1]
   | cons h r =>
     cases g with
     | k w1 v1 =>
       cases h with
       | k w2 v2 =>
-        simp only [push]
+        simp only [push1]
         refine ⟨by simp [segsW, Seg.w]; omega, fun i => ?_⟩
         simp only [bits, segsW, Seg.w, Seg.bit, BitVec.getLsbD_append]
         by_cases h1 : i < segsW r
@@ -136,12 +147,12 @@ theorem push_ok (g : Seg) (l : List Seg) :
           · simp [h2, show i - segsW r < w2 by omega]
           · simp only [h2, if_false, show ¬ i - segsW r < w2 by omega]
             congr 1; omega
-      | t => simp [push]
+      | t => simp [push1]
     | t n1 hi1 lo1 =>
       cases h with
-      | k => simp [push]
+      | k => simp [push1]
       | t n2 hi2 lo2 =>
-        simp only [push]
+        simp only [push1]
         split
         · next hc =>
           obtain ⟨rfl, rfl, h1, h2⟩ := hc
@@ -160,6 +171,18 @@ theorem push_ok (g : Seg) (l : List Seg) :
               have e2 : hi2 + 1 + (i - (hi2 - lo2 + 1 + segsW r)) = lo2 + (i - segsW r) := by omega
               simp only [e1, e2]
         · exact ⟨rfl, fun _ => rfl⟩
+
+theorem push_ok (g : Seg) (l : List Seg) :
+    segsW (push g l) = segsW (g :: l) ∧ ∀ i, bits G (push g l) i = bits G (g :: l) i := by
+  match g with
+  | .k 0 v =>
+    refine ⟨by simp [push, segsW, Seg.w], fun i => ?_⟩
+    simp only [push, bits]
+    split
+    · rfl
+    · rw [bits_ge G l i (by omega)]; simp [Seg.bit]
+  | .k (w + 1) v => exact push1_ok G _ l
+  | .t n hi lo => exact push1_ok G _ l
 
 theorem norm_ok (l : List Seg) : segsW (norm l) = segsW l ∧ ∀ i, bits G (norm l) i = bits G l i := by
   induction l with
@@ -293,8 +316,8 @@ def segs : Nat → SMemo → Nat → Option (List Seg × SMemo)
           | none => none
         | _ => none
 
-/-- The class slice: a and b (read) have one segment list. -/
-def sliceProc (x : ClassIn) : Bool :=
+/-- The class slice, bit-vector sides: a and b (read) have one segment list. -/
+def sliceSeg (x : ClassIn) : Bool :=
   let a := rd x.view x.a
   let b := rd x.view x.b
   let fuel := x.store.size + 1
@@ -661,13 +684,13 @@ theorem segs_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) :
           · simp at h
         · simp at h
 
-/-- The class slice is sound. -/
-theorem slice_sound : ClassSound sliceProc := by
+/-- The class slice on bit-vector sides is sound. -/
+theorem sliceSeg_sound : ClassSound sliceSeg := by
   intro x hS _ hV _ hab h
   obtain ⟨ea, eb, ha, hb, hsab⟩ := hab
   obtain ⟨ta', hta', hea⟩ := rd_ok hV (term?_of ha)
   obtain ⟨tb', htb', heb⟩ := rd_ok hV (term?_of hb)
-  simp only [sliceProc] at h
+  simp only [sliceSeg] at h
   split at h
   · next sa memo hsa =>
     split at h
@@ -690,5 +713,330 @@ theorem slice_sound : ClassSound sliceProc := by
       exact congrArg _ hx
     · simp at h
   · simp at h
+
+
+/-! ## Equations against a constant
+
+A Boolean side is `true`, `false` or an equation S = T of bit-vectors
+whose one side T (y first, else x) has a segment list of constants only.
+The equation is read bit by bit through the segments of S: a constant bit
+of S other than T's bit makes it false; a bit j of a node n in S is the
+literal (n, j, T's bit). The literals of one node bit required 0 and 1
+make it false (a sign_extend copies a bit). `true` is no literal. The
+equation holds iff its literals hold, so sides with one set of literals
+are equal, and so are two false sides. -/
+
+/-- A bit of a segment list: a constant, or bit j of node n. -/
+inductive SBit where
+  | c (b : Bool)
+  | r (n j : Nat)
+
+def SBit.ev (G : Nat → Nat → Bool) : SBit → Bool
+  | .c b => b
+  | .r n j => G n j
+
+def Seg.bitAt : Seg → Nat → SBit
+  | .k _ v, j => .c (v.getLsbD j)
+  | .t n hi lo, j => if j < hi - lo + 1 then .r n (lo + j) else .c false
+
+/-- Bit i of a segment list, as `bits` reads it. Linear in the list per
+bit, as `conflict` and `EqV.same` are quadratic in the literals: costly
+only for very wide extensions. -/
+def bitAt : List Seg → Nat → SBit
+  | [], _ => .c false
+  | g :: r, i => if i < segsW r then bitAt r i else g.bitAt (i - segsW r)
+
+def Seg.isK : Seg → Bool
+  | .k _ _ => true
+  | .t _ _ _ => false
+
+/-- A literal (n, j, v): bit j of node n is v. -/
+abbrev Lit := Nat × Nat × Bool
+
+def Lit.holds (G : Nat → Nat → Bool) (x : Lit) : Prop := G x.1 x.2.1 = x.2.2
+
+/-- Bit b of S required to be v: no literal (some none), a literal, or
+none when b is a constant other than v. -/
+def bitLit (b : SBit) (v : Bool) : Option (Option Lit) :=
+  match b with
+  | .c c => if c = v then some none else none
+  | .r n j => some (some (n, j, v))
+
+/-- The literals of bits 0..k-1 of S (segments s) against the bits tb of
+T; none when a constant bit differs. -/
+def eqLits (s : List Seg) (tb : Nat → Bool) : Nat → Option (List Lit)
+  | 0 => some []
+  | k + 1 => match eqLits s tb k, bitLit (bitAt s k) (tb k) with
+    | some l, some none => some l
+    | some l, some (some x) => some (x :: l)
+    | _, _ => none
+
+/-- Two literals of one node bit with both values. -/
+def conflict (l : List Lit) : Bool := l.any fun x => l.contains (x.1, x.2.1, !x.2.2)
+
+/-- An equation's reading: false, or its literals. -/
+inductive EqV where
+  | fls
+  | lits (l : List Lit)
+
+/-- S = T read through the segments s of S, t of T (constants only). -/
+def eqRes (s t : List Seg) : EqV :=
+  match eqLits s (bits (fun _ _ => false) t) (segsW t) with
+  | none => .fls
+  | some l => if conflict l then .fls else .lits l
+
+/-- A read Boolean node: `true`, `false` or S = T with T constant. -/
+def eqSide (S : Store) (V : View) (n : Nat) : Option EqV :=
+  match S[n]? with
+  | none => none
+  | some e => match e.term.op, e.args.toList with
+    | .true_, _ => some (.lits [])
+    | .false_, _ => some .fls
+    | .eq, [x, y] =>
+      let fuel := S.size + 1
+      match segs S V fuel {} (rd V x) with
+      | some (sx, memo) =>
+        match segs S V fuel memo (rd V y) with
+        | some (sy, _) =>
+          if sy.all Seg.isK then some (eqRes sx sy)
+          else if sx.all Seg.isK then some (eqRes sy sx) else none
+        | none => none
+      | none => none
+    | _, _ => none
+
+/-- Two readings decide one truth: both false, or one set of literals. -/
+def EqV.same : EqV → EqV → Bool
+  | .fls, .fls => true
+  | .lits la, .lits lb => la.all (lb.contains ·) && lb.all (la.contains ·)
+  | _, _ => false
+
+/-- The class slice, Boolean sides: a and b (read) are `true`, `false` or
+equations against a constant, with one reading. -/
+def sliceEq (x : ClassIn) : Bool :=
+  match eqSide x.store x.view (rd x.view x.a), eqSide x.store x.view (rd x.view x.b) with
+  | some ra, some rb => ra.same rb
+  | _, _ => false
+
+/-- The class slice (arena-check.py `check_slice`). -/
+def sliceProc (x : ClassIn) : Bool := sliceSeg x || sliceEq x
+
+/-! ### Soundness of the equations -/
+
+theorem bitAt_ev (G : Nat → Nat → Bool) (l : List Seg) (i : Nat) : (bitAt l i).ev G = bits G l i := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons g r ih =>
+    simp only [bitAt, bits]
+    split
+    · exact ih i
+    · cases g with
+      | k w v => rfl
+      | t n hi lo =>
+        simp only [Seg.bitAt, Seg.bit]
+        split <;> simp [SBit.ev, *]
+
+theorem bits_k (G G' : Nat → Nat → Bool) (l : List Seg) (h : l.all Seg.isK = true) (i : Nat) :
+    bits G l i = bits G' l i := by
+  induction l generalizing i with
+  | nil => rfl
+  | cons g r ih =>
+    simp only [List.all_cons, Bool.and_eq_true] at h
+    simp only [bits]
+    split
+    · exact ih h.2 i
+    · cases g with
+      | k w v => rfl
+      | t => simp [Seg.isK] at h
+
+theorem eqLits_ok (G : Nat → Nat → Bool) (s : List Seg) (tb : Nat → Bool) :
+    ∀ k, (eqLits s tb k = none → ¬ ∀ i < k, bits G s i = tb i) ∧
+      ∀ l, eqLits s tb k = some l → ((∀ i < k, bits G s i = tb i) ↔ ∀ x ∈ l, x.holds G) := by
+  intro k
+  induction k with
+  | zero => simp [eqLits]
+  | succ k ih =>
+    obtain ⟨ih1, ih2⟩ := ih
+    have hsplit : (∀ i < k + 1, bits G s i = tb i) ↔ (∀ i < k, bits G s i = tb i) ∧ (bitAt s k).ev G = tb k := by
+      rw [bitAt_ev]
+      exact ⟨fun h => ⟨fun i hi => h i (by omega), h k (by omega)⟩,
+       fun ⟨h1, h2⟩ i hi => if hik : i < k then h1 i hik else by rw [show i = k by omega]; exact h2⟩
+    simp only [eqLits]
+    cases hk : eqLits s tb k with
+    | none =>
+      refine ⟨fun _ h => ih1 hk (hsplit.mp h).1, fun l h => ?_⟩
+      simp at h
+    | some l =>
+      rw [hsplit, ih2 l hk]
+      cases hb : bitAt s k with
+      | c c =>
+        simp only [bitLit, SBit.ev]
+        by_cases hc : c = tb k
+        · simp [hc]
+        · simp [hc]
+      | r n j =>
+        simp only [bitLit, SBit.ev]
+        refine ⟨fun h => by simp at h, fun l' h => ?_⟩
+        simp only [Option.some.injEq] at h; subst h
+        rw [List.forall_mem_cons]
+        exact and_comm
+
+theorem conflict_ok (G : Nat → Nat → Bool) (l : List Lit) (h : conflict l = true) : ¬ ∀ x ∈ l, x.holds G := by
+  intro hall
+  simp only [conflict, List.any_eq_true, List.contains_iff_mem] at h
+  obtain ⟨x, hx, hx'⟩ := h
+  have h1 := hall x hx
+  have h2 := hall _ hx'
+  simp only [Lit.holds] at h1 h2
+  rw [h1] at h2
+  exact absurd h2 (by cases x.2.2 <;> decide)
+
+/-- The meaning of an equation's reading for P, the equation's truth. -/
+def EqV.ok (G : Nat → Nat → Bool) (P : Prop) : EqV → Prop
+  | .fls => ¬ P
+  | .lits l => P ↔ ∀ x ∈ l, x.holds G
+
+theorem eqRes_ok (G : Nat → Nat → Bool) (s t : List Seg) (ht : t.all Seg.isK = true) :
+    (eqRes s t).ok G (∀ i < segsW t, bits G s i = bits G t i) := by
+  have hT : ∀ i, bits G t i = bits (fun _ _ => false) t i := bits_k G _ t ht
+  simp only [hT]
+  obtain ⟨h1, h2⟩ := eqLits_ok G s (bits (fun _ _ => false) t) (segsW t)
+  unfold eqRes
+  split
+  · next hn => exact h1 hn
+  · next l hl =>
+    split
+    · next hc => simp only [EqV.ok]; rw [h2 l hl]; exact conflict_ok G l hc
+    · exact h2 l hl
+
+theorem eqV_iff {G : Nat → Nat → Bool} {P Q : Prop} (h : P ↔ Q) (r : EqV) (hq : r.ok G Q) : r.ok G P := by
+  cases r with
+  | fls => exact fun hp => hq (h.mp hp)
+  | lits l => exact h.trans hq
+
+theorem eq_bv {U : Type} [Inhabited U] [DecidableEq U] {w : Nat} (X Y : BitVec w) :
+    Sem.boolOp .eq [(⟨.bv w, X⟩ : Arg U), ⟨.bv w, Y⟩] = decide (X = Y) := by
+  simp [Sem.boolOp, Arg.beq]
+  exact Iff.rfl
+
+theorem bv_eq_iff {w : Nat} (X Y : BitVec w) {G : Nat → Nat → Bool} {s t : List Seg}
+    (hs : ∀ i, bits G s i = X.getLsbD i) (ht : ∀ i, bits G t i = Y.getLsbD i) (hw : segsW t = w) :
+    decide (X = Y) = true ↔ ∀ i < segsW t, bits G s i = bits G t i := by
+  rw [hw, decide_eq_true_iff]
+  constructor
+  · rintro rfl i _; rw [hs, ht]
+  · intro h; exact BitVec.eq_of_getLsbD_eq fun i hi => by rw [← hs, ← ht]; exact h i hi
+
+section
+variable {S : Store} {V : View}
+
+/-- A read operand's segments: its width and bits. -/
+theorem seg_val (hV : ViewOk S V) {x : Nat} {s : List Seg} (h : SegOk S (rd V x) s) :
+    ∃ w, (tm S x).srt = .bv w ∧ segsW s = w ∧
+      ∀ I i, bits (nbit S I) s i = (Arg.bv w (val I (tm S x))).getLsbD i := by
+  obtain ⟨t, w, ht, hs, hw, hb⟩ := h
+  refine ⟨w, ?_, hw, fun I i => ?_⟩
+  · rw [← rd_srt hV, tm_of ht, hs]
+  · rw [hb, ← tm_of ht, rd_val hV]
+
+/-- A read Boolean side's reading is its meaning. -/
+theorem eqSide_ok (hS : StoreOk S) (hV : ViewOk S V) {n : Nat} {r : EqV} (h : eqSide S V n = some r) :
+    ∃ e, S[n]? = some e ∧ e.term.srt = .bool ∧ ∀ I, r.ok (nbit S I) (Arg.bool (val I e.term) = true) := by
+  unfold eqSide at h
+  split at h
+  · simp at h
+  · next e he =>
+    have hwf := wf_of hS he
+    split at h
+    · next hop =>
+      simp only [Option.some.injEq] at h; subst h
+      rcases hte : e.term with ⟨o, srt, ts⟩
+      rw [hte] at hwf hop; simp only [Term.op] at hop; subst hop
+      have hok := opOk_of_wf hwf
+      simp only [opOk, Bool.and_eq_true, beq_iff_eq] at hok
+      obtain ⟨-, rfl, -⟩ := hok
+      refine ⟨e, he, hte ▸ rfl, fun I => ?_⟩
+      rw [hte, val_node]; simp [EqV.ok, Sem.evalOp, Sem.boolOp, Arg.bool, Arg.as]
+    · next hop =>
+      simp only [Option.some.injEq] at h; subst h
+      rcases hte : e.term with ⟨o, srt, ts⟩
+      rw [hte] at hwf hop; simp only [Term.op] at hop; subst hop
+      have hok := opOk_of_wf hwf
+      simp only [opOk, Bool.and_eq_true, beq_iff_eq] at hok
+      obtain ⟨-, rfl, -⟩ := hok
+      refine ⟨e, he, hte ▸ rfl, fun I => ?_⟩
+      rw [hte, val_node]; simp [EqV.ok, Sem.evalOp, Sem.boolOp, Arg.bool, Arg.as]
+    · next x y hop hargs =>
+      obtain ⟨hsb, -, -, hxy, hval⟩ := cmp_node hS he (by rw [hop]; rfl) hargs
+      refine ⟨e, he, hsb, fun I => ?_⟩
+      rw [hval I, hop]
+      dsimp only at h
+      split at h
+      · next sx memo hsx =>
+        split at h
+        · next sy _ hsy =>
+          obtain ⟨hm1, okx⟩ := segs_ok hS hV _ _ _ _ _ (fun n r hn => by simp at hn) hsx
+          obtain ⟨-, oky⟩ := segs_ok hS hV _ _ _ _ _ hm1 hsy
+          obtain ⟨wx, hwx, hsx', hbx⟩ := seg_val hV okx
+          obtain ⟨wy, hwy, hsy', hby⟩ := seg_val hV oky
+          have hw : wx = wy := by rw [hxy, hwy] at hwx; cases hwx; rfl
+          subst hw
+          rw [tm_bv (I := I) hwy, tm_bv (I := I) (hxy.trans hwy), eq_bv]
+          split at h
+          · next hk =>
+            simp only [Option.some.injEq] at h; subst h
+            exact eqV_iff (bv_eq_iff _ _ (hbx I) (hby I) hsy') _ (eqRes_ok _ sx sy hk)
+          · split at h
+            · next hk =>
+              simp only [Option.some.injEq] at h; subst h
+              refine eqV_iff ?_ _ (eqRes_ok _ sy sx hk)
+              rw [decide_eq_decide.mpr eq_comm]
+              exact bv_eq_iff _ _ (hby I) (hbx I) hsx'
+            · simp at h
+        · simp at h
+      · simp at h
+    · simp at h
+end
+
+theorem EqV.same_ok {G : Nat → Nat → Bool} {ba bb : Bool} {ra rb : EqV} (ha : ra.ok G (ba = true))
+    (hb : rb.ok G (bb = true)) (h : ra.same rb = true) : ba = bb := by
+  cases ra with
+  | fls =>
+    cases rb with
+    | fls => simp only [EqV.ok, Bool.not_eq_true] at ha hb; rw [ha, hb]
+    | lits => simp [EqV.same] at h
+  | lits la =>
+    cases rb with
+    | fls => simp [EqV.same] at h
+    | lits lb =>
+      simp only [EqV.same, Bool.and_eq_true, List.all_eq_true, List.contains_iff_mem] at h
+      simp only [EqV.ok] at ha hb
+      rw [Bool.eq_iff_iff, ha, hb]
+      exact ⟨fun hx x hm => hx x (h.2 x hm), fun hx x hm => hx x (h.1 x hm)⟩
+
+/-- The class slice on Boolean sides is sound. -/
+theorem sliceEq_sound : ClassSound sliceEq := by
+  intro x hS _ hV _ hab h
+  obtain ⟨ea, eb, ha, hb, -⟩ := hab
+  unfold sliceEq at h
+  split at h
+  · next ra rb hra hrb =>
+    obtain ⟨ea', hea', hsa, oka⟩ := eqSide_ok hS hV hra
+    obtain ⟨eb', heb', hsb, okb⟩ := eqSide_ok hS hV hrb
+    refine ⟨ea.term, eb.term, term?_of ha, term?_of hb, fun I => ?_⟩
+    have va : val I ea.term = val I ea'.term := by
+      rw [← tm_of (term?_of ha), ← rd_val hV, tm_of (term?_of hea')]
+    have vb : val I eb.term = val I eb'.term := by
+      rw [← tm_of (term?_of hb), ← rd_val hV, tm_of (term?_of heb')]
+    rw [va, vb, val_bool hsa, val_bool hsb, EqV.same_ok (oka I) (okb I) h]
+  · simp at h
+
+/-- The class slice is sound: bit-vector sides with one segment list,
+Boolean sides with one reading as equations against constants. -/
+theorem slice_sound : ClassSound sliceProc := by
+  intro x hS hF hV hh hab h
+  simp only [sliceProc, Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact sliceSeg_sound x hS hF hV hh hab h
+  · exact sliceEq_sound x hS hF hV hh hab h
 
 end ArenaReplay.V
