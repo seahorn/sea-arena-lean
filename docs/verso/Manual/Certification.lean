@@ -32,7 +32,9 @@ log, with the class procedures and the SAT fallback. Its theorem:
 
 Read it from the bottom. `checkD` accepted the log (`h`), and the two term
 files convert to terms `tin` and `tout` (`hin`, `hout`). Then both files
-are well-sorted, and `Claim tin tout` holds. The theorem holds for every
+are well-sorted, and `ClaimUpTo tin tout r.hidden` holds: the files are
+equivalent up to the atoms that the log's drops (`w` steps) hide, and
+`Claim tin tout` when none is hidden. The theorem holds for every
 SAT oracle `sat`, since every answer of the oracle is checked, for every
 configuration `cfg` of the command-line flags, and with or without the
 cycle check (`cycle`).
@@ -44,6 +46,18 @@ truth value under every interpretation.
 example (input output : TermFile) :
     Claim input output ↔
       ∀ I : Interp, meaning I input = true ↔ meaning I output = true :=
+  Iff.rfl
+```
+
+When the log has drops (`w` steps), the claim is `ClaimUpTo` with the
+atoms the drops hide: the output holds under an interpretation iff the
+input holds under one that agrees with it outside those atoms.
+
+```lean
+example (input output : TermFile) (X : List (String × Srt)) :
+    ClaimUpTo input output X ↔
+      ∀ I : Interp, (meaning I output = true ↔ ∃ atom, (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧
+        meaning { I with atom := atom } input = true) :=
   Iff.rfl
 ```
 

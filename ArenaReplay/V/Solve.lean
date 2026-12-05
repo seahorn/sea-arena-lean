@@ -705,4 +705,14 @@ theorem unsat_of_claim {tin tout : TermFile} (hc : Claim tin tout) (hu : ∀ I :
     rw [hu I] at this
     exact this.symm
 
+/-- The same with drops (`ClaimUpTo`): the input implies the output, so an
+`unsat` output file gives an unsatisfiable input file. -/
+theorem unsat_of_claimUpTo {tin tout : TermFile} {X : List (String × Srt)} (hc : ClaimUpTo tin tout X)
+    (hu : ∀ I : Interp, meaning I tout = false) (I : Interp) : meaning I tin = false := by
+  cases h : meaning I tin
+  · rfl
+  · have := (hc I).mpr ⟨I.atom, fun _ _ _ => rfl, h⟩
+    rw [hu I] at this
+    exact this.symm
+
 end ArenaReplay.V

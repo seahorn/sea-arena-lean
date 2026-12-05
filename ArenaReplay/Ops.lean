@@ -22,6 +22,13 @@ def maxWidth : Nat := 0x7FFFFFFF
 foreign value; arena-check.py). -/
 @[inline] def known (s : UInt32) : Bool := s <= sOther
 
+/-- An atom name as printed in a `hidden:` line: as is, or in double
+quotes (with `\"` and `\\`) when it holds a blank, a ':' or a quote. -/
+def hiddenName (n : String) : String :=
+  if n.any (fun c => c == ' ' || c == ':' || c == '"' || c == '\\' || c.toNat < 0x20) then
+    "\"" ++ (n.toList.foldl (fun acc c => if c == '"' || c == '\\' then acc.push '\\' |>.push c else acc.push c) "") ++ "\""
+  else n
+
 def sortName (s : UInt32) : String :=
   if s == sBool then "bool" else if isBv s then s!"bv{s}"
   else if s == sOther then "other" else if s == sUnk then "?" else "invalid"

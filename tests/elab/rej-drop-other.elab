@@ -1,0 +1,12 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bool","text":"p","args":[]}
+{"t":"d","id":2,"op":"num","sort":"bv8","val":"0","args":[]}
+{"t":"d","id":3,"op":"num","sort":"bv8","val":"1","args":[]}
+{"t":"d","id":4,"op":"=","sort":"bool","args":[0,2]}
+{"t":"d","id":5,"op":"and","sort":"bool","args":[4,1]}
+{"t":"d","id":6,"op":"true","sort":"bool","args":[]}
+{"t":"d","id":7,"op":"and","sort":"bool","args":[6,1]}
+{"t":"d","id":12,"op":"bvult","sort":"bool","args":[0,3]}
+{"t":"w","a":5,"b":7,"e":4,"var":0}
+{"t":"q","in":[5,12],"out":[7,12],"by":[0,-1]}

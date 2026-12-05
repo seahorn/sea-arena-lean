@@ -260,8 +260,8 @@ log (section 3); `sea-arena-replay` replays it directly.
   carry `"rules"` (a string; the tools here do not replay rule programs
   and do not read it) and the pair `"input"`, `"input-hash"`: both absent
   (or `null`) or both strings ("The input by reference").
-- Every later object is a step, chosen by its `"t"`: `d`, `e`, `x`, `f`
-  or `q`; another `"t"` is `log.format`. A field of the wrong JSON type,
+- Every later object is a step, chosen by its `"t"`: `d`, `e`, `x`, `f`,
+  `w` or `q`; another `"t"` is `log.format`. A field of the wrong JSON type,
   or a missing required field, is `log.format`.
 - Node ids and fact ids are natural numbers, in separate counters. `e`
   and `f` steps share the fact ids.
@@ -274,6 +274,7 @@ log (section 3); `sea-arena-replay` replays it directly.
 | `e` | `id a b rule hints` | `class rid bind adv assume oblige` |
 | `x` | `id` | `into` |
 | `f` | `id atom args ints rule hints class` (must be `lin`) | `rid bind adv assume oblige` |
+| `w` | `a b` and either `e var` or `defs` | `rule` |
 | `q` | `in out` | `assume oblige` |
 
 `args`, `hints`, `in`, `out` and `bind` are lists of natural numbers;
@@ -348,12 +349,57 @@ as `null` is `log.format`, except the header's `input`/`input-hash`.
 - An `f` fact is not an equality: it joins nothing. A class may read the
   `f` facts its hints cite.
 
+`w`: drop-def. It states no equality and has no fact id. Its
+definitions are `e` and `var` (one definition) or `defs`, a nonempty list
+of pairs `[e, var]`; a step has exactly one of the two forms
+(`log.format` otherwise). b is the root a with every occurrence of every
+definition e replaced by a `true` node; each e is `= p q` or `iff p q`
+with p or q its atom node `var`, and t the other side. The output then
+holds b where the input held a, and the claim becomes "the output is
+equivalent to the input with the dropped atoms projected away" (the
+model extension sets each `var` to the value of its t).
+
+- Final phase only: after the first `w` step the log holds only `d`, `w`
+  and `x` steps, then `q`; an `e` or `f` step after it is `w.phase`.
+- Occurrence is by atom symbol: an atom node of the same name and sort
+  as `var`, whichever node it is.
+- Checks, in this order: a, b, e and `var` defined and not killed, and b
+  is a with every occurrence of the definitions replaced by `true`: a
+  parallel walk of the current structures where a pair (u, v) holds when
+  u is a definition and v is `true`, or u and v have one head (operator
+  with parameters, `iff` as `=`) and sort and their arguments hold
+  pairwise (`w.shape`); no earlier `w` step leaves the class of a
+  (`w.shape`: one weak edge out of a class); each `var` is an atom, its e
+  is `=` or `iff` and `var` is one of its arguments (`w.def`); the
+  definitions are distinct nodes and their atoms distinct symbols
+  (`w.def`); no dropped symbol occurs in any t, nor in the cone of a
+  outside the definitions (`w.occurs`); every path from a to a definition is positive
+  (`w.polarity`): the arguments of `and` and `or`, the consequent of
+  `=>` and the branches of `ite` keep the polarity, the argument of `not`
+  and the antecedent of `=>` flip it, and every other position (an `ite`
+  condition, an argument of `=`, `iff`, `xor`, `distinct` or of another
+  operator) makes it mixed; a has no current users (`w.used`).
+- Effect: a weak edge class(a) -> class(b) labelled with the symbol of
+  `var`; no union, no patch.
+
 `q`: the claim; the last step.
 
 - Checks: `in` and `out` of one length, every input root defined
   (`q.shape`); every output root not killed (`q.dead`); `in[i]` and
   `out[i]` in one class (`q.class`). A step after `q` is `log.order`; so
   is a log without `q`.
+- With `w` steps, `in[i]` and `out[i]` are in one class, or the walk from
+  the class of `in[i]` along weak edges reaches the class of `out[i]`
+  without meeting a class twice (`q.class` otherwise); the labels on the
+  walk are root i's hidden atoms X_i. Then (`q.hidden` otherwise): the
+  X_i are pairwise disjoint; no symbol of X_i occurs in the `d` structure
+  of another root's `in[j]`; no hidden symbol occurs in the current
+  structure of an output root or in the `d` structure of a node of a
+  premise that `q` lists. The claim of such a log: under every
+  interpretation the input implies the output, and every interpretation
+  that satisfies the output agrees, outside the hidden atoms, with one
+  that satisfies the input (output <=> exists hidden . input). The tools
+  print the hidden atoms as `hidden: name:sort ...`.
 - The claim of the log: the input term file is equivalent to the output
   term file (section 1, "Semantics"), where the input file's roots are,
   in order and as trees, the `d` structure of the roots `in`, and the
@@ -421,7 +467,10 @@ docs/Proof.md and then a SAT fallback within its conflict limit.
 - `bool`: Boolean reasoning over the atoms of both sides, with the push
   of an equation into an `ite`.
 - `subst`: and(a_1..a_n) = and(b_1..b_n) by substitution of the defining
-  conjunct a_k, k given by `adv`.
+  conjunct a_k, k given by `adv`. With `adv` [k_1 .. k_m], m >= 2 (batch
+  subst; the list order is the witness order), the hypotheses are read
+  from b's conjuncts b_kj; each a_kj equals b_kj under the hypotheses
+  before it in witness order, every conjunct under all of them.
 - `cmp`: not / and / or of comparisons (an order, `=` or `distinct`) of
   numerals with views of one base term t (t, t plus a numeral, an
   extract of either), decided over every value of t.
@@ -484,7 +533,16 @@ before the step:
   that merge;
 - a `cong` step: the same condition for a and b (`fast.cong`);
 - `q`: each output root is its input root or reached from it through
-  forward edges (`fast.q`);
+  forward edges and the weak edges of `w` steps (a weak edge leaves a
+  node the forward edges reach; `fast.q` otherwise);
+- a `w` step: checked by the certified checker's walk over the current
+  structure (section 3, "Drops"): the kinds are `w.def`,
+  `w.occurs` and `w.walk` (where the arena checkers distinguish
+  `w.shape`, `w.occurs` and `w.polarity`); a second `w` step out of a
+  node or the nodes forward edges join it is `w.shape`, a used a
+  `w.used`, an `e` or `f` step after a `w` step `w.phase`; at `q` the
+  checks of the hidden atoms (`q.hidden`), with the output roots read
+  through the current structure;
 - a class step: its class or the fallback decides it on the current
   structure, nodes compared by identity. With the fallback a rejection
   is `e.class` (exit code 1); with `--no-fallback` it is `fast.class`
@@ -535,7 +593,8 @@ cites only earlier facts and names only earlier nodes.
 | `t` | `a b chain` | a and b have one sort; the chain walks from a to b: each cited fact `x = y` (either way) continues at the node reached so far | fact `a = b` |
 | `e` | `a b class`, optional `rule rid adv hints view` | a and b have one sort; the class is one of "Classes"; each view entry is proved; the class decides a = b over the view | fact `a = b` |
 | `f` | `atom args ints class`, optional `rule hints view` | the class is `lin`; the atom and its nodes and integers as in the arena log; the arguments are bit-vectors of one width; the class decides the atom over the view | the atom |
-| `q` | `in out by` | `in[i]` and `out[i]` have one sort; `by[i]` proves `in[i] = out[i]`; the binding ("The binding") | the claim |
+| `w` | `a b e var`, or `a b defs` with `defs` a list of `[e, var]`; optional `rule` | below ("Drops") | a weak fact a -> b hiding the atoms |
+| `q` | `in out by` | `in[i]` and `out[i]` have one sort; `by[i]` proves `in[i] = out[i]`, or is a weak fact from `in[i]` to `out[i]`; the binding ("The binding"); with weak facts the checks of "Drops" | the claim |
 
 The head of a node is its operator, its sort and its parameters: an
 atom's name, a numeral's value mod 2^w, an extract's bounds, a foreign
@@ -549,6 +608,42 @@ atom; the `bool` class reads the `f` atoms its hints cite. An `f` atom
 is not an equality: it cannot be cited by `c`, `t`, `v`, `q` or a view
 entry.
 
+A `t` step may cite weak facts in its chain: a weak fact x -> y continues
+only from x (equalities either way); the step then states the weak fact
+a -> b hiding the atoms of the weak facts it cites. A weak fact is cited
+only by `t` and `q` (elsewhere it is no equality: `el.fact` or
+`el.cite`).
+
+### Drops
+
+A `w` step of the elaborated log relates two nodes by their `d` / `v`
+structure: b is a with the definitions e_j replaced by a `true` node at
+positive positions, where each e_j is `= p q` or `iff p q` with p or q
+the atom node `var_j`. The walk compares a and b in parallel: a pair (u,
+v) holds when u is one of the e_j at a positive position and v is
+`true`; when u and v are one node without a dropped symbol; or when they
+have one operator and sort, the operator is `and`, `or` (arguments keep
+the polarity), `not` (flips it), `=>` (the antecedent flips, the
+consequent keeps) or a Boolean `ite` (one condition node without a
+dropped symbol; the branches keep), and the arguments hold pairwise. So
+b has no dropped symbol and a has none outside the e_j. The dropped
+symbols are pairwise distinct (`w.def`) and occur in no term t_j
+(`w.occurs`). The log's root drop-def is the case and(.., e, ..) ->
+and(.., true, ..); the elaborator writes the `w` step over the versions
+of the arena log's a and b (their current structure), and the q chains
+through them.
+
+At `q`, with X_i the atoms hidden by root i's fact: the X_i are pairwise
+disjoint, no atom of X_i occurs in another root's input root, and no
+hidden atom occurs in an output root (`q.hidden`). The claim is then
+the one of a log with drops (section 2, `q`). The elaborated log has no
+premises.
+
+`sea-arena-vcheck` does not check the final phase (`w.phase`), that a
+has no users (`w.used`) or that one weak edge leaves a class: the arena
+checkers (`sea-arena-replay`, `sea-arena-elab`) check them, and the
+proof of the claim does not need them.
+
 Rejections: `el.node` (a node that is not defined), `el.fact` (a
 citation that is not an earlier fact, or an `f` atom where an equality
 is needed), `el.cite` (a fact that does not prove the pair it is cited
@@ -556,7 +651,7 @@ for), `el.refl` (-1 cited for two different nodes), `el.cong` (a `c` or
 `v` step whose heads, arity or argument facts do not fit), `el.trans` (a
 chain that is empty or does not lead from a to b), `el.view`, `el.sort`,
 `el.class`, `el.cycle`, the classes' kinds (`e.eval`, ...), `e.class` (sea-arena-vcheck), `q.shape`,
-`q.bind-in`, `q.bind-out`, `log.format`, `log.order`, `log.input-hash`,
+`q.bind-in`, `q.bind-out`, `q.hidden`, `w.def`, `w.occurs`, `w.walk`, `log.format`, `log.order`, `log.input-hash`,
 `terms.format`, and the kinds of the `d` checks.
 
 ### Sorts
@@ -634,7 +729,10 @@ they name a redefined id `d.id`, an argument that is not defined before
 `d.arg` and an unknown operator `d.op`, where the other tools say
 `d.redefined`, `d.dead-arg` and `d.arity`. In a term file they report
 these three as `terms.format`. A wrong arity or sort is `d.sort` in
-both. A class step (`e` or `f`) that the class procedure and the
+both. A `w` step whose parallel walk fails (b is not a with the
+definitions replaced by `true` at positive positions, or a dropped atom
+occurs outside them) is `w.walk`; the arena checkers name the cases
+`w.shape`, `w.occurs` and `w.polarity`. A class step (`e` or `f`) that the class procedure and the
 fallback both reject is `e.class`.
 With `--arena` (the arena log itself) the kinds are those of section 2
 for the steps' format, the d checks of M0 (`d.redefined`, `d.arity`, `d.op`,
@@ -666,6 +764,9 @@ reads the files for the sorts they fix and for the input by reference.
 None of the tools replays the rewriter's rule programs (`rules`, `rid`,
 `bind`).
 
+- `sea-arena-echeck` counts `w` steps without checking them and does not
+  run the checks of "Drops" at `q` (verdict `partial`).
+- The elaborator's `elab.kept` line does not count `w` steps.
 - `sea-arena-echeck` checks only `eval`; it counts ac/lin/slice/bool/subst/cmp
   `e` steps and `f` steps without checking them (verdict `partial`).
 - `sea-arena-elab` does not bind `q` to the term files either.

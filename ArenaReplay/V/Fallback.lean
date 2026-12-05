@@ -193,6 +193,7 @@ def atomAt (S : Store) (r : Nat) (name : String) (s : Srt) : Bool :=
 
 /-- The constraint of a cited fact, and its nodes. -/
 def factC (S : Store) : Fact → Option LE × List Nat
+  | .weak _ _ _ => (none, [])
   | .eq p q =>
     ((srtOf S p).bind fun s => if srtOf S q == some s then sameE (kOf S) p q s else none, [p, q])
   | .atom .ne args ints =>
@@ -493,6 +494,7 @@ theorem toNat_lt_of_ult {w : Nat} (x y : BitVec w) : x.ult y = true ↔ x.toNat 
 theorem factC_valid {S : Store} {f : Fact} (hf : FactOk S f) {C : LE} (hC : (factC S f).1 = some C) :
     Valid S C := by
   cases f with
+  | weak _ _ _ => simp [factC] at hC
   | eq p q =>
     simp only [factC, Option.bind_eq_some_iff] at hC
     obtain ⟨s, hs, hC⟩ := hC

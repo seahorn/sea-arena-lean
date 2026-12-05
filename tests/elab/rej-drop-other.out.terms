@@ -1,0 +1,9 @@
+sea-terms 1
+6 true bool 
+1 atom bool "p"
+7 and bool 6 1
+0 atom bv8 "x"
+3 num bv8 1
+12 bvult bool 0 3
+assert 7
+assert 12

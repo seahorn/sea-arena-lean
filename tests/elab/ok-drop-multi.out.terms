@@ -1,0 +1,5 @@
+sea-terms 1
+8 true bool 
+2 atom bool "p"
+9 and bool 8 8 2
+assert 9

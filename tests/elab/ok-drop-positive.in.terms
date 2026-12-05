@@ -1,0 +1,11 @@
+sea-terms 1
+0 atom bv8 "x"
+3 num bv8 1
+4 = bool 0 3
+1 atom bool "p"
+5 or bool 4 1
+6 => bool 1 4
+2 atom bool "q"
+7 ite bool 2 4 1
+8 and bool 5 6 7 2
+assert 8

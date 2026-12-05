@@ -20,6 +20,12 @@ open Sem Std
 /-- Every forward edge is a proved equality. -/
 def FwdOk (S : Store) (fwd : Fwd) : Prop := ∀ a bs, fwd[a]? = some bs → ∀ b ∈ bs, EqN S a b
 
+theorem All2.imp_mem' {α β : Type} {R R' : α → β → Prop} {l : List α} {l' : List β} (h : All2 R l l')
+    (f : ∀ a ∈ l, ∀ b, R a b → R' a b) : All2 R' l l' := by
+  induction h with
+  | nil => exact .nil
+  | cons hab _ ih => exact .cons (f _ (by simp) _ hab) (ih fun a ha b hr => f a (by simp [ha]) b hr)
+
 /-- Every node's arguments are log nodes (below the version ids): no node
 refers to a version node, so a version can be replaced. -/
 abbrev Low (S : Store) : Prop := ∀ (n : Nat) (e : Node), S[n]? = some e → ∀ x ∈ e.args.toList, x < VBASE
@@ -28,6 +34,7 @@ abbrev Low (S : Store) : Prop := ∀ (n : Nat) (e : Node), S[n]? = some e → �
 def FactLow : Fact → Prop
   | .eq a b => a < VBASE ∧ b < VBASE
   | .atom _ args _ => ∀ x ∈ args.toList, x < VBASE
+  | .weak a b _ => a < VBASE ∧ b < VBASE
 
 /-- S' keeps the log nodes of S (version nodes may be replaced). -/
 def SubO (S S' : Store) : Prop := ∀ n e, n < VBASE → S[n]? = some e → S'[n]? = some e
@@ -45,8 +52,10 @@ structure DInv (c : DS) : Prop where
   memo : MemoOk c.store c.memo
   fwd : FwdOk c.store c.fwd
   fwdLow : ∀ a bs, c.fwd[a]? = some bs → a < VBASE ∧ ∀ b ∈ bs, b < VBASE
-  qs : ∀ p ∈ c.qs, EqN c.store p.1 p.2
+  qs : All2 (fun p X => WeakN c.store p.1 p.2 X) c.qs c.qx
   qsLow : ∀ p ∈ c.qs, p.1 < VBASE ∧ p.2 < VBASE
+  weak : ∀ w ∈ c.weak, WeakN c.store w.1 w.2.1 w.2.2
+  weakLow : ∀ w ∈ c.weak, w.1 < VBASE ∧ w.2.1 < VBASE
 
 theorem SubO.refl (S : Store) : SubO S S := fun _ _ _ h => h
 theorem SubO.trans {S S' S'' : Store} (h : SubO S S') (h' : SubO S' S'') : SubO S S'' :=
@@ -175,8 +184,15 @@ theorem DS.sameCur_ok {c : DS} (hc : DInv c) {n v : Nat} (h : c.sameCur n v = tr
   · simp at h
 
 theorem DInv.mono {c : DS} (hc : DInv c) {S : Store} (h : Sub c.store S) :
-    FactsOk S c.facts ∧ ViewOk S c.view ∧ MemoOk S c.memo ∧ FwdOk S c.fwd ∧ ∀ p ∈ c.qs, EqN S p.1 p.2 :=
-  ⟨hc.facts.mono h, hc.view.mono h, hc.memo.mono h, hc.fwd.mono h, fun p hp => (hc.qs p hp).mono h⟩
+    FactsOk S c.facts ∧ ViewOk S c.view ∧ MemoOk S c.memo ∧ FwdOk S c.fwd ∧
+      All2 (fun p X => WeakN S p.1 p.2 X) c.qs c.qx ∧ ∀ w ∈ c.weak, WeakN S w.1 w.2.1 w.2.2 :=
+  ⟨hc.facts.mono h, hc.view.mono h, hc.memo.mono h, hc.fwd.mono h, hc.qs.imp fun _ _ e => e.mono h,
+    fun w hw => (hc.weak w hw).mono h⟩
+
+theorem WeakN.monoO {S S' : Store} (h : SubO S S') {a b : Nat} {X : List Sym} (ha : a < VBASE) (hb : b < VBASE)
+    (hab : WeakN S a b X) : WeakN S' a b X := by
+  obtain ⟨ta, tb, h1, h2, e⟩ := hab
+  exact ⟨ta, tb, h.term? ha h1, h.term? hb h2, e⟩
 
 /-! ## The patch -/
 
@@ -209,6 +225,11 @@ theorem termsOf_ins_ne {S : Store} {h : Nat} {e : Node} :
 
 theorem EqN.ins_ne {S : Store} {h : Nat} {e : Node} {a b : Nat} (ha : a ≠ h) (hb : b ≠ h) (hab : EqN S a b) :
     EqN (S.insert h e) a b := by
+  obtain ⟨ta, tb, h1, h2, e'⟩ := hab
+  exact ⟨ta, tb, by rw [term?_ins_ne ha]; exact h1, by rw [term?_ins_ne hb]; exact h2, e'⟩
+
+theorem WeakN.ins_ne {S : Store} {h : Nat} {e : Node} {a b : Nat} {X : List Sym} (ha : a ≠ h) (hb : b ≠ h)
+    (hab : WeakN S a b X) : WeakN (S.insert h e) a b X := by
   obtain ⟨ta, tb, h1, h2, e'⟩ := hab
   exact ⟨ta, tb, by rw [term?_ins_ne ha]; exact h1, by rw [term?_ins_ne hb]; exact h2, e'⟩
 
@@ -268,7 +289,7 @@ theorem DS.patchOne_ok {c c' : DS} (hc : DInv c) {a b line u : Nat} (hab : EqN c
     fun n e' he x hx => hne x (hc.low n e' he x hx)
   have hsubO : SubO c.store (c.store.insert h0 ⟨.node eh.term.op eh.term.srt ts, eh.args.map (repl a b)⟩) := by
     intro n e' hn he'; rw [getElem?_ins_ne (hne n hn)]; exact he'
-  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hsubO⟩
+  refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, hsubO⟩
   · -- StoreOk
     intro n e' he'
     by_cases hn : n = h0
@@ -297,6 +318,7 @@ theorem DS.patchOne_ok {c c' : DS} (hc : DInv c) {a b line u : Nat} (hab : EqN c
     have hfo := hc.facts i f hf
     cases f with
     | eq x y => exact EqN.ins_ne (hne x hfl.1) (hne y hfl.2) hfo
+    | weak x y X => exact WeakN.ins_ne (hne x hfl.1) (hne y hfl.2) hfo
     | atom k args ints =>
       obtain ⟨ts', h1, h2⟩ := hfo
       exact ⟨ts', by rw [termsOf_ins_ne _ (fun x hx => hne x (hfl x hx))]; exact h1, h2⟩
@@ -337,10 +359,12 @@ theorem DS.patchOne_ok {c c' : DS} (hc : DInv c) {a b line u : Nat} (hab : EqN c
     obtain ⟨hxl, hbs⟩ := hc.fwdLow x bs hx
     exact EqN.ins_ne (hne x hxl) (hne y (hbs y hy)) (hc.fwd x bs hx y hy)
   · exact hc.fwdLow
-  · intro p hp
-    obtain ⟨h1, h2⟩ := hc.qsLow p hp
-    exact EqN.ins_ne (hne _ h1) (hne _ h2) (hc.qs p hp)
+  · exact All2.imp_mem' hc.qs fun p hp X hw =>
+      WeakN.ins_ne (hne _ (hc.qsLow p hp).1) (hne _ (hc.qsLow p hp).2) hw
   · exact hc.qsLow
+  · intro w hw
+    exact WeakN.ins_ne (hne _ (hc.weakLow w hw).1) (hne _ (hc.weakLow w hw).2) (hc.weak w hw)
+  · exact hc.weakLow
 
 theorem DS.patchList_ok {a b line : Nat} (ha : a < VBASE) (hb : b < VBASE) :
     ∀ {c c' : DS} (us : List Nat), DInv c → EqN c.store a b → c.patchList a b line us = .ok c' →
@@ -423,8 +447,8 @@ theorem DS.dD_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dD s = .ok c') : DI
   next S hS =>
   simp only [Except.ok.injEq] at h; subst h
   obtain ⟨hS', hsub, ts, -, -, rfl, -⟩ := addNode_ok hc.store hS
-  obtain ⟨h1, h2, h3, h4, h5⟩ := hc.mono hsub
-  refine ⟨{ hc with store := hS', low := ?_, facts := h1, view := h2, memo := h3, fwd := h4, qs := h5 },
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := hc.mono hsub
+  refine ⟨{ hc with store := hS', low := ?_, facts := h1, view := h2, memo := h3, fwd := h4, qs := h5, weak := h6 },
     SubO.of_sub hsub⟩
   intro n e he
   rw [HashMap.getElem?_insert] at he
@@ -551,6 +575,8 @@ theorem DS.dE_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step}
   unfold DS.dE at h
   split at h
   · simp at h
+  split at h
+  · simp at h
   · simp at h
   split at h
   · simp at h
@@ -596,6 +622,8 @@ theorem DS.dE_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step}
 theorem DS.dF_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step} (h : c.dF P s = .ok c') :
     DInv c' ∧ SubO c.store c'.store := by
   unfold DS.dF at h
+  split at h
+  · simp at h
   split at h
   · simp at h
   split at h
@@ -664,17 +692,51 @@ theorem DS.dX_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dX s = .ok c') : DI
     · simp only [Except.ok.injEq] at h; subst h
       exact ⟨DS.kill_ok (c := c.countX) { hc with } _ _, SubO.refl _⟩
 
-theorem DS.qPairs_ok {c : DS} (hc : DInv c) :
-    ∀ (xs ys : List Nat), (∀ x ∈ xs, DefN c.store x) → c.qPairs xs ys = true → All2 (EqN c.store) xs ys
-  | [], [], _, _ => .nil
-  | x :: xs, y :: ys, hx, h => by
-    simp only [DS.qPairs, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
-    obtain ⟨t, ht⟩ := hx x (by simp)
-    refine .cons ?_ (DS.qPairs_ok hc xs ys (fun z hz => hx z (by simp [hz])) h.2)
-    rcases h.1 with rfl | h1
-    · exact EqN.refl ht
-    · exact reachSet_ok hc.fwd _ [x] {} (by simpa using EqN.refl ht) (by simp) y h1
-  | [], _ :: _, _, h | _ :: _, [], _, h => by simp [DS.qPairs] at h
+theorem DS.qPath_ok {c : DS} (hc : DInv c) :
+    ∀ (k x y : Nat) (X : List Sym), DefN c.store x → c.qPath k x y = some X → WeakN c.store x y X := by
+  intro k
+  induction k with
+  | zero => intro x y X _ h; simp [DS.qPath] at h
+  | succ k ih =>
+    intro x y X hx h
+    obtain ⟨t, ht⟩ := hx
+    simp only [DS.qPath] at h
+    split at h
+    · next hxy =>
+      simp only [Option.some.injEq] at h; subst h
+      simp only [Bool.or_eq_true, beq_iff_eq] at hxy
+      rcases hxy with rfl | hy
+      · exact WeakN.ofEq (EqN.refl ht)
+      · exact WeakN.ofEq (reachSet_ok hc.fwd _ [x] {} (by simpa using EqN.refl ht) (by simp) y hy)
+    · split at h
+      · next a b X' hf =>
+        have hm := List.mem_of_find?_eq_some hf
+        have hR := List.find?_some hf
+        simp only at hR
+        have hxa : EqN c.store x a := reachSet_ok hc.fwd _ [x] {} (by simpa using EqN.refl ht) (by simp) a hR
+        have hab := hc.weak _ hm
+        cases hr : c.qPath k b y with
+        | none => rw [hr] at h; simp at h
+        | some Y =>
+          rw [hr] at h
+          simp only [Option.map_some, Option.some.injEq] at h; subst h
+          have hb : DefN c.store b := by obtain ⟨_, tb, _, htb, _⟩ := hab; exact ⟨tb, htb⟩
+          simpa using (WeakN.ofEq hxa).trans (hab.trans (ih b y Y hb hr))
+      · simp at h
+
+theorem DS.qPaths_ok {c : DS} (hc : DInv c) :
+    ∀ (xs ys : List Nat) (Xs : List (List Sym)), (∀ x ∈ xs, DefN c.store x) → c.qPaths xs ys = some Xs →
+      All2 (fun p X => WeakN c.store p.1 p.2 X) (xs.zip ys) Xs
+  | [], [], _, _, h => by simp only [DS.qPaths, Option.some.injEq] at h; subst h; exact .nil
+  | x :: xs, y :: ys, Xs, hx, h => by
+    simp only [DS.qPaths] at h
+    split at h
+    · next X Xr h1 h2 =>
+      simp only [Option.some.injEq] at h; subst h
+      exact .cons (DS.qPath_ok hc _ x y X (hx x (by simp)) h1)
+        (DS.qPaths_ok hc xs ys Xr (fun z hz => hx z (by simp [hz])) h2)
+    · simp at h
+  | [], _ :: _, _, _, h | _ :: _, [], _, _, h => by simp [DS.qPaths] at h
 
 theorem DS.dQ_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dQ s = .ok c') : DInv c' ∧ SubO c.store c'.store := by
   unfold DS.dQ at h
@@ -693,7 +755,9 @@ theorem DS.dQ_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dQ s = .ok c') : DI
   · simp at h
   split at h
   · simp at h
-  next hq =>
+  next qx hq =>
+  split at h
+  · simp at h
   simp only [Except.ok.injEq] at h; subst h
   have hdef2 : (s.ins.toList.all fun x => x < VBASE && (c.store.term? x).isSome) = true := by
     simpa only [Bool.not_eq_true', Bool.not_eq_false] using hdef
@@ -706,10 +770,48 @@ theorem DS.dQ_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dQ s = .ok c') : DI
     have := hout
     simp only [Bool.not_eq_true', Bool.not_eq_false, Array.all_eq_true', decide_eq_true_eq] at this
     intro y hy; exact this y (by simpa using hy)
-  have hall := c.qPairs_ok hc _ _ (fun x hx => (hdef' x hx).1) (by simpa using hq)
-  refine ⟨{ hc with qs := hall.zip, qsLow := ?_ }, SubO.refl _⟩
+  have hall := c.qPaths_ok hc _ _ _ (fun x hx => (hdef' x hx).1) hq
+  refine ⟨{ hc with qs := hall, qsLow := ?_ }, SubO.refl _⟩
   intro p hp
   exact ⟨(hdef' _ (List.of_mem_zip hp).1).2, hout' _ (List.of_mem_zip hp).2⟩
+
+theorem DS.dW_ok {c c' : DS} (hc : DInv c) {s : Step} (h : c.dW s = .ok c') : DInv c' ∧ SubO c.store c'.store := by
+  unfold DS.dW at h
+  split at h
+  · simp at h
+  · simp at h
+  split at h
+  · simp at h
+  split at h
+  · simp at h
+  next hlow =>
+  simp only [Bool.not_eq_true', Bool.not_eq_false, Bool.and_eq_true, decide_eq_true_eq,
+    Bool.not_eq_eq_eq_not, Bool.not_true] at hlow
+  split at h
+  · next ea eb hea heb =>
+    split at h
+    · simp at h
+    split at h
+    · simp at h
+    next syms hd =>
+    split at h
+    · simp at h
+    simp only [Except.ok.injEq] at h; subst h
+    have hlow' : s.a < VBASE ∧ s.b < VBASE := by
+      by_cases h1 : s.a < VBASE <;> by_cases h2 : s.b < VBASE <;> simp_all
+    have hw := drop_sound _ _ _ _ _ _ _ _ hc.store hc.view hea heb hd
+    refine ⟨{ hc with weak := ?_, weakLow := ?_ }, SubO.refl _⟩
+    · intro w hw'
+      simp only [List.mem_cons] at hw'
+      rcases hw' with rfl | hw'
+      · exact hw
+      · exact hc.weak w hw'
+    · intro w hw'
+      simp only [List.mem_cons] at hw'
+      rcases hw' with rfl | hw'
+      · exact hlow'
+      · exact hc.weakLow w hw'
+  · simp at h
 
 theorem dstep_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step} (h : dstep P c s = .ok c') :
     DInv c' ∧ SubO c.store c'.store := by
@@ -722,6 +824,7 @@ theorem dstep_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step}
   · exact c.dF_ok hP hc h
   · exact c.dX_ok hc h
   · exact c.dQ_ok hc h
+  · exact c.dW_ok hc h
 
 theorem dsteps_ok {P : Procs} (hP : P.Sound) :
     ∀ {c c' : DS} {l : List Step}, DInv c → dsteps P c l = .ok c' → DInv c' ∧ SubO c.store c'.store
@@ -829,7 +932,7 @@ theorem teqV_ok {S : Store} {V : View} {F : Store} (hS : StoreOk S) (hV : ViewOk
 /-! ## The theorem -/
 
 theorem DInv.ofStore {c : DS} (hS : StoreOk c.store) (hl : Low c.store) (hf : c.facts = #[]) (hv : c.view = {})
-    (hm : c.memo = {}) (hw : c.fwd = {}) (hq : c.qs = []) : DInv c where
+    (hm : c.memo = {}) (hw : c.fwd = {}) (hq : c.qs = []) (hqx : c.qx = []) (hwk : c.weak = []) : DInv c where
   store := hS
   low := hl
   facts := by rw [hf]; exact FactsOk.empty _
@@ -839,8 +942,10 @@ theorem DInv.ofStore {c : DS} (hS : StoreOk c.store) (hl : Low c.store) (hf : c.
   memo := by rw [hm]; exact MemoOk.empty _
   fwd := by rw [hw]; intro a bs h; simp at h
   fwdLow := by rw [hw]; intro a bs h; simp at h
-  qs := by rw [hq]; simp
+  qs := by rw [hq, hqx]; exact .nil
   qsLow := by rw [hq]; simp
+  weak := by rw [hwk]; simp
+  weakLow := by rw [hwk]; simp
 
 theorem Low.empty : Low ({} : Store) := by intro n e h; simp at h
 
@@ -885,14 +990,14 @@ theorem dinit_ok {F : Terms.Files} {inName outName : String} {byRef cycle : Bool
         have := List.all_eq_true.mp (by simpa only [Bool.not_eq_true', Bool.not_eq_false] using hg) x hx
         simp only [Bool.and_eq_true, decide_eq_true_eq, Array.all_eq_true'] at this
         exact ⟨this.1, fun a ha => this.2 a (by simpa using ha)⟩
-      exact ⟨DInv.ofStore hSok (loadSteps_low Low.empty hg' hS) rfl rfl rfl rfl rfl, fun _ => hS⟩
+      exact ⟨DInv.ofStore hSok (loadSteps_low Low.empty hg' hS) rfl rfl rfl rfl rfl rfl rfl, fun _ => hS⟩
     · simp at h0
     · simp at h0
   · next hb =>
     split at h0
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h0
       obtain ⟨rfl, -⟩ := h0
-      exact ⟨DInv.ofStore StoreOk.empty Low.empty rfl rfl rfl rfl rfl, fun hb' => absurd hb' hb⟩
+      exact ⟨DInv.ofStore StoreOk.empty Low.empty rfl rfl rfl rfl rfl rfl rfl, fun hb' => absurd hb' hb⟩
     · simp at h0
 
 theorem All2.imp_mem {α β : Type} {R R' : α → β → Prop} {l : List α} {l' : List β} (h : All2 R l l')
@@ -920,13 +1025,15 @@ theorem all2_chain {S : Store} {qin qout : List Nat} {tin tout : List Term}
 steps, whatever reader produced them) against the term files `F`, and the
 class procedures `P` are sound, then the files' terms (`Sem.ofFile`) are
 well-sorted and the input file is equivalent to the output file under
-every interpretation: the claim of `check_sound`, without an elaborated
+every interpretation up to the hidden atoms `r.hidden` (`ClaimUpTo`:
+output <=> exists hidden . input; `Claim` when none is hidden,
+`checkD_sound_claim`): the claim of `check_sound`, without an elaborated
 log. -/
 theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outName : String) (byRef : Bool)
     (log : List Step) (cycle : Bool) (r : DResult) (h : checkD P F inName outName byRef log cycle = .ok r)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout := by
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden := by
   unfold checkD at h
   simp only [hin, hout, bind, Except.bind, pure, Except.pure] at h
   split at h
@@ -968,9 +1075,18 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
       obtain ⟨t, u, ht, hu, e⟩ := h1; rw [hu] at h2; cases h2; exact ⟨t, ht, e⟩) hall hrout
   have hfin : All2 (fun x t => c.store.term? x = some t) (c.qs.map (·.1)) tin →
       ¬ ((teqVList c.store c.view FO (FO.size + 1) ∅ (c.qs.map (·.2)) F.outRoots.toList).isNone = true) →
-      Claim tin tout := by
-    intro hi ho I
-    rw [meaning_eq (all2_chain hi (all2_of_pairs hinv.qs) (hbo ho)) I]
+      ¬ ((!hiddenOk c.store c.view c.qs c.qx) = true) →
+      ClaimUpTo tin tout c.qx.flatten := by
+    intro hi ho hh
+    obtain ⟨O, hx, hr, hof⟩ := hiddenOk_ok hinv.store hinv.view (by simpa using hh)
+    -- the output roots' current structure is independent of the hidden
+    -- atoms (`hiddenOk`): load-bearing for the claim
+    have houtI : ∀ u ∈ tout, Indep (· ∈ c.qx.flatten) u := by
+      intro u hu
+      obtain ⟨y, hy, t, ht, e⟩ := (hbo ho).mem_right hu
+      exact Indep.ofEqT e.symm (hof y hy t ht)
+    exact claimUpTo_of_claimW (roots_claim O 0 c.qs c.qx tin tout c.qx.flatten (fun _ h => h) hi
+      hinv.qs hx hr (hbo ho) houtI) houtI
   split at h
   · next hbr =>
     subst hbr
@@ -981,7 +1097,11 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
     split at h
     · simp at h
     next ho =>
-    refine hfin ?_ ho
+    split at h
+    · simp at h
+    next hh =>
+    simp only [Except.ok.injEq] at h; subst h
+    refine hfin ?_ ho hh
     have hlowin : ∀ x ∈ c.qs.map (·.1), x < VBASE := by
       intro x hx
       obtain ⟨p, hp, rfl⟩ := List.mem_map.1 hx
@@ -997,7 +1117,11 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
     split at h
     · simp at h
     next ho =>
-    refine hfin ?_ ho
+    split at h
+    · simp at h
+    next hh =>
+    simp only [Except.ok.injEq] at h; subst h
+    refine hfin ?_ ho hh
     obtain ⟨m, hm⟩ := some_of_not_none hi
     obtain ⟨-, hall⟩ := teqList_ok (teq_ok hinv.store hFIok _) _ _ _ _ (MemoT.empty _ _) hm
     exact All2.trans (fun _ _ _ (h1 : SameT c.store FI _ _) (h2 : FI.term? _ = some _) => by
@@ -1009,7 +1133,17 @@ theorem checkD_sound_vcheckWith (sat : String → SatOracle) (cfg : FbCfg) (F : 
     (inName outName : String) (byRef : Bool) (log : List Step) (cycle : Bool) (r : DResult)
     (h : checkD (Procs.vcheckWith sat cfg) F inName outName byRef log cycle = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
   checkD_sound _ (Procs.vcheckWith_sound sat cfg) F inName outName byRef log cycle r h tin tout hin hout
+
+/-- With no hidden atom (no `w` step at q) the claim is equivalence. -/
+theorem checkD_sound_claim (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outName : String) (byRef : Bool)
+    (log : List Step) (cycle : Bool) (r : DResult) (h : checkD P F inName outName byRef log cycle = .ok r)
+    (hh : r.hidden = []) (tin tout : TermFile)
+    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout := by
+  obtain ⟨h1, h2, h3⟩ := checkD_sound P hP F inName outName byRef log cycle r h tin tout hin hout
+  rw [hh] at h3
+  exact ⟨h1, h2, claim_of_claimUpTo h3⟩
 
 end ArenaReplay.V

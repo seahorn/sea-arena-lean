@@ -47,9 +47,44 @@ ok-patch-kill: elaborated | unbound | kept d=6 v=1 e=1 c=0 t=0 f=0 q=1
 ok-q-killed-input: elaborated | unbound | kept d=3 v=0 e=1 c=0 t=0 f=0 q=1
 ok-slice-eq: elaborated | partial | kept d=9 v=1 e=2 c=0 t=0 f=0 q=1
 ok-subst: elaborated | partial | kept d=11 v=0 e=1 c=0 t=0 f=0 q=1
+ok-subst-batch: elaborated | partial | kept d=16 v=0 e=1 c=0 t=0 f=0 q=1
 ok-subst-laws: elaborated | unbound | kept d=126 v=1 e=8 c=0 t=0 f=0 q=1
 ok-subst-lit-rep: elaborated | unbound | kept d=10 v=0 e=1 c=0 t=0 f=0 q=1
 ok-terms-byref: elaborated | q.bind-out 6 | kept d=6 v=0 e=0 c=2 t=0 f=0 q=1
 ok-terms-fix: elaborated | q.bind-out 6 | kept d=4 v=0 e=0 c=0 t=0 f=0 q=1
 ok-trim: elaborated | partial | kept d=9 v=2 e=2 c=2 t=1 f=0 q=1
 ok-unknown-sort: elab.unsupported -
+se-batch-dup: elaborated | partial | kept d=16 v=0 e=1 c=0 t=0 f=0 q=1
+se-batch-ok: elaborated | partial | kept d=16 v=0 e=1 c=0 t=0 f=0 q=1
+se-batch-order: elaborated | partial | kept d=16 v=0 e=1 c=0 t=0 f=0 q=1
+se-drop-antecedent: w.polarity 14
+se-drop-branch: elaborated | partial | kept d=10 v=0 e=0 c=0 t=0 f=0 q=1
+se-drop-chain: elaborated | partial | kept d=19 v=0 e=1 c=0 t=1 f=0 q=1
+se-drop-def: w.def 15
+se-drop-double-not: elaborated | partial | kept d=13 v=0 e=0 c=0 t=0 f=0 q=1
+se-drop-fork: w.shape 21
+se-drop-iff: w.polarity 14
+se-drop-implies: elaborated | partial | kept d=12 v=0 e=0 c=0 t=0 f=0 q=1
+se-drop-in-t: w.occurs 16
+se-drop-ite-both: w.polarity 13
+se-drop-ite-cond: w.polarity 14
+se-drop-nested: elaborated | partial | kept d=12 v=0 e=0 c=0 t=0 f=0 q=1
+se-drop-not: w.polarity 14
+se-drop-occurs: w.occurs 15
+se-drop-ok: elaborated | partial | kept d=10 v=0 e=0 c=0 t=0 f=0 q=1
+se-drop-other: q.hidden 15
+se-drop-output: q.hidden 20
+se-drop-overlap: q.hidden 27
+se-drop-phase: w.phase 17
+se-drop-premise: q.hidden 14
+se-drop-roots: q.hidden 18
+se-drop-shape: w.shape 15
+se-drop-shared-neg: w.polarity 15
+se-drop-symbol: w.occurs 16
+se-drop-used: w.used 15
+se-drop-xor: w.polarity 14
+se-mdrop-cross: w.occurs 17
+se-mdrop-dupvar: w.def 17
+se-mdrop-nested: w.occurs 17
+se-mdrop-ok: elaborated | partial | kept d=13 v=0 e=0 c=0 t=0 f=0 q=1
+se-mdrop-polarity: w.polarity 19

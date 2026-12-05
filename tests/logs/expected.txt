@@ -47,9 +47,44 @@ ok-patch-kill: partial
 ok-q-killed-input: partial
 ok-slice-eq: partial
 ok-subst: partial
+ok-subst-batch: partial
 ok-subst-laws: partial
 ok-subst-lit-rep: partial
 ok-terms-byref: partial
 ok-terms-fix: partial
 ok-trim: partial
 ok-unknown-sort: partial
+se-batch-dup: partial
+se-batch-ok: partial
+se-batch-order: partial
+se-drop-antecedent: w.polarity 14
+se-drop-branch: partial
+se-drop-chain: partial
+se-drop-def: w.def 15
+se-drop-double-not: partial
+se-drop-fork: w.shape 21
+se-drop-iff: w.polarity 14
+se-drop-implies: partial
+se-drop-in-t: w.occurs 16
+se-drop-ite-both: w.polarity 13
+se-drop-ite-cond: w.polarity 14
+se-drop-nested: partial
+se-drop-not: w.polarity 14
+se-drop-occurs: w.occurs 15
+se-drop-ok: partial
+se-drop-other: q.hidden 15
+se-drop-output: q.hidden 20
+se-drop-overlap: q.hidden 27
+se-drop-phase: w.phase 17
+se-drop-premise: q.hidden 14
+se-drop-roots: q.hidden 18
+se-drop-shape: w.shape 15
+se-drop-shared-neg: w.polarity 15
+se-drop-symbol: w.occurs 16
+se-drop-used: w.used 15
+se-drop-xor: w.polarity 14
+se-mdrop-cross: w.occurs 17
+se-mdrop-dupvar: w.def 17
+se-mdrop-nested: w.occurs 17
+se-mdrop-ok: partial
+se-mdrop-polarity: w.polarity 19

@@ -378,7 +378,12 @@ def addFact (s : St) (st : Step) : R St := do
   while fl.size <= st.id do fl := fl.push 0
   return { s with factLine := fl.set! st.id st.line.toUInt32 }
 
+/-- After the first w step only d, w and x steps may follow, then q. -/
+def phase (s : St) : R Unit := do
+  if !s.weak.isEmpty then throw (s.fail "w.phase" "a step after a w step (drops are the final phase)")
+
 def doE (s : St) (st : Step) : R St := do
+  s.phase
   s.live st.a "e.dead" "a"
   s.live st.b "e.dead" "b"
   s.checkFact st "e.fact"
@@ -433,6 +438,7 @@ def nodeWidth (s : St) (n : Nat) : Option Nat :=
   if isBv srt then some srt.toNat else none
 
 def doF (s : St) (st : Step) : R St := do
+  s.phase
   s.checkFact st "f.fact"
   for n in st.args do s.live n "f.dead" "argument"
   let ws := st.args.map s.nodeWidth
@@ -452,6 +458,117 @@ def doF (s : St) (st : Step) : R St := do
     s := { s with unchecked := bump s.unchecked st.rule }
   s ← s.addFact st
   return { s with nF := s.nF + 1 }
+
+/-! ## w (drop-def) -/
+
+/-- The current arguments of node n. -/
+def curArgs (s : St) (n : Nat) : Array Nat := Id.run do
+  let b := s.argBeg[n]!
+  let mut out := #[]
+  for j in [0:(s.arity[n]!).toNat] do out := out.push (g s.carg (b + j.toUInt32)).toNat
+  return out
+
+/-- The d arguments of node n. -/
+def dArgs (s : St) (n : Nat) : Array Nat := Id.run do
+  let b := s.argBeg[n]!
+  let mut out := #[]
+  for j in [0:(s.arity[n]!).toNat] do out := out.push (g s.darg (b + j.toUInt32)).toNat
+  return out
+
+/-- The symbol of an atom node: its name and sort. -/
+@[inline] def atomSym (s : St) (n : Nat) : UInt32 × UInt32 := (s.p1[n]!, s.sort[n]!)
+
+/-- The atom symbols in the cones of roots (current or d arguments), not
+below the nodes stop. -/
+def symbols (s : St) (roots : Array Nat) (cur : Bool) (stop : Std.HashSet Nat := {}) :
+    Std.HashSet (UInt32 × UInt32) := Id.run do
+  let mut out : Std.HashSet (UInt32 × UInt32) := {}
+  let mut seen : Std.HashSet Nat := {}
+  let mut stack := roots
+  while h : stack.size > 0 do
+    let m := stack[stack.size - 1]
+    stack := stack.pop
+    if seen.contains m || stop.contains m || !s.defined m then continue
+    seen := seen.insert m
+    if s.op[m]! == Op.atom then out := out.insert (s.atomSym m)
+    stack := stack ++ (if cur then s.curArgs m else s.dArgs m)
+  return out
+
+/-- Every path from a to a node of es is positive: through and, or, the
+consequent of =>, the branches of ite; not and the antecedent of => flip
+the polarity; any other position is mixed (0). -/
+def positive (s : St) (a : Nat) (es : Std.HashSet Nat) : Bool := Id.run do
+  let mut seen : Std.HashSet (Nat × Int) := {}
+  let mut stack : Array (Nat × Int) := #[(a, 1)]
+  while h : stack.size > 0 do
+    let (n, pol) := stack[stack.size - 1]
+    stack := stack.pop
+    if es.contains n then
+      if pol != 1 then return false
+      continue
+    if seen.contains (n, pol) then continue
+    seen := seen.insert (n, pol)
+    let o := s.op[n]!
+    let args := s.curArgs n
+    for i in [0:args.size] do
+      let m := args[i]!
+      if o == Op.and || o == Op.or || (o == Op.implies && i == 1) || (o == Op.ite && i != 0) then
+        stack := stack.push (m, pol)
+      else if o == Op.not || o == Op.implies then stack := stack.push (m, -pol)
+      else stack := stack.push (m, 0)
+  return true
+
+/-- drop-def (docs/Format.md, the `w` step): b is a with every occurrence
+of the definitions E_j replaced by `true`; E_j = (x_j = t_j) (or iff);
+the symbols x_j distinct, in no t_k and in a only inside the E_j; each E_j
+positive in a; a without users; one weak edge out of a class. -/
+def doW (s : St) (st : Step) : R St := do
+  let a := st.a
+  let b := st.b
+  if st.defs.isEmpty then throw (s.fail "w.shape" "no definition")
+  s.live a "w.shape" "a"
+  s.live b "w.shape" "b"
+  for (e, x) in st.defs do
+    s.live e "w.shape" "e"
+    s.live x "w.shape" "var"
+  let es : Std.HashSet Nat := st.defs.foldl (fun m d => m.insert d.1) {}
+  -- the parallel walk
+  let mut seen : Std.HashSet (Nat × Nat) := {}
+  let mut stack : Array (Nat × Nat) := #[(a, b)]
+  while h : stack.size > 0 do
+    let (u, v) := stack[stack.size - 1]
+    stack := stack.pop
+    if seen.contains (u, v) || (es.contains u && s.op[v]! == Op.true_) then continue
+    seen := seen.insert (u, v)
+    let cu := s.curArgs u
+    let cv := s.curArgs v
+    let su := s.sort[u]!
+    let sv := s.sort[v]!
+    if es.contains u || sigOp s.op[u]! != sigOp s.op[v]! || s.p1[u]! != s.p1[v]! || s.p2[u]! != s.p2[v]! ||
+        (known su && known sv && su != sv) || cu.size != cv.size then
+      throw (s.fail "w.shape" s!"b is not a with the definitions replaced by true")
+    stack := stack ++ cu.zip cv
+  if s.weak.any (fun w => s.find w.a == s.find a.toUInt32) then
+    throw (s.fail "w.shape" s!"a second w step out of the class of node {a}")
+  let mut ts : Array Nat := #[]
+  let mut syms : Std.HashSet (UInt32 × UInt32) := {}
+  for (e, x) in st.defs do
+    let ce := s.curArgs e
+    if s.op[x]! != Op.atom || !(s.op[e]! == Op.eq || s.op[e]! == Op.iff) || !ce.contains x then
+      throw (s.fail "w.def" s!"node {e} is not = / iff with the atom {x}")
+    ts := ts.push (if ce[0]! == x then ce[1]! else ce[0]!)
+    syms := syms.insert (s.atomSym x)
+  if es.size != st.defs.size || syms.size != st.defs.size then
+    throw (s.fail "w.def" "the definitions or their atoms are not distinct")
+  let inT := s.symbols ts true
+  let outside := s.symbols #[a] true es
+  if syms.toList.any (fun y => inT.contains y || outside.contains y) then
+    throw (s.fail "w.occurs" "a dropped atom occurs in a definition's term or outside the definitions")
+  if !s.positive a es then
+    throw (s.fail "w.polarity" s!"a definition is not positive in node {a}")
+  if s.firstUse[a]! != NIL then throw (s.fail "w.used" s!"node {a} has users")
+  return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32,
+                                        xs := st.defs.map (·.2.toUInt32), es := st.defs.map (·.1.toUInt32) } }
 
 /-! ## x and q -/
 
@@ -482,9 +599,38 @@ def doQ (s : St) (st : Step) : R St := do
   for n in st.ins do
     if !s.defined n then throw (s.fail "q.shape" s!"input root {n} is not defined")
   for n in st.outs do s.live n "q.dead" "output root"
+  -- each root: its class, or a walk along weak edges (one out of a class)
+  let mut weakOf : Std.HashMap UInt32 WEdge := {}
+  for w in s.weak do weakOf := weakOf.insert (s.find w.a) w
+  let mut hid : Array (Std.HashSet (UInt32 × UInt32)) := #[]
   for i in [0:st.ins.size] do
-    if s.find st.ins[i]!.toUInt32 != s.find st.outs[i]!.toUInt32 then
+    let target := s.find st.outs[i]!.toUInt32
+    let mut c := s.find st.ins[i]!.toUInt32
+    let mut xs : Std.HashSet (UInt32 × UInt32) := {}
+    let mut seenC : Std.HashSet UInt32 := {}
+    while c != target && weakOf.contains c && !seenC.contains c do
+      seenC := seenC.insert c
+      let w := weakOf[c]!
+      for x in w.xs do xs := xs.insert (s.atomSym x.toNat)
+      c := s.find w.b
+    if c != target then
       throw (s.fail "q.class" s!"root {i}: input {st.ins[i]!} and output {st.outs[i]!} are not equal by the log")
+    hid := hid.push xs
+  let mut s := s
+  if !s.weak.isEmpty then
+    for i in [0:hid.size] do
+      for j in [0:st.ins.size] do
+        if j != i then
+          let other := s.symbols #[st.ins[j]!] false
+          if hid[i]!.toList.any (fun y => hid[j]!.contains y || other.contains y) then
+            throw (s.fail "q.hidden" s!"a hidden atom of root {i} in root {j}")
+    let all : Std.HashSet (UInt32 × UInt32) := hid.foldl (fun m h => h.fold (·.insert ·) m) {}
+    let outSyms := s.symbols st.outs true
+    let premSyms := s.symbols st.premNodes false
+    if all.toList.any (fun y => outSyms.contains y || premSyms.contains y) then
+      throw (s.fail "q.hidden" "a hidden atom in the output or a premise")
+    if !all.isEmpty then
+      s := { s with hidden := some (all.toArray.qsort (fun p q => p.1 < q.1 || (p.1 == q.1 && p.2 < q.2))) }
   let listed : Std.HashSet String := st.premises.foldl (·.insert ·) {}
   let missing := s.premises.toList.filter (!listed.contains ·)
   if !missing.isEmpty then
@@ -494,7 +640,7 @@ def doQ (s : St) (st : Step) : R St := do
 /-- One step. -/
 def step (s : St) (st : Step) : R St := do
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q then "q" else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -503,6 +649,7 @@ def step (s : St) (st : Step) : R St := do
   | .x => s.doX st
   | .f => s.doF st
   | .q => s.doQ st
+  | .w => s.doW st
 
 /-- After the last step: the log must claim something. -/
 def finish (s : St) : R St := do

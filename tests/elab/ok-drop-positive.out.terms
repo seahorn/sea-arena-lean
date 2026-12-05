@@ -1,0 +1,9 @@
+sea-terms 1
+9 true bool 
+1 atom bool "p"
+10 or bool 9 1
+11 => bool 1 9
+2 atom bool "q"
+12 ite bool 2 9 1
+13 and bool 10 11 12 2
+assert 13

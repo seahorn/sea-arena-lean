@@ -1,0 +1,9 @@
+sea-terms 1
+3 atom bool "p"
+7 atom bool "r1"
+9 and bool 3 7
+4 atom bool "q"
+8 atom bool "r2"
+10 and bool 4 8
+assert 9
+assert 10

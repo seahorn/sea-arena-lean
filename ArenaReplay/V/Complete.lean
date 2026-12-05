@@ -719,6 +719,7 @@ theorem factC_nodes {S : Store} {f : Fact} (hf : FactOk S f) : ∀ k ∈ (factC 
     obtain ⟨t, -, ht⟩ := (termsOf_all2 h).mem_left hk
     simp [Defd, ht]
   cases f with
+  | weak _ _ _ => simp [factC]
   | eq p q =>
     obtain ⟨tp, tq, hp, hq, -⟩ := hf
     intro k hk

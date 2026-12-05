@@ -1,0 +1,4 @@
+sea-terms 1
+8 true bool 
+9 and bool 8 8
+assert 9

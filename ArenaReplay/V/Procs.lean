@@ -59,7 +59,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
     (h : check Procs.vcheck F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
   check_sound_checked Procs.vcheck Procs.vcheck_restrict_sound F byRef log r h he tin tout hin hout
 
 /-- Every class procedure of `Procs.vcheck` is sound. -/
@@ -73,7 +73,7 @@ verified). -/
 theorem check_sound_vcheck_all (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep)) (r : Result)
     (h : check Procs.vcheck F byRef log = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
   check_sound Procs.vcheck Procs.vcheck_sound F byRef log r h tin tout hin hout
 
 /-! ## The fallback behind every class (M5) -/
@@ -141,7 +141,7 @@ theorem check_sound_vcheckWith (sat : String → SatOracle) (cfg : FbCfg) (F : T
     (log : Array (Nat × EStep)) (r : Result)
     (h : check (Procs.vcheckWith sat cfg) F byRef log = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
   check_sound _ (Procs.vcheckWith_sound sat cfg) F byRef log r h tin tout hin hout
 
 end ArenaReplay.V

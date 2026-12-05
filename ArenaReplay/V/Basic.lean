@@ -228,4 +228,192 @@ theorem sigma_as {s : Srt} (a : Arg U) (h : a.1 = s) : (⟨s, a.as s⟩ : Arg U)
   simp [Arg.as]
 end
 
+
+/-! ## Atoms of a term and the claim up to hidden atoms (drops) -/
+
+mutual
+/-- The atom symbol y (name, sort) occurs in t. -/
+def _root_.ArenaReplay.Sem.Term.hasAtom (y : String × Srt) : Term → Bool
+  | .node o s args => (o == .atom y.1 && s == y.2) || ArenaReplay.Sem.Term.hasAtomL y args
+
+def _root_.ArenaReplay.Sem.Term.hasAtomL (y : String × Srt) : List Term → Bool
+  | [] => false
+  | t :: ts => ArenaReplay.Sem.Term.hasAtom y t || ArenaReplay.Sem.Term.hasAtomL y ts
+end
+
+theorem hasAtomL_iff (y : String × Srt) (ts : List Term) :
+    Term.hasAtomL y ts = true ↔ ∃ t ∈ ts, t.hasAtom y = true := by
+  induction ts with
+  | nil => simp [Term.hasAtomL]
+  | cons t ts ih => rw [Term.hasAtomL, Bool.or_eq_true, ih]; simp
+
+theorem hasAtom_node (y : String × Srt) (o : Op) (s : Srt) (ts : List Term) :
+    (Term.node o s ts).hasAtom y = true ↔ (o = .atom y.1 ∧ s = y.2) ∨ ∃ t ∈ ts, t.hasAtom y = true := by
+  rw [Term.hasAtom, Bool.or_eq_true, hasAtomL_iff]
+  simp
+
+theorem evalOp_atoms {U : Type} [Inhabited U] [DecidableEq U] (atom atom' : String → (s : Srt) → s.Val U)
+    (fn : String → (r : Srt) → List (Arg U) → r.Val U) (o : Op) (s : Srt) (vs : List (Arg U))
+    (h : ∀ n, o = .atom n → atom' n s = atom n s) : evalOp atom' fn o s vs = evalOp atom fn o s vs := by
+  cases o <;> first | rfl | exact h _ rfl
+
+mutual
+/-- A term's value depends only on the atoms that occur in it. -/
+theorem denote_atoms (I : Interp) (atom : String → (s : Srt) → s.Val I.U) :
+    ∀ t : Term, (∀ n s, t.hasAtom (n, s) = true → atom n s = I.atom n s) →
+      denote { I with atom := atom } t = denote I t
+  | .node o s args, h => by
+    have ha : denote.denoteArgs { I with atom := atom } args = denote.denoteArgs I args :=
+      denoteArgs_atoms I atom args fun t ht n s' hn => h n s' ((hasAtom_node _ _ _ _).mpr (.inr ⟨t, ht, hn⟩))
+    simp only [denote]
+    rw [ha]
+    exact evalOp_atoms _ _ _ _ _ _ fun n hn => h n s ((hasAtom_node _ _ _ _).mpr (.inl ⟨hn, rfl⟩))
+
+theorem denoteArgs_atoms (I : Interp) (atom : String → (s : Srt) → s.Val I.U) :
+    ∀ ts : List Term, (∀ t ∈ ts, ∀ n s, t.hasAtom (n, s) = true → atom n s = I.atom n s) →
+      denote.denoteArgs { I with atom := atom } ts = denote.denoteArgs I ts
+  | [], _ => rfl
+  | t :: ts, h => by
+    simp only [denote.denoteArgs]
+    rw [denote_atoms I atom t (h t (by simp)), denoteArgs_atoms I atom ts fun u hu => h u (by simp [hu])]
+end
+
+theorem val_atoms (I : Interp) (atom : String → (s : Srt) → s.Val I.U) (t : Term)
+    (h : ∀ n s, t.hasAtom (n, s) = true → atom n s = I.atom n s) :
+    val { I with atom := atom } t = val I t := by
+  show (⟨t.srt, denote { I with atom := atom } t⟩ : Arg I.U) = ⟨t.srt, denote I t⟩
+  rw [denote_atoms I atom t h]
+
+theorem holds_atoms (I : Interp) (atom : String → (s : Srt) → s.Val I.U) (t : Term)
+    (h : ∀ n s, t.hasAtom (n, s) = true → atom n s = I.atom n s) :
+    holds { I with atom := atom } t = holds I t :=
+  congrArg Arg.bool (val_atoms I atom t h)
+
+/-- t and u are related by a drop of the atoms X: t implies u under every
+interpretation, and every interpretation of u extends to one of t that
+agrees with it outside X. -/
+def WeakT (t u : Term) (X : List (String × Srt)) : Prop :=
+  ∀ I : Interp, (holds I t = true → holds I u = true) ∧
+    (holds I u = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ holds { I with atom := atom } t = true)
+
+theorem WeakT.ofEq {t u : Term} (h : EqT t u) : WeakT t u [] := by
+  intro I
+  have e : holds I t = holds I u := congrArg Arg.bool (h I)
+  exact ⟨fun ht => e ▸ ht, fun hu => ⟨I.atom, fun _ _ _ => rfl, e ▸ hu⟩⟩
+
+theorem WeakT.trans {t u v : Term} {X Y : List (String × Srt)} (h1 : WeakT t u X) (h2 : WeakT u v Y) :
+    WeakT t v (X ++ Y) := by
+  intro I
+  refine ⟨fun ht => (h2 I).1 ((h1 I).1 ht), fun hv => ?_⟩
+  obtain ⟨atom1, hag1, hu⟩ := (h2 I).2 hv
+  obtain ⟨atom2, hag2, ht⟩ := (h1 { I with atom := atom1 }).2 hu
+  refine ⟨atom2, fun n s hn => ?_, ht⟩
+  simp only [List.mem_append, not_or] at hn
+  exact (hag2 n s hn.1).trans (hag1 n s hn.2)
+
+/-- t's value does not depend on the atoms that satisfy mem: changing
+them leaves it unchanged under every interpretation. -/
+def Indep (mem : String × Srt → Prop) (t : Term) : Prop :=
+  ∀ (I : Interp) (atom : String → (s : Srt) → s.Val I.U),
+    (∀ n s, ¬ mem (n, s) → atom n s = I.atom n s) → val { I with atom := atom } t = val I t
+
+theorem Indep.ofFree {mem : String × Srt → Prop} {t : Term} (h : ∀ y, mem y → t.hasAtom y = false) :
+    Indep mem t := by
+  intro I atom hag
+  apply val_atoms
+  intro n s hn
+  apply hag
+  intro hm
+  rw [h _ hm] at hn; cases hn
+
+theorem Indep.ofEqT {mem : String × Srt → Prop} {t u : Term} (e : EqT t u) (h : Indep mem u) : Indep mem t := by
+  intro I atom hag
+  rw [e, e I]; exact h I atom hag
+
+theorem Indep.mono {mem mem' : String × Srt → Prop} (hm : ∀ y, mem' y → mem y) {t : Term}
+    (h : Indep mem t) : Indep mem' t := by
+  intro I atom hag
+  exact h I atom fun n s hn => hag n s fun h' => hn (hm _ h')
+
+theorem Indep.holds {mem : String × Srt → Prop} {t : Term} (h : Indep mem t) (I : Interp)
+    (atom : String → (s : Srt) → s.Val I.U) (hag : ∀ n s, ¬ mem (n, s) → atom n s = I.atom n s) :
+    holds { I with atom := atom } t = holds I t :=
+  congrArg Arg.bool (h I atom hag)
+
+/-- A node over independent arguments, not an atom of mem, is independent. -/
+theorem Indep.node {mem : String × Srt → Prop} {o : Op} {s : Srt} {ts : List Term}
+    (ho : ∀ n, o = .atom n → ¬ mem (n, s)) (hts : ∀ t ∈ ts, Indep mem t) : Indep mem (.node o s ts) := by
+  intro I atom hag
+  show (⟨s, denote { I with atom := atom } (.node o s ts)⟩ : Arg I.U) = ⟨s, denote I (.node o s ts)⟩
+  rw [denote_node, denote_node]
+  have hm : ts.map (val { I with atom := atom }) = ts.map (val I) :=
+    List.map_congr_left fun t ht => hts t ht I atom hag
+  rw [hm]
+  congr 1
+  exact evalOp_atoms _ _ _ _ _ _ fun n hn => hag n s (ho n hn)
+
+/-- The relation the checker composes root by root: the input implies the
+output, and every interpretation of the output extends to one of the
+input agreeing outside X. With no atom of X in the output it is
+`ClaimUpTo` (`claimUpTo_of_claimW`). -/
+def ClaimW (input output : TermFile) (X : List (String × Srt)) : Prop :=
+  ∀ I : Interp, (meaning I input = true → meaning I output = true) ∧
+    (meaning I output = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ meaning { I with atom := atom } input = true)
+
+theorem WeakT.trans_eq {t u v : Term} {X : List (String × Srt)} (h : WeakT t u X) (e : EqT u v) :
+    WeakT t v X := by
+  have := h.trans (WeakT.ofEq e)
+  simpa using this
+
+theorem claimW_nil : ClaimW [] [] [] := by
+  intro I
+  exact ⟨fun _ => rfl, fun _ => ⟨I.atom, fun _ _ _ => rfl, rfl⟩⟩
+
+/-- One more root: its own drop, and the claim of the other roots, when
+the other roots' hidden atoms are not in its output and its hidden atoms
+are not in the other roots' inputs. -/
+theorem claimW_cons {ti to : Term} {tin tout : TermFile} {X Xr : List (String × Srt)}
+    (hw : WeakT ti to X) (hr : ClaimW tin tout Xr)
+    (h1 : Indep (· ∈ Xr) to) (h2 : ∀ t ∈ tin, Indep (· ∈ X) t) :
+    ClaimW (ti :: tin) (to :: tout) (X ++ Xr) := by
+  intro I
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · simp only [meaning, List.all_cons, Bool.and_eq_true] at h ⊢
+    exact ⟨(hw I).1 h.1, (hr I).1 h.2⟩
+  · simp only [meaning, List.all_cons, Bool.and_eq_true] at h
+    obtain ⟨atom1, hag1, hin1⟩ := (hr I).2 h.2
+    have hto : holds { I with atom := atom1 } to = true := by
+      rw [h1.holds I atom1 hag1]
+      exact h.1
+    obtain ⟨atom2, hag2, hti⟩ := (hw { I with atom := atom1 }).2 hto
+    refine ⟨atom2, fun n s hn => ?_, ?_⟩
+    · simp only [List.mem_append, not_or] at hn
+      exact (hag2 n s hn.1).trans (hag1 n s hn.2)
+    · simp only [meaning, List.all_cons, Bool.and_eq_true]
+      refine ⟨hti, List.all_eq_true.mpr fun t ht => ?_⟩
+      rw [(h2 t ht).holds { I with atom := atom1 } atom2 hag2]
+      exact List.all_eq_true.mp hin1 t ht
+
+/-- The claim with drops: the composed relation, and no atom of X in the
+output (the checks at q), so the output's truth does not depend on X. -/
+theorem claimUpTo_of_claimW {tin tout : TermFile} {X : List (String × Srt)} (h : ClaimW tin tout X)
+    (hfree : ∀ t ∈ tout, Indep (· ∈ X) t) : ClaimUpTo tin tout X := by
+  intro I
+  refine ⟨(h I).2, fun ⟨atom, hag, hin⟩ => ?_⟩
+  have hout := (h { I with atom := atom }).1 hin
+  simp only [meaning] at hout ⊢
+  refine List.all_eq_true.mpr fun t ht => ?_
+  rw [← (hfree t ht).holds I atom hag]
+  exact List.all_eq_true.mp hout t ht
+
+theorem claim_of_claimUpTo {tin tout : TermFile} (h : ClaimUpTo tin tout []) : Claim tin tout := by
+  intro I
+  refine ⟨fun hi => (h I).mpr ⟨I.atom, fun _ _ _ => rfl, hi⟩, fun ho => ?_⟩
+  obtain ⟨atom, hag, hm⟩ := (h I).mp ho
+  have e : atom = I.atom := funext fun n => funext fun s => hag n s (by simp)
+  subst e
+  exact hm
+
 end ArenaReplay.V

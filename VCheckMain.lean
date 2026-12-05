@@ -229,12 +229,18 @@ def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := 
       IO.println s!"unchecked:{kv st.unchecked}"
       IO.println s!"direct:{kv res.c.dn}"
       IO.println s!"binding: {res.c.qs.length} roots; input {i}, output {o}"
+      -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
+      let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
+        else s!"{o} is equivalent to exists hidden . {i}"
+      if !res.hidden.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
       if st.unchecked.isEmpty then
-        IO.println s!"claim: {i} is equivalent to {o} (V.checkD_sound_vcheckWith: direct path, every step checked, no hypothesis)"
+        IO.println s!"claim: {rel} (V.checkD_sound_vcheckWith: direct path, every step checked, no hypothesis)"
         IO.println "verdict: checked"
         pure 0
       else
-        IO.println s!"claim: {i} is equivalent to {o} (V.checkD_sound, under the soundness of the unverified classes)"
+        IO.println s!"claim: {rel} (V.checkD_sound, under the soundness of the unverified classes)"
         IO.println "verdict: partial"
         pure 4
   printFb
@@ -304,12 +310,18 @@ def main (argv : List String) : IO UInt32 := do
       IO.println s!"binding: {res.cs.qs.length} roots; input {i}, output {o}"
       -- `checked` exactly when the hypothesis of `V.check_sound_vcheck`
       -- holds; a plain run always gives it (`V.check_sound_vcheckWith`)
+      -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
+      let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
+        else s!"{o} is equivalent to exists hidden . {i}"
+      if !res.hidden.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
       if st.unchecked.isEmpty then
-        IO.println s!"claim: {i} is equivalent to {o} (V.check_sound_vcheckWith: every step checked, no hypothesis)"
+        IO.println s!"claim: {rel} (V.check_sound_vcheckWith: every step checked, no hypothesis)"
         IO.println "verdict: checked"
         pure 0
       else
-        IO.println s!"claim: {i} is equivalent to {o} (V.check_sound, under the soundness of the unverified classes: {", ".intercalate un.toList})"
+        IO.println s!"claim: {rel} (V.check_sound, under the soundness of the unverified classes: {", ".intercalate un.toList})"
         IO.println "verdict: partial"
         pure 4
   printFb

@@ -1,0 +1,17 @@
+{"t":"arena-elab","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bv8","text":"y","args":[]}
+{"t":"d","id":2,"op":"atom","sort":"bv8","text":"z","args":[]}
+{"t":"d","id":3,"op":"atom","sort":"bv8","text":"w","args":[]}
+{"t":"d","id":4,"op":"num","sort":"bv8","val":"5","args":[]}
+{"t":"d","id":5,"op":"=","sort":"bool","args":[1,1]}
+{"t":"d","id":6,"op":"=","sort":"bool","args":[3,4]}
+{"t":"d","id":7,"op":"bvult","sort":"bool","args":[0,2]}
+{"t":"d","id":8,"op":"bvult","sort":"bool","args":[3,2]}
+{"t":"d","id":9,"op":"and","sort":"bool","args":[5,6,7,8]}
+{"t":"d","id":10,"op":"=","sort":"bool","args":[0,1]}
+{"t":"d","id":11,"op":"bvult","sort":"bool","args":[1,2]}
+{"t":"d","id":12,"op":"bvult","sort":"bool","args":[4,2]}
+{"t":"d","id":13,"op":"and","sort":"bool","args":[10,6,11,12]}
+{"t":"e","a":9,"b":13,"class":"subst","rule":"solve-eqs.batch","adv":[1,0]}
+{"t":"q","in":[9],"out":[13],"by":[0]}

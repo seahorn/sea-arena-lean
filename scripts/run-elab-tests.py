@@ -233,7 +233,10 @@ def main():
             # classes: an ok- log's class steps are all decided, a rej- log
             # (rejected by a class of vcheck) has a step they reject (every
             # class is verified: no log is left out)
-            if a.py and n.startswith(("ok-", "rej-", "fb-")) and n not in VIEW_CYCLE:
+            # (a rej- log rejected by a w step or at q, w.* or q.hidden, has
+            # no class step to fail: skipped)
+            if (a.py and n.startswith(("ok-", "rej-", "fb-")) and n not in VIEW_CYCLE
+                    and not (n.startswith("rej-") and not vgot.get(n, "").startswith("e."))):
                 vin = ["--input", ti] if '"input"' in open(os.path.join(edir, f)).readline() else []
                 vo = subprocess.run([sys.executable, "-I", os.path.join(HERE, "check-view.py"),
                                      "--checker", a.py] + vin + [os.path.join(edir, f)],

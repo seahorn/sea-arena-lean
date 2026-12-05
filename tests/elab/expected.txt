@@ -43,6 +43,8 @@ fb-mul-commute: unbound
 fb-ops: unbound
 fb-other: unbound
 fb-slice-eq-var: unbound
+fb-subst-batch-dup: unbound
+fb-subst-batch-order: unbound
 fb-subst-wrong-k: unbound
 ok-ac: partial
 ok-ac-laws: unbound
@@ -55,6 +57,9 @@ ok-bool-shared-open: unbound
 ok-checked: partial
 ok-cmp: partial
 ok-cmp-laws: unbound
+ok-drop-multi: partial
+ok-drop-positive: partial
+ok-drop-root: partial
 ok-explicit: partial
 ok-input-ref: partial
 ok-lin-laws: unbound
@@ -63,6 +68,8 @@ ok-slice-eq: unbound
 ok-slice-ext0: unbound
 ok-slice-laws: unbound
 ok-subst: partial
+ok-subst-batch: partial
+ok-subst-batch-order: unbound
 ok-subst-laws: unbound
 rej-ac-count: unbound
 rej-ac-items: unbound
@@ -90,6 +97,15 @@ rej-cmp-bases: unbound
 rej-cmp-off: unbound
 rej-cmp-signed: unbound
 rej-cmp-wrap: unbound
+rej-drop-antecedent: partial
+rej-drop-iff: partial
+rej-drop-ite-cond: partial
+rej-drop-multi-dup: partial
+rej-drop-multi-term: partial
+rej-drop-not: partial
+rej-drop-other: partial
+rej-drop-roots: partial
+rej-drop-shared-neg: partial
 rej-fb-app-result-sort: unbound
 rej-fb-app-sorts: unbound
 rej-fb-bool-deep: unbound
@@ -111,6 +127,7 @@ rej-lin-diff: unbound
 rej-lin-ne: unbound
 rej-lin-width: unbound
 rej-lin-zero-low: unbound
+rej-se-batch-own: partial
 rej-slice-eq-false: unbound
 rej-slice-eq-lits: unbound
 rej-slice-eq-term: unbound
@@ -119,6 +136,8 @@ rej-slice-sext: unbound
 rej-slice-shift: unbound
 rej-slice-swap: unbound
 rej-subst-arity: unbound
+rej-subst-batch-own: unbound
+rej-subst-batch-rest: unbound
 rej-subst-cmp: unbound
 rej-subst-kept: unbound
 rej-subst-lit: unbound

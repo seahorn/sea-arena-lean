@@ -61,6 +61,15 @@ structure PF where
   rW : Array UInt32 := #[]
   deriving Inhabited
 
+/-- A w step's weak edge (drop-def): a -> b, the definitions es of the
+atoms xs replaced by true. -/
+structure WEdge where
+  a : UInt32
+  b : UInt32
+  xs : Array UInt32
+  es : Array UInt32
+  deriving Inhabited
+
 structure St where
   -- nodes, by id; `op` is `Op.undef` for an id no d step defined
   op : ByteArray := .empty
@@ -132,6 +141,10 @@ structure St where
   premises : Std.HashSet String := {}
   allow : Std.HashSet String := {}
   query : Option Step := none
+  /-- the w steps' weak edges, in log order -/
+  weak : Array WEdge := #[]
+  /-- at q with drops: the hidden atoms (text id, sort), sorted -/
+  hidden : Option (Array (UInt32 × UInt32)) := none
   -- the step being checked, for error messages
   curLine : Nat := 0
   curName : String := ""
