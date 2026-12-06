@@ -7,8 +7,9 @@ The class lin (M3; docs/Proof.md, "The verified classes", lin): linear forms mod
 `check_atom_lin`), run on the step's view.
 
 A node read through the view is a linear form Σ coef·node + const over
-bit-vectors of width w, read through bvadd, bvsub, bvneg and bvmul with at
-most one argument that is not a numeral; any other node is a leaf of
+bit-vectors of width w, read through bvadd, bvsub, bvneg, bvnot (two's
+complement: ~x = -x - 1) and bvmul with at most one argument that is not a
+numeral; any other node is a leaf of
 coefficient 1, a numeral a constant. Forms are association lists sorted
 by node id without zero coefficients, so two forms of one value written
 alike are equal as data. The meaning of a form is its value (`LForm.eval`);
@@ -131,6 +132,8 @@ def LForm.add (f g : LForm w) : LForm w := ⟨addT K f.terms g.terms, cadd K f.c
 def LForm.scale (k : BitVec w) (f : LForm w) : LForm w := ⟨scaleT K k f.terms, cmul K k f.const⟩
 def LForm.neg (f : LForm w) : LForm w := ⟨negT K f.terms, cneg K f.const⟩
 def LForm.sub (f g : LForm w) : LForm w := ⟨subT K f.terms g.terms, csub K f.const g.const⟩
+/-- The bitwise complement of a form: ~f = -f - 1 (two's complement). -/
+def LForm.not (f : LForm w) : LForm w := ⟨negT K f.terms, csub K (cneg K f.const) (cnum K 1)⟩
 def LForm.isZero (f : LForm w) : Bool := f.terms.isEmpty && f.const.toNat == 0
 
 /-- The value of node n at width w under I. -/
@@ -186,6 +189,9 @@ theorem LForm.eval_neg (f : LForm w) : (f.neg K).eval S I = - f.eval S I := by
 
 theorem LForm.eval_sub (f g : LForm w) : (f.sub K g).eval S I = f.eval S I - g.eval S I := by
   simp only [LForm.sub, LForm.eval, tsum_subT, csub_eq]; grind
+
+theorem LForm.eval_not (f : LForm w) : (f.not K).eval S I = ~~~ f.eval S I := by
+  simp only [LForm.not, LForm.eval, tsum_negT, cneg_eq, csub_eq, cnum_eq, BitVec.not_eq_neg_add]; grind
 
 theorem LForm.eval_isZero {f : LForm w} (h : f.isZero = true) : f.eval S I = 0 := by
   rcases f with ⟨ts, c⟩
@@ -352,11 +358,11 @@ def mulSplit : List Nat → BitVec w × List Nat
     | some c => (cmul K c p.1, p.2)
     | none => (p.1, rd V y :: p.2)
 
-/-- The operators lin reads through: bvadd, bvsub, bvneg, and bvmul with
-at most one argument that is not a numeral. -/
+/-- The operators lin reads through: bvadd, bvsub, bvneg, bvnot, and bvmul
+with at most one argument that is not a numeral. -/
 def linHead (o : Op) (ys : List Nat) : Bool :=
   match o with
-  | .bvadd | .bvsub | .bvneg => true
+  | .bvadd | .bvsub | .bvneg | .bvnot => true
   | .bvmul => (mulSplit S V K ys).2.length ≤ 1
   | _ => false
 
@@ -372,6 +378,7 @@ def formOp (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (o : Op) (ys 
     | some (fy, m1) => (rec m1 (rd V z)).map fun p => (fy.sub K p.1, p.2)
     | none => none
   | .bvneg, [y] => (rec memo (rd V y)).map fun p => (p.1.neg K, p.2)
+  | .bvnot, [y] => (rec memo (rd V y)).map fun p => (p.1.not K, p.2)
   | .bvmul, ys =>
     match mulSplit S V K ys with
     | (k, []) => some (⟨[], k⟩, memo)
@@ -380,8 +387,8 @@ def formOp (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (o : Op) (ys 
   | _, _ => none
 
 /-- The form of node m (read already) at width w (arena-check.py
-`lin_form`): a numeral is a constant; bvadd, bvsub, bvneg and bvmul by
-numerals are read through (their arguments read through the view); any
+`lin_form`): a numeral is a constant; bvadd, bvsub, bvneg, bvnot (as
+-x - 1) and bvmul by numerals are read through (their arguments read through the view); any
 other node of sort bv w is a leaf. Memoized per step; fuel bounds the
 depth. -/
 def form : Nat → LMemo w → Nat → Option (LForm w × LMemo w)
@@ -606,6 +613,17 @@ theorem formOp_ok (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w �
     obtain ⟨-, v1⟩ := arg_form hV hy ok1
     refine ⟨hm1, _, he, rfl, fun I => ?_⟩
     rw [LForm.eval_neg, v1, bvOp_val I _ w _ (by simp)]
+    simp [Sem.bvOp]
+  · -- bvnot
+    next y =>
+    cases hargs with | cons hy hnil =>
+    cases hnil
+    obtain ⟨⟨fy, m1⟩, hfy, hp⟩ := Option.map_eq_some_iff.mp h
+    simp only [Prod.mk.injEq] at hp; obtain ⟨rfl, rfl⟩ := hp
+    obtain ⟨hm1, ok1⟩ := hrec _ _ _ _ hm hfy
+    obtain ⟨-, v1⟩ := arg_form hV hy ok1
+    refine ⟨hm1, _, he, rfl, fun I => ?_⟩
+    rw [LForm.eval_not, v1, bvOp_val I _ w _ (by simp)]
     simp [Sem.bvOp]
   · -- bvmul
     have hne : targs ≠ [] := by

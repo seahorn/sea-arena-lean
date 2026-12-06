@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Class `lin` reads `bvnot` as `-x - 1` (two's complement), so
+  `bvnot (bvnot x) = x` and other linear identities with `bvnot` are
+  decided by the class without the fallback (`LForm.eval_not`, part of
+  `lin_sound` and `linF_sound`; the elaborator's lin views read through
+  `bvnot`). sea-mlir's `arena-check.py` reads it alike.
 - Batch subst: class `subst` with `adv` [k_1 .. k_m], m >= 2, hypotheses
   read from b in witness order (`batch_sound`, part of `subst_sound`).
 - drop-def: the `w` step (one definition, or a list in elaborated logs)

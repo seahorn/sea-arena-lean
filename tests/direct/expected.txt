@@ -21,6 +21,7 @@ logs/ok-cmp: direct checked | no-fallback checked | elab checked
 logs/ok-cmp-shared: direct checked | no-fallback checked | elab checked
 logs/ok-cong: direct checked | no-fallback checked | elab checked
 logs/ok-elab-cong: direct outside fast.merge 18 | no-fallback outside fast.merge 18 | elab checked
+logs/ok-lin-not: direct checked | no-fallback checked | elab checked
 logs/ok-merge: direct checked | no-fallback checked | elab checked
 logs/ok-slice-eq: direct checked | no-fallback checked | elab checked
 logs/ok-subst: direct checked | no-fallback checked | elab checked

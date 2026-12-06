@@ -388,10 +388,11 @@ As arena-check.py's `lin_form`, `lin_sub`, `check_lin`, `zero_low` and
 `check_atom_lin` on the view. A node read is a linear form mod 2^w
 (`LForm w`: a list of (node, coefficient) sorted by node without zero
 coefficients, and a constant, all `BitVec w`): a numeral is a constant;
-bvadd, bvsub, bvneg and bvmul with at most one argument that is not a
-numeral are read through (their arguments read; the numerals of a bvmul
-multiply the other argument's form); any other node of sort bv w is a
-leaf of coefficient 1. A node of another sort makes the procedure reject
+bvadd, bvsub, bvneg, bvnot and bvmul with at most one argument that is not
+a numeral are read through (their arguments read; the numerals of a bvmul
+multiply the other argument's form; bvnot x is -x - 1, two's complement:
+`LForm.not`, `LForm.eval_not` by core's `BitVec.not_eq_neg_add`); any
+other node of sort bv w is a leaf of coefficient 1. A node of another sort makes the procedure reject
 (none occurs below a bv w node of a well-sorted store). The forms are
 compared as data, so the sorting and the dropped zeros matter for
 completeness only; soundness needs `LForm.eval` (Σ coef·value + const)

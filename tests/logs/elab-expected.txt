@@ -41,6 +41,7 @@ ok-elab-cong: elaborated | partial | kept d=12 v=0 e=1 c=3 t=0 f=0 q=1
 ok-elab-eval: elaborated | unbound | kept d=8 v=1 e=2 c=0 t=0 f=0 q=1
 ok-eval-ite: elaborated | unbound | kept d=0 v=0 e=0 c=0 t=0 f=0 q=1
 ok-eval-ops: elaborated | unbound | kept d=1 v=0 e=0 c=0 t=0 f=0 q=1
+ok-lin-not: elaborated | partial | kept d=16 v=4 e=3 c=0 t=0 f=0 q=1
 ok-merge: elaborated | partial | kept d=4 v=1 e=0 c=1 t=0 f=0 q=1
 ok-num-mod: elaborated | unbound | kept d=4 v=0 e=1 c=0 t=0 f=0 q=1
 ok-patch-kill: elaborated | unbound | kept d=6 v=1 e=1 c=0 t=0 f=0 q=1

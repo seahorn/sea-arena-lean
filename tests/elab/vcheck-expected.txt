@@ -63,6 +63,7 @@ ok-drop-root: checked
 ok-explicit: checked
 ok-input-ref: checked
 ok-lin-laws: unbound
+ok-lin-not: unbound
 ok-slice: checked
 ok-slice-eq: unbound
 ok-slice-ext0: unbound
@@ -125,6 +126,7 @@ rej-lin-coef: e.class 8
 rej-lin-const: e.class 7
 rej-lin-diff: e.class 7
 rej-lin-ne: e.class 9
+rej-lin-not: e.class 5
 rej-lin-width: e.class 8
 rej-lin-zero-low: e.class 11
 rej-se-batch-own: e.class 16

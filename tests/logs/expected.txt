@@ -41,6 +41,7 @@ ok-elab-cong: partial
 ok-elab-eval: partial
 ok-eval-ite: partial
 ok-eval-ops: partial
+ok-lin-not: partial
 ok-merge: partial
 ok-num-mod: partial
 ok-patch-kill: partial
