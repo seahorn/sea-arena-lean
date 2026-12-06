@@ -158,7 +158,7 @@ through an arbitrary proved view.
 
 The elaborator builds a step's view from what the class can read
 (Elab.lean, `walk*`): ac(op) flattens op nodes and reads the other nodes as
-items, lin reads through bvadd, bvsub, bvneg and bvmul by constants (and
+items, lin reads through bvadd, bvsub, bvneg, bvnot and bvmul by constants (and
 the cone `zero_low` reads for a refuted equation), slice through concat,
 extract and the extensions (and a Boolean side that is an equation, as a
 structure over its two sides), bool through the interpreted Boolean operators

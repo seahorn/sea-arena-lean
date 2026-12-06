@@ -343,7 +343,7 @@ def walkAc (s : St) (op : UInt8) (roots : Array UInt32) (w : Walk) : Walk := Id.
 
 def isLinOp (s : St) (n : UInt32) : Bool :=
   let o := opOf s n
-  o == Op.bvadd || o == Op.bvsub || o == Op.bvneg ||
+  o == Op.bvadd || o == Op.bvsub || o == Op.bvneg || o == Op.bvnot ||
   (o == Op.bvmul && ((List.range (arityOf s n)).filter fun j => !hasConst s (cargOf s n j)).length <= 1)
 
 /-- lin forms at width wd (arena-check.py `lin_form`). -/

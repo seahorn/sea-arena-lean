@@ -457,9 +457,9 @@ docs/Proof.md and then a SAT fallback within its conflict limit.
   `bvor`, `bvxor`: both sides flattened through op, numerals folded, and
   compared under op's laws (unit, zero, idempotence, cancellation of
   pairs, x with not x).
-- `lin`: linear forms mod 2^w through `bvadd`, `bvsub`, `bvneg` and
-  `bvmul` by a numeral; for an equation, its value or an equation with
-  the same form.
+- `lin`: linear forms mod 2^w through `bvadd`, `bvsub`, `bvneg`, `bvnot`
+  (read as -x - 1) and `bvmul` by a numeral; for an equation, its value
+  or an equation with the same form.
 - `slice`: segment lists through `concat`, `extract` and the extensions;
   for Boolean sides, each `true`, `false` or an equation with a constant
   side, read bit by bit as literals on the bits of the other side

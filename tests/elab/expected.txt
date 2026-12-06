@@ -63,6 +63,7 @@ ok-drop-root: partial
 ok-explicit: partial
 ok-input-ref: partial
 ok-lin-laws: unbound
+ok-lin-not: unbound
 ok-slice: partial
 ok-slice-eq: unbound
 ok-slice-ext0: unbound
@@ -125,6 +126,7 @@ rej-lin-coef: unbound
 rej-lin-const: unbound
 rej-lin-diff: unbound
 rej-lin-ne: unbound
+rej-lin-not: unbound
 rej-lin-width: unbound
 rej-lin-zero-low: unbound
 rej-se-batch-own: partial
