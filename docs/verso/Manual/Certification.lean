@@ -224,9 +224,9 @@ _Theorem._
 _What it decides._ The procedure reads each side as a linear form,
 `c₁·x₁ + … + cₙ·xₙ + c`, modulo 2^w, through `bvadd`, `bvsub`, `bvneg`,
 `bvnot` (two's complement: `bvnot x` is `-x - 1`, so `bvnot (bvnot x)` is
-`x`) and multiplication by constants. Two terms are equal when their forms are. An
-equation {term}`l = r` equals another equation with the same form of {term}`l - r` (up
-to sign), equals `true` when that form is zero, and equals `false` when
+`x`) and multiplication by constants. Two terms are equal when their
+forms are. An equation {term}`l = r` equals another equation with the
+same form of {term}`l - r` (up to sign), equals `true` when that form is zero, and equals `false` when
 the low bits rule out a solution. For {stepKind}`f` steps it decides the atoms
 `diff` (the difference of two terms is a constant) and `ne`.
 

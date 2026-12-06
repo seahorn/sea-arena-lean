@@ -9,11 +9,11 @@ The class lin (M3; docs/Proof.md, "The verified classes", lin): linear forms mod
 A node read through the view is a linear form Σ coef·node + const over
 bit-vectors of width w, read through bvadd, bvsub, bvneg, bvnot (two's
 complement: ~x = -x - 1) and bvmul with at most one argument that is not a
-numeral; any other node is a leaf of
-coefficient 1, a numeral a constant. Forms are association lists sorted
-by node id without zero coefficients, so two forms of one value written
-alike are equal as data. The meaning of a form is its value (`LForm.eval`);
-`form_ok` proves that a node's form is the node's value.
+numeral; any other node is a leaf of coefficient 1, a numeral a
+constant. Forms are association lists sorted by node id without zero
+coefficients, so two forms of one value written alike are equal as data.
+The meaning of a form is its value
+(`LForm.eval`); `form_ok` proves that a node's form is the node's value.
 
 An e step: bit-vector sides with one form (their difference is 0); or a
 bit-vector equation l = r and b true (l - r is 0), false (l - r is a
@@ -388,8 +388,8 @@ def formOp (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (o : Op) (ys 
 
 /-- The form of node m (read already) at width w (arena-check.py
 `lin_form`): a numeral is a constant; bvadd, bvsub, bvneg, bvnot (as
--x - 1) and bvmul by numerals are read through (their arguments read through the view); any
-other node of sort bv w is a leaf. Memoized per step; fuel bounds the
+-x - 1) and bvmul by numerals are read through (their arguments read
+through the view); any other node of sort bv w is a leaf. Memoized per step; fuel bounds the
 depth. -/
 def form : Nat → LMemo w → Nat → Option (LForm w × LMemo w)
   | 0, _, _ => none
