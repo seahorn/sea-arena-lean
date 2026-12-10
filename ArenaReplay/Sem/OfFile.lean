@@ -16,16 +16,19 @@ Lean value), so the conversion is linear in the file; the terms are
 trees only as mathematical objects.
 -/
 import ArenaReplay.Step
+import ArenaReplay.Ops
 import ArenaReplay.Sem.Denote
 import Std.Data.HashMap
 set_option autoImplicit false
 namespace ArenaReplay.Sem
 
 /-- A sort word of the format: `bool`, `other`, `bv<w>` (w > 0, decimal
-without leading zeros). -/
+without leading zeros), `array<bvI,bvE>` (the layer arrays; the readers
+accept it only in a file or log that declares the layer). -/
 def Srt.ofWord? (t : String) : Option Srt :=
   if t == "bool" then some .bool
   else if t == "other" then some .other
+  else if t.startsWith "array<" then (ArenaReplay.arraySortWord? t).map fun (i, e) => .array i e
   else if t.startsWith "bv" then
     let d := (t.drop 2).toString
     if d.isEmpty || !d.all Char.isDigit || (d.length > 1 && d.startsWith "0") then none

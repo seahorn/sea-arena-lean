@@ -175,7 +175,7 @@ def procsOf (survey : Bool) (cfg : V.FbCfg) : V.Procs :=
 def runAll (survey : Bool) (cfg : V.FbCfg) (bytes inData outData : ByteArray) (inName outName : String) :
     Except Rej V.Result := do
   let lg ← V.readLog bytes
-  let t ← Terms.readFiles inData outData inName outName
+  let t ← Terms.readFiles inData outData inName outName lg.hdr.layers
   if lg.hdr.input.isSome then Terms.checkHash inName inData lg.hdr
   let P := procsOf survey cfg
   V.check P t lg.hdr.input.isSome lg.steps
@@ -197,7 +197,10 @@ def runArena (cfg : V.FbCfg) (cycle : Bool) (bytes inData outData : ByteArray) (
     Except Rej V.DResult := do
   let m := JsonLog.readMeta bytes
   let steps ← JsonLog.fold bytes (#[] : Array Step) fun a s => .ok (a.push s)
-  let t ← Terms.readFiles inData outData inName outName
+  if m.layers.contains "arrays" then
+    throw { kind := "log.layer",
+            msg := "the direct path (--arena) does not read the layer arrays: elaborate the log (sea-arena-elab) and check the elaborated log" }
+  let t ← Terms.readFiles inData outData inName outName m.layers
   if m.input.isSome then Terms.checkHash inName inData m
   V.checkD (procsOf false cfg) t inName outName m.input.isSome steps.toList cycle
 

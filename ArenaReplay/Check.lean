@@ -69,7 +69,7 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
   let bad (why : String) : R Unit :=
     throw (s.fail "d.sort"
       s!"{opn} of sort {st.sort}: {why} (arguments: {if as.isEmpty then "none" else " ".intercalate (as.toList.map sortName)})")
-  if srt == sInvalid then return ← bad "not a sort"
+  if srt == sInvalid || (isArr srt && !s.arrays) then return ← bad "not a sort"
   if s.strictSort && srt == sUnk then
     return ← bad "the sort ? is not allowed: every node's sort must be known"
   if o == Op.opaque_ then return
@@ -110,6 +110,22 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
     let a := as[0]!
     if (known a && !isBv a) || !isBv srt || (isBv a && srt < a) then
       return ← bad "needs an argument width at most the result width"
+  else if o == Op.select then
+    -- arena_arrays.py `check_sort`
+    let a := as[0]!
+    if known a && !isArr a then return ← bad "the first argument must be an array"
+    if !isBv srt then return ← bad "the result must be a bit-vector"
+    if known as[1]! && !isBv as[1]! then return ← bad "the index must be a bit-vector"
+    if isArr a && ((known as[1]! && as[1]! != arrIdx a) || srt != arrElem a) then
+      return ← bad "index and result must be the array's index and element sorts"
+  else if o == Op.store then
+    if !isArr srt then return ← bad "the sort is an array"
+    if known as[0]! && as[0]! != srt then return ← bad "the array argument must have the result sort"
+    if known as[1]! && as[1]! != arrIdx srt then return ← bad "the index must have the array's index sort"
+    if known as[2]! && as[2]! != arrElem srt then return ← bad "the value must have the array's element sort"
+  else if o == Op.constArray then
+    if !isArr srt then return ← bad "the sort is an array"
+    if known as[0]! && as[0]! != arrElem srt then return ← bad "the value must have the array's element sort"
 
 /-- The tree key of node n (arena-check.py `tree_key`), its arguments'
 tree ids given. -/
@@ -212,7 +228,7 @@ def doD (s : St) (st : Step) : R St := do
     throw (s.fail "d.redefined" s!"node {n} is already defined at line {s.dline[n]!}")
   let o ← if st.isOpaque then pure Op.opaque_ else
     match opCodes.get? st.op with
-    | some o => pure o
+    | some o => if isArrOp o && !s.arrays then throw (s.fail "d.arity" s!"unknown operator '{st.op}'") else pure o
     | none => throw (s.fail "d.arity" s!"unknown operator '{st.op}'")
   if o != Op.opaque_ then
     let (_, lo, hi, _) := opTable[o.toNat]!

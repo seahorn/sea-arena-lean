@@ -142,7 +142,9 @@ def write (s : St) (el : El) (keep : ByteArray) (h : IO.FS.Handle)
   let ref := match input with
     | some (f, hash) => s!",\"input\":{jsonStr f},\"input-hash\":{jsonStr hash}"
     | none => ""
-  let mut buf := s!"\{\"t\":\"arena-elab\",\"version\":1{ref}}\n"
+  -- the layer arrays: version 2 (docs/Format.md, "Versions and layers")
+  let ver := if s.arrays then "2,\"layers\":[\"bv\",\"arrays\"]" else "1"
+  let mut buf := s!"\{\"t\":\"arena-elab\",\"version\":{ver}{ref}}\n"
   let mut total := 0
   for i in [0:el.out.size] do
     if keep[i]! == 0 then continue

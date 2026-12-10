@@ -200,10 +200,45 @@ def stepOf (f : Fields) (line : Nat) : R Step := do
   | t => throw (fmt line s!"unknown step {repr t}")
 
 /-- The header's input by reference (docs/Format.md, "The input by
-reference"): the file name and its hash, if the log names them. -/
+reference"): the file name and its hash, if the log names them; the
+format version and the layers beyond `bv` (version 2). -/
 structure Meta where
   input : Option String := none
   inputHash : Option String := none
+  version : Nat := 1
+  layers : List String := []
+
+/-- The layers of format version 2 these tools read: the bit-vector core
+and arrays. `ptr-erasure` (pointer operators as their bit-vector
+erasure) is not supported. -/
+def supportedLayers : List String := ["bv", "arrays"]
+
+/-- The version and layers of a header (docs/Format.md, "Versions and
+layers"; arena-check.py): version 1 is the bit-vector core and has no
+layer list; version 2 lists distinct layers, `bv` among them, each one
+these tools support (`log.layer`). Returns the layers beyond `bv`. `what`
+names the header in messages. -/
+def headerLayers (f : Fields) (line : Nat) (what : String) : R (Nat × List String) := do
+  match f[Key.version]! with
+  | some (.int 1) =>
+    if f[Key.layers]!.isSome || f[Key.ext]!.isSome then
+      throw (fmt line "a version 1 header has no layers (they need version 2)")
+    return (1, [])
+  | some (.int 2) =>
+    let ls : Option (List String) := match f[Key.layers]! with
+      | some (.arr vs) => vs.toList.mapM fun v => match v with | .str x => some x | _ => none
+      | _ => none
+    let some ls := ls | throw (fmt line "version 2: layers is a list of distinct strings with bv")
+    if ls.eraseDups.length != ls.length || !ls.contains "bv" then
+      throw (fmt line "version 2: layers is a list of distinct strings with bv")
+    let unknown := ls.filter (!supportedLayers.contains ·)
+    if !unknown.isEmpty then
+      throw { kind := "log.layer",
+              msg := s!"line {line}: the log needs the layer{if unknown.length > 1 then "s" else ""} {", ".intercalate unknown}, which this checker does not support" }
+    return (2, ls.filter (· != "bv"))
+  | some (.int v) =>
+    throw { kind := "log.version", msg := s!"line {line}: version {v}: this checker reads 1 and 2" }
+  | _ => throw (fmt line s!"no header {what}")
 
 /-- The index of the newline ending the line at i (or stop). -/
 partial def lineEnd (b : ByteArray) (i stop : Nat) : Nat :=
@@ -226,9 +261,10 @@ def fold {σ : Type} (b : ByteArray) (init : σ) (step : σ → Step → R σ) :
         | .ok none => throw (fmt line "not a JSON object")
         | .error m => throw (fmt line s!"not JSON: {m}")
       if !header then
-        match strOf? f Key.t, f[Key.version]! with
-        | some "arena", some (.int 1) => header := true
-        | _, _ => throw (fmt line "no header {\"t\":\"arena\",\"version\":1}")
+        if strOf? f Key.t != some "arena" then
+          throw (fmt line "no header {\"t\":\"arena\",\"version\":<n>}")
+        let _ ← headerLayers f line "{\"t\":\"arena\",\"version\":<n>}"
+        header := true
         if !headerRefOk f then throw (fmt line "input and input-hash are a pair of strings")
       else
         st ← step st (← stepOf f line)
@@ -246,7 +282,11 @@ def readMeta (b : ByteArray) : Meta := Id.run do
     let e := lineEnd b i stop
     if skipWs b i e != e then
       match parseLine b i e with
-      | .ok (some f) => return { input := strOf? f Key.input, inputHash := strOf? f Key.inputHash }
+      | .ok (some f) =>
+        let (version, layers) := match headerLayers f 1 "" with
+          | .ok r => r
+          | .error _ => (1, [])
+        return { input := strOf? f Key.input, inputHash := strOf? f Key.inputHash, version, layers }
       | _ => return {}
     i := e + 1
   return {}

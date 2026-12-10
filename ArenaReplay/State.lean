@@ -108,6 +108,9 @@ structure St where
   /-- Every d step needs a known sort: `?` is `d.sort` for every operator
   (the checker of elaborated logs, docs/Format.md, section 3, "Sorts"). -/
   strictSort : Bool := false
+  /-- the layer arrays (version 2): array sorts and select, store,
+  const-array are read; without it they are refused. -/
+  arrays : Bool := false
   /-- The term files' trees (the terms binding): they fix the sort of each
   foreign node and atom (`fixSort`); `tid` is each node's tree id in them
   (NIL: not a tree of the files). -/
@@ -179,10 +182,12 @@ def fail (s : St) (kind msg : String) : Rej :=
 
 @[inline] def sigOp (o : UInt8) : UInt8 := if o == Op.iff then Op.eq else o
 
-/-- The sort is part of the signature of atoms, numerals and foreign
+/-- The sort is part of the signature of atoms, numerals, foreign
 operators (a foreign symbol is its name, argument sorts and result sort;
-arena-check.py `head`). -/
-@[inline] def sortInSig (o : UInt8) : Bool := o == Op.atom || o == Op.num || o == Op.opaque_
+arena-check.py `head`) and const-array (its index width is in its sort
+only). -/
+@[inline] def sortInSig (o : UInt8) : Bool :=
+  o == Op.atom || o == Op.num || o == Op.opaque_ || o == Op.constArray
 
 @[inline] def mix (h x : UInt64) : UInt64 :=
   let h := (h ^^^ x) * 0x9E3779B97F4A7C15

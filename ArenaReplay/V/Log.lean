@@ -155,12 +155,22 @@ def readLog (b : ByteArray) : RL ELog := do
         | .error m => throw (fmt line s!"not JSON: {m}")
       match header with
       | none =>
-        match JsonLog.strOf? f Key.t, f[Key.version]! with
-        | some "arena-elab", some (.int 1) => pure ()
-        | _, _ => throw (fmt line "no header {\"t\":\"arena-elab\",\"version\":1}")
+        if JsonLog.strOf? f Key.t != some "arena-elab" then
+          throw (fmt line "no header {\"t\":\"arena-elab\",\"version\":<n>}")
+        let (version, layers) ← JsonLog.headerLayers f line "{\"t\":\"arena-elab\",\"version\":<n>}"
         if !JsonLog.headerRefOk f then throw (fmt line "input and input-hash are a pair of strings")
-        header := some { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash }
-      | some _ => out := out.push (line, ← stepOfFields f line)
+        header := some { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash,
+                         version, layers }
+      | some m =>
+        let st ← stepOfFields f line
+        -- without the layer arrays, its sorts and operators are not read
+        if let .d id o s _ := st then
+          if !m.layers.contains "arrays" then
+            if o == .select || o == .store || o == .constArray then
+              throw (rej line "d.op" s!"d {id}: unknown operator (the operators of arrays need the layer arrays)")
+            if s matches .array _ _ then
+              throw (rej line "d.sort" s!"d {id}: an array sort needs the layer arrays")
+        out := out.push (line, st)
     i := e + 1
     line := line + 1
   let some m := header | throw { kind := "log.format", msg := "empty log" }
