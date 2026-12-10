@@ -433,6 +433,7 @@ theorem cNum_ok (hS : StoreOk S) (hV : ViewOk S V) {x v : Nat} (h : cNum S V x =
           simp [Sem.evalOp, Sem.bvOp, Arg.bv, Arg.as]
       | bool => simp [opOk] at hok
       | other => simp [opOk] at hok
+      | array => simp [opOk] at hok
     · simp at h
   · simp at h
 end

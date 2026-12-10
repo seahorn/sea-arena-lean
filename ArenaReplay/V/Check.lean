@@ -458,10 +458,11 @@ theorem evalU_eq (o : Op) (s : Srt) (vs : List (Arg Unit)) : evalU o s vs = Sem.
     · simp only [h, ↓reduceIte]
   · rfl
 
-/-- Operators without a ground value: atoms, foreign operators; and the
-sort `other`. -/
+/-- Operators without a ground value: atoms, foreign operators, the array
+operators; and the sorts `other` and arrays (eval computes no array). -/
 def noVal (o : Op) (s : Srt) : Bool :=
-  (match o with | .atom _ | .app _ => true | _ => false) || s == .other
+  (match o with | .atom _ | .app _ | .select | .store | .constArray => true | _ => false) ||
+    (match s with | .other | .array _ _ => true | _ => false)
 
 mutual
 def ev (S : Store) (V : View) (line : Nat) (fuel : Nat) (memo : Memo) (n : Nat) : R (Memo × Arg Unit) :=

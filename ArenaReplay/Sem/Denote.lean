@@ -13,11 +13,13 @@ import ArenaReplay.Sem.Term
 set_option autoImplicit false
 namespace ArenaReplay.Sem
 
-/-- The values of a sort, U the carrier of `other`. -/
+/-- The values of a sort, U the carrier of `other`. An array is a function
+from its indices to its elements (SMT-LIB's arrays are extensional). -/
 def Srt.Val (U : Type) : Srt → Type
   | .bool => Bool
   | .bv w => BitVec w
   | .other => U
+  | .array i e => BitVec i → BitVec e
 
 /-- A value with its sort (an argument of an operator). -/
 abbrev Arg (U : Type) := (s : Srt) × s.Val U
@@ -39,16 +41,28 @@ structure Interp where
   atom : String → (s : Srt) → s.Val U
   fn : String → (r : Srt) → List (Arg U) → r.Val U
 
+/-- Equality of two arrays, decided by comparing every index (2^i of
+them). The meaning needs a decision for `=` on arrays; no checker runs
+it (the class eval gives arrays no value, `V.noVal`). -/
+def decEqArr (i e : Nat) : DecidableEq (BitVec i → BitVec e) := fun f g =>
+  if h : ∀ k, k < 2 ^ i → f (BitVec.ofNat i k) = g (BitVec.ofNat i k) then
+    isTrue (funext fun x => by
+      have := h x.toNat x.isLt
+      rwa [BitVec.ofNat_toNat, BitVec.setWidth_eq] at this)
+  else isFalse (fun hfg => h fun k _ => by rw [hfg])
+
 namespace Srt
 instance instInhabitedVal {U : Type} [Inhabited U] : (s : Srt) → Inhabited (s.Val U)
   | .bool => ⟨false⟩
   | .bv w => ⟨(0 : BitVec w)⟩
   | .other => ⟨(default : U)⟩
+  | .array _ e => ⟨fun _ => (0 : BitVec e)⟩
 
 instance instDecEqVal {U : Type} [DecidableEq U] : (s : Srt) → DecidableEq (s.Val U)
   | .bool => inferInstanceAs (DecidableEq Bool)
   | .bv w => inferInstanceAs (DecidableEq (BitVec w))
   | .other => inferInstanceAs (DecidableEq U)
+  | .array i e => decEqArr i e
 end Srt
 
 variable {U : Type} [Inhabited U] [DecidableEq U]
@@ -167,6 +181,20 @@ def boolOp (o : Op) (as : List (Arg U)) : Bool :=
     | _ => false
   | _ => cmpOp o as
 
+/-- The meaning of an array operator (the layer arrays) of result sort s:
+select reads the array at the index; store is the array with the index
+mapped to the value; const-array maps every index to the value. -/
+def arrOp (o : Op) (s : Srt) (as : List (Arg U)) : s.Val U :=
+  match o, s, as with
+  | .select, .bv w, [a, j] =>
+    match a.1 with
+    | .array i e => castBv w ((a.as (.array i e)) (j.bv i))
+    | _ => default
+  | .store, .array i e, [a, j, v] =>
+    fun k => if k = j.bv i then v.bv e else (a.as (.array i e)) k
+  | .constArray, .array _ e, [v] => fun _ => v.bv e
+  | _, _, _ => default
+
 /-- The meaning of operator o with result sort s on its arguments, under
 the atoms and functions of I (U, its default and equality given as
 instances). Total: an argument of another sort than the rules say reads as
@@ -180,10 +208,12 @@ def evalOp (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) 
   | .ite => match as with
     | [c, a, b] => if c.bool then a.as s else b.as s
     | _ => default
+  | .select | .store | .constArray => arrOp o s as
   | _ => match s with
     | .bool => boolOp o as
     | .bv w => bvOp o w as
     | .other => default
+    | .array _ _ => default
 
 namespace Interp
 variable (I : Interp)

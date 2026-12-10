@@ -546,6 +546,7 @@ def main (argv : List String) : IO UInt32 := do
           | .bool => ⟨.bool, bitIn model map aigSize 1 m 0 (by decide)⟩
           | .bv w => ⟨.bv w, bvIn model map aigSize w m⟩
           | .other => ⟨.other, ()⟩
+          | .array i e => ⟨.array i e, fun _ => 0⟩
         vals := vals.insert (name, s) v
       -- the dropped definitions' atoms: their values, last dropped first
       let vals' ← IO.lazyPure fun _ => extendModel S fd.defs (if opts.corrupt then flipArg else id) vals

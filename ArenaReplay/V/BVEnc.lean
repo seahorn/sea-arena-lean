@@ -260,15 +260,27 @@ def opDef (K : Nat) (ax : Ax) (n : Nat) (o : Op) (s : Srt) (ks : List (Nat × Sr
   | .bool => (boolDef K ax o ks).map (iffE (bE n))
   | .bv w => bvDef ax n w o ks
   | .other => otherDef K ax n o ks
+  -- arrays have no variable: an array node has no constraint
+  | .array _ _ => none
 
-/-- Nodes m and h have one value (by their sort; K the width of `other`). -/
+/-- A sort with a variable in the formulas: not an array (the fallback
+reads array nodes as nothing, and the array operators' bit-vector results
+as free variables). -/
+def _root_.ArenaReplay.Sem.Srt.hasVar : Srt → Bool
+  | .array _ _ => false
+  | _ => true
+
+/-- Nodes m and h have one value (by their sort; K the width of `other`).
+An array has no variable: `true` (used only where `Srt.hasVar` holds,
+`sameE`, `ackOne`). -/
 def sameT (K m h : Nat) : Srt → LE
   | .bool => iffE (bE m) (bE h)
   | .bv w => eqE (vE w m) (vE w h)
   | .other => eqE (vE K m) (vE K h)
+  | .array _ _ => .const true
 
-/-- `sameT`, as an option (every sort has it). -/
-def sameE (K m h : Nat) (s : Srt) : Option LE := some (sameT K m h s)
+/-- `sameT`, as an option: none for arrays (no variable). -/
+def sameE (K m h : Nat) (s : Srt) : Option LE := if s.hasVar then some (sameT K m h s) else none
 
 /-! ## Assignments that agree with an interpretation -/
 
@@ -281,6 +293,7 @@ def Agree {U : Type} {K : Nat} (enc : U → BitVec K) (A : BVExpr.Assignment) (n
   | ⟨.bool, b⟩ => bitOf A n = b
   | ⟨.bv w, x⟩ => bvOf A n w = x
   | ⟨.other, u⟩ => bvOf A n K = enc u
+  | ⟨.array _ _, _⟩ => True
 
 /-- The carrier value of an argument of sort `other`. -/
 def oval {U : Type} [Inhabited U] (a : Arg U) : U := a.as .other
@@ -306,6 +319,7 @@ def packV {U : Type} {K : Nat} (enc : U → BitVec K) : Arg U → BVExpr.PackedB
   | ⟨.bool, b⟩ => ⟨BitVec.ofBool b⟩
   | ⟨.bv _, x⟩ => ⟨x⟩
   | ⟨.other, u⟩ => ⟨enc u⟩
+  | ⟨.array _ _, _⟩ => ⟨0#0⟩
 
 theorem agree_of_get {U : Type} {K : Nat} (enc : U → BitVec K) (A : BVExpr.Assignment) (n : Nat) (v : Arg U)
     (h : A.get n = packV enc v) : Agree enc A n v := by
@@ -323,6 +337,7 @@ theorem agree_of_get {U : Type} {K : Nat} (enc : U → BitVec K) (A : BVExpr.Ass
     have h' : A.get n = ⟨enc x⟩ := h
     simp only [Agree, bvOf, vE, BVExpr.eval_var]
     rw [h']; exact BitVec.setWidth_eq _
+  | array => trivial
 
 /-- Two values of sort `other` are equal when their carrier values are. -/
 theorem Arg.eq_of_as_other {U : Type} [Inhabited U] {a b : Arg U} (ha : a.1 = .other) (hb : b.1 = .other)
@@ -1113,6 +1128,7 @@ theorem opDef_iff {ax : Ax} (n : Nat) (o : Op) (s : Srt) (ks : List (Nat × Srt)
     rw [bvDef_eq A atom fn n w o ks vs hok hsrt hag hC]
     exact beq_iff_eq (a := bvOf A n w) (b := (Sem.evalOp atom fn o (.bv w) vs : BitVec w))
   | other => exact otherDef_iff A atom fn n o ks vs hok hag hC
+  | array => simp [opDef] at hC
 
 /-- The constraint of a node holds when its arguments' and its own
 variables hold their values. -/
@@ -1126,7 +1142,8 @@ theorem opDef_ok {ax : Ax} (n : Nat) (o : Op) (s : Srt) (ks : List (Nat × Srt))
 omit [DecidableEq U] in
 /-- `sameT` reads "one value" exactly. -/
 theorem sameT_iff {m h : Nat} {s : Srt} {v u : Arg U} (hm : Agree enc A m v) (hh : Agree enc A h u)
-    (hv : v.1 = s) (hu : u.1 = s) (hinj : InjOn enc v u) : (sameT K m h s).eval A = true ↔ v = u := by
+    (hv : v.1 = s) (hu : u.1 = s) (hinj : InjOn enc v u) (hs : s.hasVar = true) :
+    (sameT K m h s).eval A = true ↔ v = u := by
   rcases v with ⟨sv, xv⟩; rcases u with ⟨su, xu⟩
   simp only at hv hu; subst hv; subst hu
   cases su with
@@ -1142,13 +1159,16 @@ theorem sameT_iff {m h : Nat} {s : Srt} {v u : Arg U} (hm : Agree enc A m v) (hh
     constructor
     · intro h; exact hinj rfl rfl (by simpa [oval, Arg.as] using h)
     · intro h; cases h; rfl
+  | array => simp [Srt.hasVar] at hs
 
 /-- `sameE` reads "one value" exactly. -/
 theorem sameE_iff {m h : Nat} {s : Srt} {v u : Arg U} (hm : Agree enc A m v) (hh : Agree enc A h u)
     (hv : v.1 = s) (hu : u.1 = s) (hinj : InjOn enc v u) {C : LE} (hC : sameE K m h s = some C) :
     C.eval A = true ↔ v = u := by
-  simp only [sameE, Option.some.injEq] at hC; subst hC
-  exact sameT_iff A hm hh hv hu hinj
+  unfold sameE at hC
+  split at hC
+  · next hs => simp only [Option.some.injEq] at hC; subst hC; exact sameT_iff A hm hh hv hu hinj hs
+  · simp at hC
 end
 
 /-- The identity is injective. -/

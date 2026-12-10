@@ -121,6 +121,7 @@ def upVal {U : Type} [Inhabited U] : (s : Srt) → s.Val Unit → s.Val U
   | .bool, b => b
   | .bv _, x => x
   | .other, _ => default
+  | .array _ _, f => f
 
 def up {U : Type} [Inhabited U] (a : Arg Unit) : Arg U := ⟨a.1, upVal a.1 a.2⟩
 
@@ -167,6 +168,14 @@ theorem beq_up (a b : Arg Unit) (ha : a.1 ≠ .other) : Arg.beq (up a : Arg U) (
   cases s with
   | other => exact absurd rfl ha
   | bool => cases t <;> rfl
+  | array i e =>
+    cases t with
+    | array i' e' =>
+      by_cases h : i = i' ∧ e = e'
+      · obtain ⟨rfl, rfl⟩ := h; rfl
+      · have h' : ¬ (Srt.array i e = Srt.array i' e') := fun hh => h (by cases hh; exact ⟨rfl, rfl⟩)
+        simp only [up, upVal, Arg.beq, h', dite_false]; exact dif_neg h'
+    | _ => rfl
   | bv w =>
     cases t with
     | bv w' =>
@@ -190,7 +199,7 @@ variable {U : Type} [Inhabited U] [DecidableEq U]
 /-- Not a foreign operator and not ite: `evalOp` reads its arguments
 through `boolOp` / `bvOp` only. -/
 def plainOp (o : Op) : Bool := match o with
-  | .atom _ | .app _ | .ite => false
+  | .atom _ | .app _ | .ite | .select | .store | .constArray => false
   | _ => true
 
 theorem evalOp_up_bool (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) → List (Arg U) → r.Val U)
@@ -216,6 +225,7 @@ theorem evalOp_up (atom : String → (s : Srt) → s.Val U) (fn : String → (r 
   | bool => simp only [up, upVal]; rw [evalOp_up_bool _ _ atom' fn' o ho vs hl]
   | bv w => simp only [up, upVal]; rw [evalOp_up_bv _ _ atom' fn' o ho w vs]
   | other => exact absurd rfl hs
+  | array i e => cases o <;> simp_all [plainOp, evalOp, up, upVal] <;> rfl
 
 theorem evalOp_ite (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) → List (Arg U) → r.Val U)
     (s : Srt) (c a b : Arg U) :

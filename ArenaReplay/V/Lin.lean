@@ -564,11 +564,12 @@ theorem add_fold (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w ×
     rw [r2, LForm.eval_add, hv I]
     rfl
 
-theorem bvOp_val (I : Interp) (o : Op) (w : Nat) (ts : List Term) (ho : o ≠ .ite ∧ (∀ n, o ≠ .atom n) ∧ ∀ n, o ≠ .app n) :
+theorem bvOp_val (I : Interp) (o : Op) (w : Nat) (ts : List Term)
+    (ho : o ≠ .ite ∧ (∀ n, o ≠ .atom n) ∧ (∀ n, o ≠ .app n) ∧ o ≠ .select ∧ o ≠ .store ∧ o ≠ .constArray) :
     Arg.bv w (val I (.node o (.bv w) ts)) = Sem.bvOp o w (ts.map (val I)) := by
   rw [val_node]
   simp only [Arg.bv, Arg.as, dite_true]
-  obtain ⟨h1, h2, h3⟩ := ho
+  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := ho
   cases o <;> simp_all [Sem.evalOp]
 
 /-- The form of an op node is its value, when its arguments' are. -/

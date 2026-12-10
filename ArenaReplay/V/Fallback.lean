@@ -330,7 +330,8 @@ def pairs {α : Type} : List α → List (α × α)
 /-- Ackermann's constraint of two nodes of one symbol (name, argument
 sorts, sort): equal arguments give equal values. -/
 def ackOne (K : Nat) (p q : AppR) : Option LE :=
-  if p.2.1 == q.2.1 && p.2.2.1 == q.2.2.1 && p.2.2.2.map (·.2) == q.2.2.2.map (·.2) then
+  if p.2.1 == q.2.1 && p.2.2.1 == q.2.2.1 && p.2.2.2.map (·.2) == q.2.2.2.map (·.2) &&
+      p.2.2.1.hasVar && p.2.2.2.all (·.2.hasVar) then
     some (implE (conjE (List.zipWith (fun k l => sameT K k.1 l.1 k.2) p.2.2.2 q.2.2.2)) (sameT K p.1 q.1 p.2.2.1))
   else none
 
@@ -746,11 +747,11 @@ theorem eval_sameT_conj {S : Store} {I : Interp} {enc : I.U → BitVec (kOf S)} 
     ∀ {k1 k2 : List Nat} {ts1 ts2 : List Term},
       All2 (fun k t => ∃ t', S.term? k = some t' ∧ EqT t t') k1 ts1 →
       All2 (fun k t => ∃ t', S.term? k = some t' ∧ EqT t t') k2 ts2 →
-      ts1.map Term.srt = ts2.map Term.srt →
+      ts1.map Term.srt = ts2.map Term.srt → (∀ t ∈ ts1, t.srt.hasVar = true) →
       (∀ c ∈ List.zipWith (fun k l => sameT (kOf S) k.1 l.1 k.2) (k1.zip (ts1.map Term.srt))
         (k2.zip (ts2.map Term.srt)), c.eval A = true) →
       ts1.map (val I) = ts2.map (val I) := by
-  intro k1 k2 ts1 ts2 h1 h2 hs hc
+  intro k1 k2 ts1 ts2 h1 h2 hs hvar hc
   induction h1 generalizing k2 ts2 with
   | nil => cases ts2 with
     | nil => rfl
@@ -764,9 +765,10 @@ theorem eval_sameT_conj {S : Store} {I : Interp} {enc : I.U → BitVec (kOf S)} 
       obtain ⟨u', hu', eu⟩ := hbu
       simp only [List.map_cons, List.zip_cons_cons, List.zipWith_cons_cons, List.mem_cons,
         forall_eq_or_imp] at hc
-      refine ⟨?_, ih h2' hs.2 hc.2⟩
+      simp only [List.mem_cons, forall_eq_or_imp] at hvar
+      refine ⟨?_, ih h2' hs.2 hvar.2 hc.2⟩
       have e := (sameT_iff A (hA.1 a t' ht') (hA.1 b u' hu') (show t'.srt = t.srt from (EqT.srt et).symm)
-        (show u'.srt = t.srt by rw [← EqT.srt eu, hs.1]) (hA.inj ht' hu')).mp hc.1
+        (show u'.srt = t.srt by rw [← EqT.srt eu, hs.1]) (hA.inj ht' hu') hvar.1).mp hc.1
       rw [et I, eu I, e]
 
 /-- Ackermann's constraint of two foreign nodes is valid. -/
@@ -780,7 +782,7 @@ theorem ackOne_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {
   · next hk =>
     simp only [Option.some.injEq] at hC; subst hC
     simp only [Bool.and_eq_true, beq_iff_eq] at hk
-    obtain ⟨⟨rfl, rfl⟩, hsr⟩ := hk
+    obtain ⟨⟨⟨⟨rfl, rfl⟩, hsr⟩, hvr⟩, hva⟩ := hk
     intro I enc A hA
     have k1 := kids_ok hS hV full he1
     have k2 := kids_ok hS hV full he2
@@ -793,13 +795,20 @@ theorem ackOne_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {
     cases hp : (conjE (List.zipWith (fun k l => sameT (kOf S) k.1 l.1 k.2)
         ((kidsOf V full e1).zip (ts1.map Term.srt)) ((kidsOf V full e2).zip (ts2.map Term.srt)))).eval A
     · rfl
-    · have ea := eval_sameT_conj hA k1 k2 hs ((eval_conjE A _).mp hp)
+    · have hvar : ∀ t ∈ ts1, t.srt.hasVar = true := by
+        intro t ht
+        have hmem : t.srt ∈ ((kidsOf V full e1).zip (ts1.map Term.srt)).map (·.2) := by
+          rw [List.map_snd_zip (by simp [k1.length])]; exact List.mem_map_of_mem ht
+        obtain ⟨k, hk, hkt⟩ := List.mem_map.mp hmem
+        have := List.all_eq_true.mp hva k hk
+        rw [hkt] at this; exact this
+      have ea := eval_sameT_conj hA k1 k2 hs hvar ((eval_conjE A _).mp hp)
       have hv : val I e1.term = val I e2.term := by
         rw [het1, het2]
         simp only [val, Term.srt, denote_node, Sem.evalOp, ea]
       have := (sameT_iff A (hA.1 m1 e1.term (term?_of he1)) (hA.1 m2 e2.term (term?_of he2))
         (show e1.term.srt = s1 by rw [het1]; rfl) (show e2.term.srt = s1 by rw [het2]; rfl)
-        (hA.inj (term?_of he1) (term?_of he2))).mpr hv
+        (hA.inj (term?_of he1) (term?_of he2)) hvr).mpr hv
       simp [this]
   · simp at hC
 

@@ -230,7 +230,7 @@ def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := 
       IO.println s!"direct:{kv res.c.dn}"
       IO.println s!"binding: {res.c.qs.length} roots; input {i}, output {o}"
       -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
-      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other" | .array i e => s!"array<bv{i},bv{e}>"
       let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
       let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
         else s!"{o} is equivalent to exists hidden . {i}"
@@ -311,7 +311,7 @@ def main (argv : List String) : IO UInt32 := do
       -- `checked` exactly when the hypothesis of `V.check_sound_vcheck`
       -- holds; a plain run always gives it (`V.check_sound_vcheckWith`)
       -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
-      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other" | .array i e => s!"array<bv{i},bv{e}>"
       let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
       let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
         else s!"{o} is equivalent to exists hidden . {i}"

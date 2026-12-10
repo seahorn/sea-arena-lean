@@ -647,10 +647,15 @@ theorem vals_rd {S : Store} {V : View} (hV : ViewOk S V) {l : List Nat} {ts : Li
       · obtain ⟨_, _, ho, _⟩ := h1; exact ho
       · exact ih2 v hv
 
-theorem noVal_false {o : Op} {s : Srt} (h : noVal o s = false) : s ≠ .other ∧ (∀ n, o ≠ .atom n) ∧ ∀ n, o ≠ .app n := by
+theorem noVal_false {o : Op} {s : Srt} (h : noVal o s = false) : s ≠ .other ∧ (∀ n, o ≠ .atom n) ∧ (∀ n, o ≠ .app n) ∧
+    o ≠ .select ∧ o ≠ .store ∧ o ≠ .constArray := by
   unfold noVal at h
-  simp only [Bool.or_eq_false_iff, beq_eq_false_iff_ne] at h
-  refine ⟨h.2, ?_, ?_⟩ <;> intro n hn <;> subst hn <;> simp at h
+  simp only [Bool.or_eq_false_iff] at h
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro hs; subst hs; simp at h
+  all_goals first
+    | (intro n hn; subst hn; simp at h)
+    | (intro hn; subst hn; simp at h)
 
 /-- The claim of `ev` at one fuel. -/
 def EvClaim (S : Store) (V : View) (line fuel : Nat) : Prop :=
@@ -702,7 +707,7 @@ theorem ev_ok {S : Store} {V : View} {line : Nat} (hS : StoreOk S) (hV : ViewOk 
         split at h
         · simp at h
         · next hnv =>
-          obtain ⟨hso, hna, hnp⟩ := noVal_false (by simpa using hnv)
+          obtain ⟨hso, hna, hnp, hns, hnst, hnc⟩ := noVal_false (by simpa using hnv)
           have hargs := hS.args he
           rw [het] at hargs
           simp only [Term.args] at hargs
