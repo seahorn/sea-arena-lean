@@ -223,6 +223,11 @@ def factC (S : Store) : Fact → Option LE × List Nat
       | _ => (none, [])
     | _, _ => (none, [])
 
+/-- An operator of the layer arrays. -/
+def _root_.ArenaReplay.Sem.Op.isArrOp : Op → Bool
+  | .select | .store | .constArray => true
+  | _ => false
+
 /-- The constraints collected so far, the nodes seen, the first node of
 each atom, the foreign nodes (`app`) seen (their Ackermann constraints are
 added at the end, `ackC`). -/
@@ -284,7 +289,13 @@ def gather (S : Store) (M : Expn) (V : View) (full : Bool) (free : HashSet Nat) 
         | some c =>
           let p := pushNew g.seen st kids
           gather S M V full free fuel p.2 { g with seen := p.1, cs := g.cs.push c }
-        | none => gather S M V full free fuel st g
+        | none =>
+          -- an array operator: no constraint of its own (its read-over-write
+          -- instances are added at the end, `rowC`); its arguments are visited
+          if o.isArrOp then
+            let p := pushNew g.seen st kids
+            gather S M V full free fuel p.2 { g with seen := p.1, apps := g.apps.push m }
+          else gather S M V full free fuel st g
 
 /-- The nodes reachable from the stack through the arguments as read. -/
 def reach (S : Store) (V : View) (full : Bool) : Nat → List Nat → HashSet Nat → HashSet Nat
@@ -335,10 +346,100 @@ def ackOne (K : Nat) (p q : AppR) : Option LE :=
     some (implE (conjE (List.zipWith (fun k l => sameT K k.1 l.1 k.2) p.2.2.2 q.2.2.2)) (sameT K p.1 q.1 p.2.2.1))
   else none
 
-/-- The Ackermann constraints of the foreign nodes recorded (every pair;
-quadratic in the foreign nodes of the formula). -/
+/-! ## Arrays: read-over-write instances
+
+An array has no variable; a select is a free bit-vector variable. The
+instances below relate selects to each other and to the values stored,
+between nodes of the formula (no new node): for x = select(a, j), the
+store chain from a (a = store(b, k, v), b = store(...), ...) gives x = v
+when j = k and j differs from the indices passed, and x = v for a
+const-array(v) on the chain; for y = select(a', j') with a' on the chain
+(or an arm of an ite a), x = y when j = j' (and the chain's conditions
+hold). Each instance is valid (`rowC_valid`). -/
+
+/-- Node m as a select read as the fallback reads it: element width w,
+the array argument a, the index argument j, the index width i. -/
+def selOf (S : Store) (V : View) (full : Bool) (m : Nat) : Option (Nat × Nat × Nat × Nat) :=
+  match S[m]? with
+  | some e =>
+    match e.term, kidsOf V full e with
+    | .node .select (.bv w) [ta, _], [a, j] =>
+      match ta.srt with
+      | .array i w' => if w' = w then some (w, a, j, i) else none
+      | _ => none
+    | _, _ => none
+  | none => none
+
+/-- The store chain from array node a (of sort array<bvI,bvW>) for index
+j: each node reached with the conditions under which a and it agree at
+j (the indices of the stores passed differ from j). Fuel bounds the
+chain. -/
+def storePath (S : Store) (V : View) (full : Bool) (i w j : Nat) : Nat → Nat → List LE → List (Nat × List LE)
+  | 0, _, _ => []
+  | fuel + 1, a, cs =>
+    (a, cs) ::
+    match S[a]? with
+    | some e =>
+      match e.term, kidsOf V full e with
+      | .node .store (.array i' w') _, [b, k, _] =>
+        if i' = i ∧ w' = w then storePath S V full i w j fuel b (.not (eqE (vE i j) (vE i k)) :: cs) else []
+      | _, _ => []
+    | none => []
+
+/-- The value instances of select m: on its store chain, a store at its
+index (`x = v`) and a const-array (`x = v`). -/
+def rowOne (S : Store) (V : View) (full : Bool) (m : Nat) : List LE :=
+  match selOf S V full m with
+  | none => []
+  | some (w, a, j, i) =>
+    (storePath S V full i w j (S.size + 1) a []).flatMap fun pc =>
+      match S[pc.1]? with
+      | some e =>
+        match e.term, kidsOf V full e with
+        | .node .store (.array i' w') _, [_, k, v] =>
+          if i' = i ∧ w' = w then [implE (conjE (eqE (vE i j) (vE i k) :: pc.2)) (eqE (vE w m) (vE w v))] else []
+        | .node .constArray (.array i' w') _, [v] =>
+          if i' = i ∧ w' = w then [implE (conjE pc.2) (eqE (vE w m) (vE w v))] else []
+        | _, _ => []
+      | none => []
+
+/-- The instances of two selects m1, m2 of one sort: the array of m2 on
+the store chain of m1's array, or an arm of an ite that is m1's array;
+equal indices give equal values. -/
+def rowTwo (S : Store) (V : View) (full : Bool) (m1 m2 : Nat) : List LE :=
+  match selOf S V full m1, selOf S V full m2 with
+  | some (w, a, j, i), some (w2, a2, j2, i2) =>
+    if w2 = w ∧ i2 = i then
+      let same := eqE (vE i j) (vE i j2)
+      let res := eqE (vE w m1) (vE w m2)
+      let chain := (storePath S V full i w j (S.size + 1) a []).filterMap fun pc =>
+        if pc.1 = a2 then some (implE (conjE (same :: pc.2)) res) else none
+      let ite : List LE := match S[a]? with
+        | some e =>
+          match e.term, kidsOf V full e with
+          | .node .ite (.array i' w') _, [c, p, q] =>
+            if i' = i ∧ w' = w then
+              (if p = a2 then [implE (andE (bE c) same) res] else []) ++
+              (if q = a2 then [implE (andE (.not (bE c)) same) res] else [])
+            else []
+          | _, _ => []
+        | none => []
+      chain ++ ite
+    else []
+  | _, _ => []
+
+/-- The read-over-write instances of the selects recorded (each node and
+each ordered pair). -/
+def rowC (S : Store) (V : View) (full : Bool) (apps : List Nat) : List LE :=
+  apps.flatMap (rowOne S V full) ++
+    (pairs apps).flatMap fun pq => rowTwo S V full pq.1 pq.2 ++ rowTwo S V full pq.2 pq.1
+
+/-- Ackermann's constraints of the foreign nodes recorded (every pair;
+quadratic in the foreign nodes of the formula), and the read-over-write
+instances of the selects. -/
 def ackC (S : Store) (V : View) (full : Bool) (apps : List Nat) : List LE :=
-  (pairs (apps.filterMap (appOf S V full))).filterMap fun pq => ackOne (kOf S) pq.1 pq.2
+  (pairs (apps.filterMap (appOf S V full))).filterMap (fun pq => ackOne (kOf S) pq.1 pq.2) ++
+    rowC S V full apps
 
 /-- The formula of an e step: the constraints below the sides and of the
 cited facts (the nodes in `free` and below them left free), the
@@ -703,7 +804,9 @@ theorem gather_ok {S : Store} {M : Expn} (hM : MSound S M) {V : View} (hS : Stor
               · simp only [Option.some.injEq] at hc; subst hc
                 intro I enc A _; rfl
               · exact opDef_valid hM hS hV full he het hc
-          · exact ih _ _ _ h hg1
+          · split at h
+            · exact ih _ _ _ h hg1
+            · exact ih _ _ _ h hg1
 
 theorem hints_ok {S : Store} {fs : Array Fact} (hF : FactsOk S fs) (hints : List Nat) (seen : HashSet Nat) :
     CsOk S { seen := seen, cs := (((hints.filterMap fun h => fs[h]?).map (factC S)).filterMap (·.1)).toArray } := by
@@ -812,10 +915,394 @@ theorem ackOne_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {
       simp [this]
   · simp at hC
 
+/-! ### The read-over-write instances are valid -/
+
+theorem val_node_eq (I : Interp) (o : Op) (s : Srt) (ts : List Term) :
+    val I (.node o s ts) = ⟨s, Sem.evalOp I.atom I.fn o s (ts.map (val I))⟩ := by
+  simp [val, denote_node, Term.srt]
+
+theorem val_select (I : Interp) {ta tj : Term} {i w : Nat} (ha : ta.srt = .array i w) :
+    Arg.bv w (val I (.node .select (.bv w) [ta, tj])) = (Arg.as (.array i w) (val I ta)) (Arg.bv i (val I tj)) := by
+  rw [val_node_eq]
+  simp only [List.map, Sem.evalOp]
+  have h1 : (val I ta).1 = .array i w := ha
+  generalize val I ta = A at h1 ⊢
+  generalize val I tj = J
+  rcases A with ⟨sa, x⟩
+  simp only at h1; subst h1
+  unfold arrOp
+  simp only [castBv, Arg.bv, Arg.as, dite_true]
+  simp
+
+theorem val_store (I : Interp) {tb tk tv : Term} {i w : Nat} :
+    Arg.as (.array i w) (val I (.node .store (.array i w) [tb, tk, tv])) =
+      fun x => if x = Arg.bv i (val I tk) then Arg.bv w (val I tv) else Arg.as (.array i w) (val I tb) x := by
+  rw [val_node_eq]
+  simp only [List.map, Sem.evalOp]
+  generalize val I tb = B
+  generalize val I tk = K
+  generalize val I tv = W
+  unfold arrOp
+  simp only [Arg.as]
+  simp
+  rfl
+
+theorem val_constArray (I : Interp) {tv : Term} {i w : Nat} :
+    Arg.as (.array i w) (val I (.node .constArray (.array i w) [tv])) = fun _ => Arg.bv w (val I tv) := by
+  rw [val_node_eq]
+  simp only [List.map, Sem.evalOp]
+  generalize val I tv = W
+  unfold arrOp
+  simp only [Arg.as]
+  simp
+  rfl
+
+theorem val_ite (I : Interp) {tc tp tq : Term} {s : Srt} :
+    Arg.as s (val I (.node .ite s [tc, tp, tq])) =
+      if Arg.bool (val I tc) then Arg.as s (val I tp) else Arg.as s (val I tq) := by
+  rw [val_node_eq]
+  simp only [List.map, Sem.evalOp]
+  generalize val I tc = C
+  generalize val I tp = P
+  generalize val I tq = Q
+  split <;> simp only [Arg.as, dite_true]
+
+theorem eval_implE {A : BVExpr.Assignment} {x y : LE} (h : x.eval A = true → y.eval A = true) :
+    (implE x y).eval A = true := by
+  simp only [implE, BVLogicalExpr.eval_gate, BVLogicalExpr.eval_not, Gate.eval]
+  cases hx : x.eval A <;> simp_all
+
+/-- The kids of a node of three arguments: their terms, equal to the
+arguments'. -/
+theorem kids3 {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) {m : Nat} {e : Node}
+    (he : S[m]? = some e) {o : Op} {s : Srt} {t1 t2 t3 : Term} (het : e.term = .node o s [t1, t2, t3])
+    {a b c : Nat} (hk : kidsOf V full e = [a, b, c]) :
+    ∃ u1 u2 u3, S.term? a = some u1 ∧ S.term? b = some u2 ∧ S.term? c = some u3 ∧
+      EqT t1 u1 ∧ EqT t2 u2 ∧ EqT t3 u3 := by
+  have k := kids_ok hS hV full he
+  rw [het, hk] at k
+  simp only [Term.args] at k
+  rcases k with _ | ⟨⟨u1, h1, e1⟩, _ | ⟨⟨u2, h2, e2⟩, _ | ⟨⟨u3, h3, e3⟩, _⟩⟩⟩
+  exact ⟨u1, u2, u3, h1, h2, h3, e1, e2, e3⟩
+
+theorem kids2 {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) {m : Nat} {e : Node}
+    (he : S[m]? = some e) {o : Op} {s : Srt} {t1 t2 : Term} (het : e.term = .node o s [t1, t2])
+    {a b : Nat} (hk : kidsOf V full e = [a, b]) :
+    ∃ u1 u2, S.term? a = some u1 ∧ S.term? b = some u2 ∧ EqT t1 u1 ∧ EqT t2 u2 := by
+  have k := kids_ok hS hV full he
+  rw [het, hk] at k
+  simp only [Term.args] at k
+  rcases k with _ | ⟨⟨u1, h1, e1⟩, _ | ⟨⟨u2, h2, e2⟩, _⟩⟩
+  exact ⟨u1, u2, h1, h2, e1, e2⟩
+
+theorem kids1 {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) {m : Nat} {e : Node}
+    (he : S[m]? = some e) {o : Op} {s : Srt} {t1 : Term} (het : e.term = .node o s [t1])
+    {a : Nat} (hk : kidsOf V full e = [a]) :
+    ∃ u1, S.term? a = some u1 ∧ EqT t1 u1 := by
+  have k := kids_ok hS hV full he
+  rw [het, hk] at k
+  simp only [Term.args] at k
+  rcases k with _ | ⟨⟨u1, h1, e1⟩, _⟩
+  exact ⟨u1, h1, e1⟩
+
+/-- A select as the fallback reads it: its value is its array's at its
+index. -/
+theorem selOf_spec {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {full : Bool} {m w a j i : Nat}
+    (h : selOf S V full m = some (w, a, j, i)) :
+    ∃ tm ta tj, S.term? m = some tm ∧ S.term? a = some ta ∧ S.term? j = some tj ∧
+      tm.srt = .bv w ∧ ta.srt = .array i w ∧ tj.srt = .bv i ∧
+      ∀ I, Arg.bv w (val I tm) = Arg.as (.array i w) (val I ta) (Arg.bv i (val I tj)) := by
+  unfold selOf at h
+  split at h
+  · next e he =>
+    split at h
+    · next w0 ta0 tj0 a0 j0 het hk =>
+      split at h
+      · next i0 w' hsa =>
+        split at h
+        · next hw =>
+          simp only [Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl, rfl, rfl⟩ := h
+          subst hw
+          obtain ⟨ua, uj, ha, hj, ea, ej⟩ := kids2 hS hV full he het hk
+          have hwf := (hS m e he).1
+          rw [het] at hwf
+          simp only [Term.wf, opOk, Bool.and_eq_true, List.map, hsa] at hwf
+          have hsj : tj0.srt = .bv i0 := by
+            obtain ⟨⟨_, h2⟩, _⟩ := hwf
+            revert h2
+            cases tj0.srt <;> simp
+          refine ⟨e.term, ua, uj, term?_of he, ha, hj, by rw [het]; rfl, by rw [← EqT.srt ea, hsa],
+            by rw [← EqT.srt ej, hsj], fun I => ?_⟩
+          rw [het, val_select I hsa, ea I, ej I]
+        · simp at h
+      · simp at h
+    · simp at h
+  · simp at h
+
+theorem storePath_cs {S : Store} {V : View} {full : Bool} {i w j : Nat} :
+    ∀ (fuel a : Nat) (cs : List LE) (p : Nat) (cs' : List LE), (p, cs') ∈ storePath S V full i w j fuel a cs →
+      ∀ c ∈ cs, c ∈ cs' := by
+  intro fuel
+  induction fuel with
+  | zero => intro a cs p cs' h; simp [storePath] at h
+  | succ fuel ih =>
+    intro a cs p cs' h c hc
+    simp only [storePath, List.mem_cons, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl⟩ | h
+    · exact hc
+    · split at h
+      · split at h
+        · split at h
+          · exact ih _ _ _ _ h c (List.mem_cons_of_mem _ hc)
+          · simp at h
+        · simp at h
+      · simp at h
+
+/-- The store chain: a and each node reached agree at index j when the
+conditions of the chain hold. -/
+theorem storePath_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {full : Bool} {i w j : Nat}
+    {I : Interp} {enc : I.U → BitVec (kOf S)} {A : BVExpr.Assignment} (hA : AgreeAll S I enc A) :
+    ∀ (fuel a : Nat) (cs : List LE) (p : Nat) (cs' : List LE), (p, cs') ∈ storePath S V full i w j fuel a cs →
+      (∀ c ∈ cs', c.eval A = true) → ∀ ta, S.term? a = some ta → ta.srt = .array i w →
+      ∃ tp, S.term? p = some tp ∧ tp.srt = .array i w ∧
+        Arg.as (.array i w) (val I ta) (bvOf A j i) = Arg.as (.array i w) (val I tp) (bvOf A j i) := by
+  intro fuel
+  induction fuel with
+  | zero => intro a cs p cs' h; simp [storePath] at h
+  | succ fuel ih =>
+    intro a cs p cs' h hcs ta hta hsa
+    simp only [storePath, List.mem_cons, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl⟩ | h
+    · exact ⟨ta, hta, hsa, rfl⟩
+    · split at h
+      · next e he =>
+        split at h
+        · next i' w' tsx b k v het hk =>
+          split at h
+          · next hiw =>
+            obtain ⟨hi, hw⟩ := hiw
+            subst i'; subst w'
+            rw [term?_of he] at hta; cases hta
+            have hwf := (hS a e he).1
+            rw [het] at hwf
+            simp only [Term.wf, opOk, Bool.and_eq_true] at hwf
+            obtain ⟨⟨_, hargs⟩, _⟩ := hwf
+            have hlen : tsx.length = 3 := by
+              have := congrArg List.length (beq_iff_eq.mp hargs); simpa using this
+            match tsx, hlen with
+            | [tb0, tk0, tv0], _ =>
+            simp only [List.map, beq_iff_eq, List.cons.injEq] at hargs
+            obtain ⟨hsb, hsk, -, -⟩ := hargs
+            obtain ⟨ub, uk, uv, hb, hk', hv, eb, ek, ev⟩ := kids3 hS hV full he het hk
+            obtain ⟨tp, htp, hsp, hval⟩ := ih b _ p cs' h hcs ub hb (by rw [← EqT.srt eb, hsb])
+            refine ⟨tp, htp, hsp, ?_⟩
+            rw [← hval, het, val_store I]
+            have hc0 := hcs _ (storePath_cs fuel b _ p cs' h _ (List.mem_cons_self ..))
+            simp only [BVLogicalExpr.eval_not, eval_eqE, eval_vE, Bool.not_eq_true', beq_eq_false_iff_ne] at hc0
+            have hkv : bvOf A k i = Arg.bv i (val I tk0) := by
+              rw [agree_bv A (hA.1 k uk hk') (show (val I uk).1 = .bv i by show uk.srt = _; rw [← EqT.srt ek, hsk]), ek I]
+            rw [hkv] at hc0
+            simp only [hc0, ↓reduceIte, eb I]
+          · simp at h
+        · simp at h
+      · simp at h
+
+theorem bv_of_node {S : Store} {I : Interp} {enc : I.U → BitVec (kOf S)} {A : BVExpr.Assignment}
+    (hA : AgreeAll S I enc A) {n w : Nat} {t : Term} (ht : S.term? n = some t) (hs : t.srt = .bv w) :
+    bvOf A n w = Arg.bv w (val I t) :=
+  agree_bv A (hA.1 n t ht) hs
+
+theorem rowOne_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (m : Nat) :
+    ∀ c ∈ rowOne S V full m, Valid S c := by
+  intro c hc
+  unfold rowOne at hc
+  split at hc
+  · simp at hc
+  · next w a j i hsel =>
+    obtain ⟨tm, ta, tj, hm, ha, hj, hsm, hsa, hsj, hval⟩ := selOf_spec hS hV hsel
+    simp only [List.mem_flatMap] at hc
+    obtain ⟨⟨p, cs⟩, hpc, hc⟩ := hc
+    simp only at hc
+    split at hc
+    · next e he =>
+      have hwf := (hS p e he).1
+      split at hc
+      · next i' w' tsx b k v het hk =>
+        split at hc
+        · next hiw =>
+          obtain ⟨hi, hw⟩ := hiw
+          subst i'; subst w'
+          simp only [List.mem_singleton] at hc; subst hc
+          rw [het] at hwf
+          simp only [Term.wf, opOk, Bool.and_eq_true] at hwf
+          obtain ⟨⟨_, hargs⟩, _⟩ := hwf
+          have hlen : tsx.length = 3 := by
+            have := congrArg List.length (beq_iff_eq.mp hargs); simpa using this
+          match tsx, hlen with
+          | [tb0, tk0, tv0], _ =>
+          simp only [List.map, beq_iff_eq, List.cons.injEq] at hargs
+          obtain ⟨-, hsk, hsv, -⟩ := hargs
+          obtain ⟨ub, uk, uv, -, hk', hv, -, ek, ev⟩ := kids3 hS hV full he het hk
+          intro I enc A hA
+          apply eval_implE
+          intro hconj
+          have hall := (eval_conjE A _).mp hconj
+          have hjk := hall _ (List.mem_cons_self ..)
+          simp only [eval_eqE, eval_vE, beq_iff_eq] at hjk
+          obtain ⟨tp, htp, -, hpv⟩ := storePath_ok hS hV hA _ a [] p cs hpc
+            (fun c hc => hall c (List.mem_cons_of_mem _ hc)) ta ha hsa
+          rw [term?_of he, het] at htp; cases htp
+          simp only [eval_eqE, eval_vE, beq_iff_eq]
+          rw [bv_of_node hA hm hsm, hval I, ← bv_of_node hA hj hsj, hpv, val_store I,
+            bv_of_node hA hv (by rw [← EqT.srt ev, hsv]), ← ev I]
+          have : bvOf A j i = Arg.bv i (val I tk0) := by
+            rw [hjk, bv_of_node hA hk' (by rw [← EqT.srt ek, hsk]), ← ek I]
+          simp [this]
+        · simp at hc
+      · next i' w' tsx v het hk =>
+        split at hc
+        · next hiw =>
+          obtain ⟨hi, hw⟩ := hiw
+          subst i'; subst w'
+          simp only [List.mem_singleton] at hc; subst hc
+          rw [het] at hwf
+          simp only [Term.wf, opOk, Bool.and_eq_true] at hwf
+          obtain ⟨⟨_, hargs⟩, _⟩ := hwf
+          have hlen : tsx.length = 1 := by
+            have := congrArg List.length (beq_iff_eq.mp hargs); simpa using this
+          match tsx, hlen with
+          | [tv0], _ =>
+          simp only [List.map, beq_iff_eq, List.cons.injEq] at hargs
+          obtain ⟨hsv, -⟩ := hargs
+          obtain ⟨uv, hv, ev⟩ := kids1 hS hV full he het hk
+          intro I enc A hA
+          apply eval_implE
+          intro hconj
+          have hall := (eval_conjE A _).mp hconj
+          obtain ⟨tp, htp, -, hpv⟩ := storePath_ok hS hV hA _ a [] p cs hpc hall ta ha hsa
+          rw [term?_of he, het] at htp; cases htp
+          simp only [eval_eqE, eval_vE, beq_iff_eq]
+          rw [bv_of_node hA hm hsm, hval I, ← bv_of_node hA hj hsj, hpv, val_constArray I,
+            bv_of_node hA hv (by rw [← EqT.srt ev, hsv]), ← ev I]
+        · simp at hc
+      · simp at hc
+    · simp at hc
+
+theorem rowTwo_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (m1 m2 : Nat) :
+    ∀ c ∈ rowTwo S V full m1 m2, Valid S c := by
+  intro c hc
+  unfold rowTwo at hc
+  split at hc
+  · next w a j i w2 a2 j2 i2 h1 h2 =>
+    split at hc
+    · next hwi =>
+      obtain ⟨hw, hi⟩ := hwi
+      subst w2; subst i2
+      obtain ⟨tm1, ta, tj, hm1, ha, hj, hsm1, hsa, hsj, hval1⟩ := selOf_spec hS hV h1
+      obtain ⟨tm2, ta2, tj2, hm2, ha2, hj2, hsm2, hsa2, hsj2, hval2⟩ := selOf_spec hS hV h2
+      -- the common conclusion: equal indices and equal arrays at the index
+      have fin : ∀ I enc A, AgreeAll S I enc A → bvOf A j i = bvOf A j2 i →
+          Arg.as (.array i w) (val I ta) (bvOf A j i) = Arg.as (.array i w) (val I ta2) (bvOf A j i) →
+          (eqE (vE w m1) (vE w m2)).eval A = true := by
+        intro I enc A hA hjj hval
+        simp only [eval_eqE, eval_vE, beq_iff_eq]
+        rw [bv_of_node hA hm1 hsm1, hval1 I, bv_of_node hA hm2 hsm2, hval2 I, ← bv_of_node hA hj hsj,
+          ← bv_of_node hA hj2 hsj2, ← hjj, hval]
+      simp only [List.mem_append] at hc
+      rcases hc with hc | hc
+      · simp only [List.mem_filterMap] at hc
+        obtain ⟨⟨p, cs⟩, hpc, hc⟩ := hc
+        simp only at hc
+        split at hc
+        · next hp =>
+          subst hp
+          simp only [Option.some.injEq] at hc; subst hc
+          intro I enc A hA
+          apply eval_implE
+          intro hconj
+          have hall := (eval_conjE A _).mp hconj
+          have hjj := hall _ (List.mem_cons_self ..)
+          simp only [eval_eqE, eval_vE, beq_iff_eq] at hjj
+          obtain ⟨tp, htp, -, hpv⟩ := storePath_ok hS hV hA _ a [] p cs hpc
+            (fun c hc => hall c (List.mem_cons_of_mem _ hc)) ta ha hsa
+          rw [ha2] at htp; cases htp
+          exact fin I enc A hA hjj hpv
+        · simp at hc
+      · split at hc
+        · next e he =>
+          split at hc
+          · next i' w' tsx c0 p q het hk =>
+            split at hc
+            · next hiw =>
+              obtain ⟨hi, hw⟩ := hiw
+              subst i'; subst w'
+              have hwf := (hS a e he).1
+              rw [term?_of he] at ha; cases ha
+              rw [het] at hwf
+              simp only [Term.wf, opOk, Bool.and_eq_true] at hwf
+              obtain ⟨⟨_, hargs⟩, _⟩ := hwf
+              match tsx, hargs with
+              | [tc0, tp0, tq0], hargs =>
+              simp only [List.map, Bool.and_eq_true, beq_iff_eq] at hargs
+              obtain ⟨⟨hsc, -⟩, -⟩ := hargs
+              obtain ⟨uc, up, uq, hc', hp, hq, ec, ep, eq⟩ := kids3 hS hV full he het hk
+              have hbit : ∀ I enc A, AgreeAll S I enc A → (bE c0).eval A = Arg.bool (val I tc0) := by
+                intro I enc A hA
+                rw [eval_bE, agree_bool A (hA.1 c0 uc hc') (show uc.srt = .bool by rw [← EqT.srt ec, hsc]), ec I]
+              simp only [List.mem_append] at hc
+              rcases hc with hc | hc
+              · split at hc
+                · next hpa =>
+                  subst hpa
+                  simp only [List.mem_singleton] at hc; subst hc
+                  intro I enc A hA
+                  apply eval_implE
+                  intro hh
+                  simp only [eval_andE, Bool.and_eq_true, eval_eqE, eval_vE, beq_iff_eq] at hh
+                  rw [hbit I enc A hA] at hh
+                  rw [hp] at ha2; cases ha2
+                  refine fin I enc A hA hh.2 ?_
+                  rw [het, val_ite I]
+                  simp only [hh.1, ↓reduceIte, ep I]
+                · simp at hc
+              · split at hc
+                · next hqa =>
+                  subst hqa
+                  simp only [List.mem_singleton] at hc; subst hc
+                  intro I enc A hA
+                  apply eval_implE
+                  intro hh
+                  simp only [eval_andE, Bool.and_eq_true, BVLogicalExpr.eval_not, Bool.not_eq_true',
+                    eval_eqE, eval_vE, beq_iff_eq] at hh
+                  rw [hbit I enc A hA] at hh
+                  rw [hq] at ha2; cases ha2
+                  refine fin I enc A hA hh.2 ?_
+                  rw [het, val_ite I]
+                  simp only [hh.1, Bool.false_eq_true, ↓reduceIte, eq I]
+                · simp at hc
+            · simp at hc
+          · simp at hc
+        · simp at hc
+    · simp at hc
+  · simp at hc
+
+theorem rowC_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (apps : List Nat) :
+    ∀ c ∈ rowC S V full apps, Valid S c := by
+  intro c hc
+  simp only [rowC, List.mem_append, List.mem_flatMap] at hc
+  rcases hc with ⟨m, -, hc⟩ | ⟨pq, -, hc | hc⟩
+  · exact rowOne_valid hS hV full m c hc
+  · exact rowTwo_valid hS hV full _ _ c hc
+  · exact rowTwo_valid hS hV full _ _ c hc
+
 theorem ackC_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (apps : List Nat) :
     ∀ c ∈ ackC S V full apps, Valid S c := by
   intro c hc
-  simp only [ackC, List.mem_filterMap] at hc
+  simp only [ackC, List.mem_append] at hc
+  rcases hc with hc | hc
+  case inr => exact rowC_valid hS hV full apps c hc
+  simp only [List.mem_filterMap] at hc
   obtain ⟨pq, hpq, hC⟩ := hc
   obtain ⟨m1r, m2r⟩ := mem_pairs hpq
   obtain ⟨m1, -, h1⟩ := List.mem_filterMap.mp m1r

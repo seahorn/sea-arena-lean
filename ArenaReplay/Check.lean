@@ -372,7 +372,7 @@ def ruleClass (st : Step) : Option String :=
   let okRest := rest.isEmpty ||
     (rest.startsWith "(" && rest.endsWith ")" && rest.length >= 2 &&
       !(((rest.drop 1).dropEnd 1).toString.any fun c => c == '(' || c == ')'))
-  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst", "cmp"].contains name then
+  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst", "cmp", "array"].contains name then
     some name
   else none
 
@@ -412,7 +412,11 @@ def doE (s : St) (st : Step) : R St := do
   s := { s with premises := st.premises.foldl (·.insert ·) s.premises }
   let a := st.a.toUInt32
   let b := st.b.toUInt32
-  match ruleClass st with
+  -- the class array is a class of the layer arrays only
+  let rc := match ruleClass st with
+    | some "array" => if s.arrays then some "array" else none
+    | c => c
+  match rc with
   | none =>
     if !s.allow.contains st.rule then
       throw (s.fail "e.rule-unknown"

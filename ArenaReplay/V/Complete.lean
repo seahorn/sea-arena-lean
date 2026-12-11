@@ -329,13 +329,24 @@ theorem gather_done {S : Store} {V : View} (hS : StoreOk S) (full : Bool) :
               rw [← nodeC_empty, hc] at hC; cases hC
               exact ⟨by simp, q2⟩
           · next hc =>
-            refine fin _ _ (GLe.refl _) ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_,
-                fun o' s' ts' ht hna' hnp' C hC => ?_⟩
-              hA1 (fun _ h => h) (fun k hk => .inl hk) (fun k hk => .inl hk) h
-            · rw [het] at ht; cases ht; exact absurd rfl (hna name')
-            · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
-            · rw [het] at ht; cases ht
-              rw [← nodeC_empty, hc] at hC; cases hC
+            split at h
+            · -- an array operator: its arguments are visited, the node recorded
+              obtain ⟨q1, q2, q3, q4, q5⟩ := pushNew_spec p.1.seen p.2 (kidsOf V full e)
+              refine fin { p.1 with seen := (pushNew p.1.seen p.2 (kidsOf V full e)).1, apps := p.1.apps.push m } _
+                ⟨fun d hd => hd, q1, fun _ _ h => h, fun d hd => by simp [hd]⟩
+                ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_, fun o' s' ts' ht hna' hnp' C hC => ?_⟩
+                hA1 q3 q4 q5 h
+              · rw [het] at ht; cases ht; exact absurd rfl (hna name')
+              · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
+              · rw [het] at ht; cases ht
+                rw [← nodeC_empty, hc] at hC; cases hC
+            · refine fin _ _ (GLe.refl _) ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_,
+                  fun o' s' ts' ht hna' hnp' C hC => ?_⟩
+                hA1 (fun _ h => h) (fun k hk => .inl hk) (fun k hk => .inl hk) h
+              · rw [het] at ht; cases ht; exact absurd rfl (hna name')
+              · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
+              · rw [het] at ht; cases ht
+                rw [← nodeC_empty, hc] at hC; cases hC
 
 /-! ## An assignment that satisfies the constraints is an interpretation -/
 
@@ -565,12 +576,12 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) (hAF : ArrayFree S) {
         · rw [h]
         · obtain ⟨C, hC⟩ := ackOne_some (p := p) (q := (m, name, s, _)) hn hs ha (by rw [hs]; exact hsm)
             (all_hasVar_of_argOf ha hvar)
-          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_filterMap.mpr ⟨_, h, hC⟩))
+          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, h, hC⟩)))
           have := ackOne_eval hC hev ha
           rw [hs] at this; exact this
         · obtain ⟨C, hC⟩ := ackOne_some (q := p) (p := (m, name, s, _)) hn.symm hs.symm ha.symm hsm
             (List.all_eq_true.mpr hvar)
-          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_filterMap.mpr ⟨_, h, hC⟩))
+          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, h, hC⟩)))
           exact (ackOne_eval hC hev ha.symm).symm
       · next hn =>
         exfalso
@@ -748,7 +759,17 @@ theorem gather_some {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) :
           rcases d4 k hk with h | h
           · exact c4 k h
           · exact hkd k h
-        · exact ih _ _ c4 c3 c2 hlt'
+        · split
+          · have hkd : ∀ k ∈ kidsOf V true e, Defd S k := by
+              intro k hk
+              obtain ⟨t, -, ht⟩ := (StoreOk.args hS he).mem_left (by simpa [kidsOf] using hk)
+              simp [Defd, ht]
+            obtain ⟨d1, d2, d3, d4⟩ := pushNew_count (S := S) p.1.seen p.2 (kidsOf V true e) hkd c2 c3
+            refine ih _ _ (fun k hk => ?_) d3 d2 (by simp only at d1 ⊢; omega)
+            rcases d4 k hk with h | h
+            · exact c4 k h
+            · exact hkd k h
+          · exact ih _ _ c4 c3 c2 hlt'
 
 theorem factC_nodes {S : Store} {f : Fact} (hf : FactOk S f) : ∀ k ∈ (factC S f).2, Defd S k := by
   have hall : ∀ {args : Array Nat} {ts : List Term}, termsOf S args.toList = some ts → ∀ k ∈ args.toList, Defd S k := by
@@ -1110,7 +1131,7 @@ theorem vcheckWith_complete (sat : String → SatOracle) (hO : ∀ k, OracleComp
       (∀ o, (Procs.vcheckWith sat cfg).ac o x = true) ∧ (Procs.vcheckWith sat cfg).lin x = true ∧
       (Procs.vcheckWith sat cfg).slice x = true ∧ (Procs.vcheckWith sat cfg).bool x = true ∧
       (Procs.vcheckWith sat cfg).eval x = true ∧ (Procs.vcheckWith sat cfg).subst x = true ∧
-      (Procs.vcheckWith sat cfg).cmp x = true) ∧
+      (Procs.vcheckWith sat cfg).cmp x = true ∧ (Procs.vcheckWith sat cfg).array x = true) ∧
     (∀ x : FactIn, StoreOk x.store → ArrayFree x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
       (x.args.size, x.ints.size) = atomShape x.k → bvOneWidth x.store x.args.toList = true →
       AtomHolds x.store x.k x.args x.ints → (Procs.vcheckWith sat cfg).linF x = true) := by
@@ -1132,7 +1153,7 @@ theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete
     (hV : readView c.store c.facts line view.toList {} = .ok V) (heq : EqN c.store a b) :
     ∃ c', step (Procs.vcheckWith sat cfg) c (line, .e a b cls rule hints adv view) = .ok c' := by
   have hVok := readView_ok hc.facts (ViewOk.empty _) hV
-  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7⟩ := (vcheckWith_complete sat hO cfg hfb).1
+  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8⟩ := (vcheckWith_complete sat hO cfg hfb).1
     ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hAF hc.facts hVok heq
   unfold step
   simp only [hq, Bool.false_eq_true, ↓reduceIte, CS.node, ha, hb, hs, bne_self_eq_false, hh,
@@ -1147,5 +1168,6 @@ theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete
   | bool => simp [hc4]
   | subst => simp [hc6]
   | cmp => simp [hc7]
+  | array => simp [hc8]
 
 end ArenaReplay.V

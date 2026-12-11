@@ -33,6 +33,31 @@ differently ("Kinds of the certified checker").
 The manual's chapter "The formats" introduces the three formats with
 examples; this document is the precise statement.
 
+### Versions and layers
+
+Format version 2 (sea-mlir's `docs/design/RewriteLog.md`) adds layers to
+the bit-vector core: a term file's header is `sea-terms 2` followed by
+its layers, an arena or elaborated log's header has
+`"version":2,"layers":[...]`, a list of distinct strings with `bv`.
+Version 1 is version 2 with the layer `bv` alone; a version 1 header
+with layers is `log.format` (a term file's, `terms.format`), another
+version `log.version` (`terms.format`). These tools read the layers `bv`
+and `arrays`; another layer (`ptr-erasure` among them) is `log.layer`
+(`terms.layer`). A term file's layers are among its log's
+(`terms.layer`). The direct path (`sea-arena-vcheck --arena`) and
+`sea-arena-solve` read the layer `bv` alone.
+
+The layer `arrays` adds the sort `array<bvI,bvE>` (I, E > 0) and the
+operators `select : array<I,E> x bvI -> bvE`, `store : array<I,E> x bvI
+x bvE -> array<I,E>` and `const-array : bvE -> array<I,E>` with their
+SMT-LIB meaning (an array is a function from bvI to bvE,
+`Sem/Denote.lean`), and the class `array` of e steps. Without the
+layer, the sort is `d.sort` (`terms.format` in a term file), the
+operators `d.arity` (`d.op` in an elaborated log) and the class
+`e.rule-unknown` (`el.class`). M0 counts the class `array` and does not
+check it; `sea-arena-vcheck` decides it with the fallback (docs/Proof.md,
+"Arrays").
+
 ## 1. The term format, `sea-terms 1`
 
 A term file holds one query: a DAG of nodes and the list of its asserted

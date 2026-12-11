@@ -207,6 +207,9 @@ structure Meta where
   inputHash : Option String := none
   version : Nat := 1
   layers : List String := []
+  /-- the header's rejection (version, layers), if any: the readers of
+  the term files report it first -/
+  err : Option Rej := none
 
 /-- The layers of format version 2 these tools read: the bit-vector core
 and arrays. `ptr-erasure` (pointer operators as their bit-vector
@@ -283,10 +286,10 @@ def readMeta (b : ByteArray) : Meta := Id.run do
     if skipWs b i e != e then
       match parseLine b i e with
       | .ok (some f) =>
-        let (version, layers) := match headerLayers f 1 "" with
-          | .ok r => r
-          | .error _ => (1, [])
-        return { input := strOf? f Key.input, inputHash := strOf? f Key.inputHash, version, layers }
+        let (version, layers, err) := match headerLayers f 1 "" with
+          | .ok (v, l) => (v, l, none)
+          | .error r => (1, [], some r)
+        return { input := strOf? f Key.input, inputHash := strOf? f Key.inputHash, version, layers, err }
       | _ => return {}
     i := e + 1
   return {}

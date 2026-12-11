@@ -601,6 +601,48 @@ def walkCmp (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
     else w := w.markL n
   return w
 
+/-- array (arena_arrays.py `check_array`; the checker's fallback with
+read-over-write instances): select, store, const-array and the ites of
+arrays read as structures, and the Boolean and bit-vector structure
+above them (the store-ite conditions, the ites of selects); every other
+node is a leaf, compared by class; the indices are read by lin (their
+structure as lin reads it), so that the fallback decides index
+equalities and differences. -/
+def walkArray (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
+  let mut w := w
+  let mut stack := #[a, b]
+  let mut idx : Array UInt32 := #[]
+  let structural (n : UInt32) : Bool :=
+    let o := opOf s n
+    isArrOp o || o == Op.ite || ((o == Op.eq || o == Op.not || o == Op.and || o == Op.or) && s.sort[n.toNat]! == sBool)
+  while h : stack.size > 0 do
+    let n := stack[stack.size - 1]
+    stack := stack.pop
+    if hasConst s n then w := w.markL n
+    else if structural n then
+      let (nw, w') := w.mark n RI
+      w := w'
+      if nw then
+        let o := opOf s n
+        for j in [0:arityOf s n] do
+          let y := cargOf s n j
+          -- the index of a select or store
+          if (o == Op.select || o == Op.store) && j == 1 then
+            w := w.markL y
+            idx := idx.push y
+          else stack := stack.push y
+    else
+      w := w.markL n
+      if isBv s.sort[n.toNat]! then idx := idx.push n
+  -- the indices (and the other bit-vector leaves) as lin reads them, per width
+  let mut widths : Array Nat := #[]
+  for n in idx do
+    if let some wd := widthOf s n then
+      if !widths.contains wd then widths := widths.push wd
+  for wd in widths do
+    w := walkLin s (idx.filter fun n => widthOf s n == some wd) wd w
+  return w
+
 /-- The view triples of a class step from its walk: each node's handle and
 the fact node = handle, where they differ. A node whose class has a
 constant reads as the class's literal node (unless N); a node whose
@@ -670,7 +712,7 @@ def acParam (label : String) : String :=
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 /-- The class an e step has in the elaborated log: `ac(op)`, `lin`,
-`slice`, `bool`, `subst`, `cmp` or `eval` (a closed list, docs/ElaboratedLog.md). -/
+`slice`, `bool`, `subst`, `cmp`, `eval` or `array` (a closed list, docs/ElaboratedLog.md). -/
 def classOut (st : Step) : String :=
   match St.ruleClass st with
   | some "ac" => s!"ac({acParam (classLabel st)})"
@@ -715,6 +757,8 @@ def viewE (s : St) (el : El) (st : Step) (cls : String) : Array UInt32 × El := 
     w := walkSubst s a b st.adv w
   else if cls == "cmp" then
     w := walkCmp s a b w
+  else if cls == "array" then
+    w := walkArray s a b w
   else return (#[], el)
   viewOf s el w (cls != "eval") (cls != "eval")
 

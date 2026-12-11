@@ -546,6 +546,9 @@ structure FactIn where
 inductive EClass where
   | ac (o : Op)
   | lin | slice | bool | eval | subst | cmp
+  /-- the layer arrays (read over write, store shapes): the fallback with
+  read-over-write instances -/
+  | array
   deriving Inhabited
 
 /-- The class procedures that are parameters of the checker. `verified`
@@ -566,6 +569,8 @@ structure Procs where
   /-- eval-labelled steps the built-in evaluator (`ev`) rejects (M5: the
   fallback; none by default) -/
   eval : ClassIn → Bool := fun _ => false
+  /-- the class array (the layer arrays; M5: the fallback; none by default) -/
+  array : ClassIn → Bool := fun _ => false
   verified : EClass → Bool := fun _ => false
   verifiedF : Bool := false
   /-- the fallback backs the class procedures (the rejection message
@@ -590,12 +595,13 @@ def Procs.restrict (P : Procs) : Procs :=
     linF := fun x => P.verifiedF && P.linF x, eval := fun x => P.verified .eval && P.eval x,
     subst := fun x => P.verified .subst && P.subst x,
     cmp := fun x => P.verified .cmp && P.cmp x,
+    array := fun x => P.verified .array && P.array x,
     verified := P.verified, verifiedF := P.verifiedF,
     withFallback := P.withFallback }
 
 def EClass.name : EClass → String
   | .ac o => s!"ac({((Op.byWord.find? (·.2 == o)).map (·.1)).getD "?"})" | .lin => "lin" | .slice => "slice" | .bool => "bool" | .eval => "eval"
-  | .subst => "subst" | .cmp => "cmp"
+  | .subst => "subst" | .cmp => "cmp" | .array => "array"
 
 /-- The verb of a class rejection: the class alone, or the class and the
 fallback behind it. -/
@@ -749,6 +755,7 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
             | .ac o => P.ac o inp | .lin => P.lin inp | .slice => P.slice inp | .bool => P.bool inp
             | .subst => P.subst inp
             | .cmp => P.cmp inp
+            | .array => P.array inp
             | .eval => false
           if !ok then .error (rej line "e.class" s!"e {c.facts.size}: class {cls.name}{fbRej P}the step")
           else .ok { c.addFact (.eq a b) with

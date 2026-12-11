@@ -1,0 +1,43 @@
+bad-hit: elaborated | e.class 10
+bad-index-sort: d.sort - | -
+bad-skip: elaborated | e.class 10
+bad-squash: elaborated | e.class 13
+bad-value-width: d.sort - | -
+cited-diff: f.rule-unknown 10 | -
+cited-skip: f.rule-unknown 10 | -
+class-noext: e.rule-unknown 9 | -
+const-eq: elaborated | e.class 8
+consteq-true: elaborated | e.class 8
+el-hit-badsort: - | d.sort 6
+el-hit-nolayer: - | d.sort 2
+el-hit-ptrlayer: - | log.layer 1
+el-hit-wrongidx: - | e.class 9
+el-hit-wrongval: - | e.class 9
+file-layer: terms.layer - | -
+hit: elaborated | checked
+hit-lin: elaborated | checked
+hit-wrongval: elaborated | e.class 9
+ite-same: elaborated | e.class 9
+ite-wrongarm: elaborated | e.class 10
+layer-nobv: log.format 1 | -
+layer-unknown: log.layer 1 | -
+noext: terms.format - | -
+overwrite: elaborated | e.class 11
+ptr-skip: log.layer 1 | -
+ptr-skip-noptr: elaborated | e.class 13
+select-const: elaborated | checked
+select-ite: elaborated | checked
+self-other: elaborated | e.class 11
+skip: elaborated | checked
+skip-chain: elaborated | checked
+skip-wrongval: elaborated | e.class 10
+squash: elaborated | e.class 15
+squash-reorder: elaborated | e.class 19
+store-const: elaborated | e.class 9
+store-ite: elaborated | checked
+store-self: elaborated | e.class 10
+terms-lists: terms.layer - | -
+terms-v3: terms.format - | -
+uncited-skip: f.rule-unknown 10 | -
+v1-ext: log.format 1 | -
+v3: log.version 1 | -

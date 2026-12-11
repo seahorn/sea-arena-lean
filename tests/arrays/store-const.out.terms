@@ -1,0 +1,7 @@
+sea-terms 2 bv arrays
+0 atom bv8 "v"
+1 const-array array<bv8,bv8> 0
+2 atom bv8 "j"
+3 select bv8 1 2
+4 = bool 3 0
+assert 4

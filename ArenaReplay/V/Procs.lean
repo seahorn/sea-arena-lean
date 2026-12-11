@@ -24,12 +24,12 @@ def Procs.vcheck : Procs :=
   { ac := acProc, lin := linProc, slice := sliceProc, bool := boolProc,
     linF := linFProc, subst := substProc, cmp := cmpProc,
     verified := fun | .ac _ => true | .lin => true | .slice => true | .bool => true | .eval => true
-                    | .subst => true | .cmp => true,
+                    | .subst => true | .cmp => true | .array => true,
     verifiedF := true }
 
 /-- The verified classes of `Procs.vcheck` are sound. -/
 theorem Procs.vcheck_restrict_sound : Procs.vcheck.restrict.Sound := by
-  refine ⟨fun o => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨fun o => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hS hF hV hh hab h
     simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
     exact ac_sound o x hS hF hV hh hab h
@@ -53,6 +53,8 @@ theorem Procs.vcheck_restrict_sound : Procs.vcheck.restrict.Sound := by
   · intro x hS hF hV hh hab h
     simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
     exact cmp_sound x hS hF hV hh hab h
+  · intro x _ _ _ _ _ h
+    simp [Procs.restrict, Procs.vcheck] at h
 
 /-- The verdict `checked` of `sea-arena-vcheck`: no hypothesis. -/
 theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep)) (r : Result)
@@ -65,7 +67,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
 /-- Every class procedure of `Procs.vcheck` is sound. -/
 theorem Procs.vcheck_sound : Procs.vcheck.Sound :=
   ⟨fun o => ac_sound o, lin_sound, slice_sound, bool_sound, linF_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h,
-    subst_sound, cmp_sound⟩
+    subst_sound, cmp_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h⟩
 
 /-- Every log `sea-arena-vcheck` accepts: no hypothesis, whatever the
 counter `unchecked` (which `Procs.vcheck` leaves empty: every class is
@@ -107,6 +109,7 @@ def Procs.vcheckWith (sat : String → SatOracle) (cfg : FbCfg := {}) : Procs :=
     eval := fb "eval",
     subst := fun x => (cfg.fast .subst && substProc x) || fb "subst" x,
     cmp := fun x => (cfg.fast .cmp && cmpProc x) || fb "cmp" x,
+    array := fb "array",
     verified := Procs.vcheck.verified,
     verifiedF := true,
     withFallback := cfg.fallback }
@@ -125,12 +128,15 @@ configuration. -/
 theorem Procs.vcheckWith_sound (sat : String → SatOracle) (cfg : FbCfg) : (Procs.vcheckWith sat cfg).Sound := by
   refine ⟨fun o => (ac_sound o).or_fallback _ _ _, lin_sound.or_fallback _ _ _,
     slice_sound.or_fallback _ _ _, (boolD_sound _).or_fallback _ _ _, ?_, ?_,
-    subst_sound.or_fallback _ _ _, cmp_sound.or_fallback _ _ _⟩
+    subst_sound.or_fallback _ _ _, cmp_sound.or_fallback _ _ _, ?_⟩
   · intro x hS hF hV hh hs hw h
     simp only [Procs.vcheckWith, Bool.or_eq_true, Bool.and_eq_true] at h
     rcases h with ⟨-, h⟩ | ⟨-, h⟩
     · exact linF_sound x hS hF hV hh hs hw h
     · exact fallbackF_sound _ x hS hF hV hh hs hw h
+  · intro x hS hF hV hh hab h
+    simp only [Procs.vcheckWith, Bool.and_eq_true] at h
+    exact fallback_sound _ x hS hF hV hh hab h.2
   · intro x hS hF hV hh hab h
     simp only [Procs.vcheckWith, Bool.and_eq_true] at h
     exact fallback_sound _ x hS hF hV hh hab h.2

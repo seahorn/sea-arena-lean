@@ -57,6 +57,7 @@ def eClassOf (label : String) : Option EClass :=
   else if label == "eval" then some .eval
   else if label == "subst" then some .subst
   else if label == "cmp" then some .cmp
+  else if label == "array" then some .array
   else if label.startsWith "ac(" && label.endsWith ")" then
     let o := ((label.drop 3).dropEnd 1).toString
     if acOps.contains o then (Op.byWord.lookup o).map .ac else none
@@ -89,7 +90,7 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
     let b ← nodeF f Key.b line "b"
     let some label := JsonLog.strOf? f Key.class_ | throw (rej line "el.class" "e without class")
     let some cls := eClassOf label
-      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval)")
+      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval, array)")
     let rule := (JsonLog.strOf? f Key.rule).getD ""
     let adv ← intsF f Key.adv line "adv" true
     return .e a b cls rule (← intsF f Key.hints line "hints" true) adv (← viewF f line)
@@ -170,6 +171,9 @@ def readLog (b : ByteArray) : RL ELog := do
               throw (rej line "d.op" s!"d {id}: unknown operator (the operators of arrays need the layer arrays)")
             if s matches .array _ _ then
               throw (rej line "d.sort" s!"d {id}: an array sort needs the layer arrays")
+        if let .e _ _ .array _ _ _ _ := st then
+          if !m.layers.contains "arrays" then
+            throw (rej line "el.class" "e: the class array needs the layer arrays")
         out := out.push (line, st)
     i := e + 1
     line := line + 1

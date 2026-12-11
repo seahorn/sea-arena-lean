@@ -198,7 +198,7 @@ its operator. -/
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 def eClassOk (label : String) : Option String :=
-  if ["lin", "slice", "bool", "eval", "subst", "cmp"].contains label then some label
+  if ["lin", "slice", "bool", "eval", "subst", "cmp", "array"].contains label then some label
   else if label.startsWith "ac(" && label.endsWith ")" &&
       acOps.contains ((label.drop 3).dropEnd 1).toString then some "ac"
   else none

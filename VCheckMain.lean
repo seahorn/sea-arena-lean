@@ -165,7 +165,7 @@ def printRej (r : Rej) : IO Unit := do
 limit, the most conflicts of one call, time, calls per class. -/
 def printFb : IO Unit := do
   let m ← fbByClass.get
-  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "cmp", "eval", "fact"].map fun k => s!" {k}={m.getD k 0}")
+  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "cmp", "eval", "array", "fact"].map fun k => s!" {k}={m.getD k 0}")
   IO.println s!"fallback: sat-calls={← fbCalls.get} unsat={← fbUnsat.get} limit-hit={← fbLimitHits.get} max-conflicts={← fbMaxConflicts.get} time={secs 0 (← fbNanos.get)} by-class:{bc}"
   if let some l ← cadicalLine then IO.println l
 

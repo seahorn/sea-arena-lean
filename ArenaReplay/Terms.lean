@@ -136,7 +136,9 @@ def readL (data : ByteArray) (src : String) : R (Array Step × Array Nat × List
           | .name _ => throw (fail "a layer is a word")
         if !ls.contains "bv" then throw (fail "a version 2 header lists the layer bv")
         layers := ls.filter (· != "bv")
-      else throw (fail "no header 'sea-terms <version>' of version 1 or 2")
+      else
+        let v := match t[1]! with | .word x => x | .name _ => "(a name)"
+        throw (fail s!"version '{v}': this checker reads 1 and 2")
       header := true
       continue
     if isWord t[0]! "assert" then
@@ -215,7 +217,7 @@ def isTerms (data : ByteArray) : Bool := Id.run do
     | some [] => continue
     | some (w :: rest) =>
       if w.startsWith ";" then continue
-      return w.toString == "sea-terms" && (rest.map (·.toString) == ["1"] || (rest.map (·.toString)).head? == some "2")
+      return w.toString == "sea-terms" && !rest.isEmpty
   return false
 
 /-- The d steps of a term file into s (the checks of a log's d step). -/
@@ -312,6 +314,7 @@ input by reference is checked against the log's header. A log that refers
 to its input needs `--input` (`log.input-hash`). -/
 def setup {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (stepF : σ → Step → R σ)
     (m : JsonLog.Meta) (files : Option (String × ByteArray × String × ByteArray)) : R σ := do
+  if let some r := m.err then throw r
   let x := upd x { st x with arrays := m.layers.contains "arrays" }
   match files with
   | none =>

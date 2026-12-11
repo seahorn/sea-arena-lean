@@ -1,0 +1,9 @@
+sea-terms 2 bv arrays
+0 atom array<bv8,bv8> "m"
+1 atom bv8 "i"
+2 atom bv8 "v"
+3 atom bv8 "j"
+4 const-array array<bv8,bv8> 2
+5 const-array array<bv8,bv8> 3
+6 = bool 4 5
+assert 6

@@ -28,6 +28,7 @@ import ArenaReplay
 #print axioms ArenaReplay.V.check_sound_vcheck_all
 #print axioms ArenaReplay.V.refutes_ok
 #print axioms ArenaReplay.V.fallback_sound
+#print axioms ArenaReplay.V.rowC_valid
 #print axioms ArenaReplay.V.Procs.vcheckWith_sound
 #print axioms ArenaReplay.V.check_sound_vcheckWith
 #print axioms ArenaReplay.V.opDef_iff

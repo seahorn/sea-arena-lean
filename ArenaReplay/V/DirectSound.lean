@@ -549,7 +549,14 @@ theorem DS.classE_ok {P : Procs} (hP : P.Sound) {c : DS} (hc : DInv c) {s : Step
       · simp at h
       next hok =>
       simp only [Except.ok.injEq] at h; subst h
-      exact ⟨hP.2.2.2.2.2.2.2 inp hc.store hc.facts hc.view hh' hsd (by simpa using hok), hm0⟩
+      exact ⟨hP.2.2.2.2.2.2.2.1 inp hc.store hc.facts hc.view hh' hsd (by simpa using hok), hm0⟩
+    | array =>
+      simp only at h
+      split at h
+      · simp at h
+      next hok =>
+      simp only [Except.ok.injEq] at h; subst h
+      exact ⟨hP.2.2.2.2.2.2.2.2 inp hc.store hc.facts hc.view hh' hsd (by simpa using hok), hm0⟩
 
 theorem DS.addEq_ok {c : DS} (hc : DInv c) {s : Step} {memo : Memo} {cname : String} {unch : Bool}
     (hab : EqN c.store s.a s.b) (hl : s.a < VBASE ∧ s.b < VBASE) (hm : MemoOk c.store memo) :

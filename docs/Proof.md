@@ -968,6 +968,35 @@ The first two tries are abstractions of the third (fewer constraints, or
 the view's substitution); they are there for speed, and a step they do
 not refute goes to the third.
 
+### Arrays (`V/Fallback.lean`, `rowC_valid`)
+
+The layer `arrays` (docs/Format.md, "Versions and layers") extends the
+trusted semantics: `Srt.array i e` denotes `BitVec i → BitVec e`,
+`select`, `store` and `const-array` their SMT-LIB functions
+(`Sem/Denote.lean`, `arrOp`). The class `array` has no procedure of its
+own: its steps go to the fallback. An array has no variable in the
+formula; a select is a free bit-vector variable; the operators of arrays
+have no constraint of their own (`gather` visits their arguments and
+records them). `rowC` adds read-over-write instances between the nodes
+of the formula (no new node), each valid by the semantics:
+
+- a select x = select(a, j) and the store chain from a (a = store(b, k,
+  v), b = store(...), ...): x = v when j = k and j differs from the
+  indices of the stores passed; x = v for a const-array(v) on the chain;
+- two selects x = select(a, j), y = select(a', j') with a' on the store
+  chain of a: x = y when j = j' and j differs from the indices passed
+  (a' = a: Ackermann's constraint of select);
+- a' an arm of an ite a: x = y when j = j' and the condition selects
+  that arm.
+
+`rowC_valid` proves each instance valid; with them in `ackC`,
+`fallback_sound` is unchanged. Completeness is stated for stores without
+arrays (`ArrayFree`): the fallback's formula does not characterize array
+values. A step whose sides are arrays (store over store, store of a
+select, ite of equal arms) or an equality of arrays has no instance: the
+fallback rejects it (`tests/arrays`: not decided, a gap, not a
+refutation).
+
 ### The conflict limit
 
 Each SAT call of the executable stops after N conflicts (CaDiCaL's `-c
@@ -1350,7 +1379,7 @@ default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
 (also with `--unbound`) has a line
 
 ```
-fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> eval=<n> fact=<n>
+fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> eval=<n> array=<n> fact=<n>
 ```
 
 the SAT solver's calls, the refuted ones, the ones stopped by the
