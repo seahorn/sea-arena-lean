@@ -601,7 +601,7 @@ def walkCmp (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
     else w := w.markL n
   return w
 
-/-- array (arena_arrays.py `check_array`; the checker's fallback with
+/-- array (the sea-mlir arena checker's class array; the checker's fallback with
 read-over-write instances): select, store, const-array and the ites of
 arrays read as structures, and the Boolean and bit-vector structure
 above them (the store-ite conditions, the ites of selects); every other

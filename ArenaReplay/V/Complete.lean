@@ -36,7 +36,9 @@ theorem catE_fst (l : List (Σ n, BVExpr n)) : (catE l).1 = (l.map (·.1)).sum :
 /-- A store without arrays: every node has a sort with a variable. The
 fallback is complete on such stores; with arrays it reads array nodes as
 nothing and the bit-vector results of array operators as free variables,
-which is sound but not complete. -/
+which is sound but not complete. The readers refuse array sorts in a
+version 1 log or term file (without the layer arrays), so the hypothesis
+holds for every version 1 log; that is not proved here. -/
 def ArrayFree (S : Store) : Prop := ∀ n t, S.term? n = some t → t.srt.hasVar = true
 
 set_option maxHeartbeats 1000000 in

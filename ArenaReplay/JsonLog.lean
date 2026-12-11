@@ -286,7 +286,7 @@ def readMeta (b : ByteArray) : Meta := Id.run do
     if skipWs b i e != e then
       match parseLine b i e with
       | .ok (some f) =>
-        let (version, layers, err) := match headerLayers f 1 "" with
+        let (version, layers, err) := match headerLayers f 1 "{\"t\":\"arena\",\"version\":<n>}" with
           | .ok (v, l) => (v, l, none)
           | .error r => (1, [], some r)
         return { input := strOf? f Key.input, inputHash := strOf? f Key.inputHash, version, layers, err }

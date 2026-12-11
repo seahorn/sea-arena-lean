@@ -35,7 +35,8 @@ examples; this document is the precise statement.
 
 ### Versions and layers
 
-Format version 2 (sea-mlir's `docs/design/RewriteLog.md`) adds layers to
+Format version 2 (the sea-mlir arena rewriter's, as its checker
+`utils/arena-check.py` reads it) adds layers to
 the bit-vector core: a term file's header is `sea-terms 2` followed by
 its layers, an arena or elaborated log's header has
 `"version":2,"layers":[...]`, a list of distinct strings with `bv`.

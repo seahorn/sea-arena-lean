@@ -403,16 +403,23 @@ def rowOne (S : Store) (V : View) (full : Bool) (m : Nat) : List LE :=
         | _, _ => []
       | none => []
 
-/-- The instances of two selects m1, m2 of one sort: the array of m2 on
-the store chain of m1's array, or an arm of an ite that is m1's array;
-equal indices give equal values. -/
-def rowTwo (S : Store) (V : View) (full : Bool) (m1 m2 : Nat) : List LE :=
+/-- The store chain of select m1's array for its index (`storePath`),
+computed once per select (`rowC`). -/
+def selPath (S : Store) (V : View) (full : Bool) (m1 : Nat) : List (Nat × List LE) :=
+  match selOf S V full m1 with
+  | some (w, a, j, i) => storePath S V full i w j (S.size + 1) a []
+  | none => []
+
+/-- The instances of two selects m1, m2 of one sort (`P`: m1's store
+chain, `selPath`): the array of m2 on the store chain of m1's array, or
+an arm of an ite that is m1's array; equal indices give equal values. -/
+def rowTwo (S : Store) (V : View) (full : Bool) (m1 : Nat) (P : List (Nat × List LE)) (m2 : Nat) : List LE :=
   match selOf S V full m1, selOf S V full m2 with
   | some (w, a, j, i), some (w2, a2, j2, i2) =>
     if w2 = w ∧ i2 = i then
       let same := eqE (vE i j) (vE i j2)
       let res := eqE (vE w m1) (vE w m2)
-      let chain := (storePath S V full i w j (S.size + 1) a []).filterMap fun pc =>
+      let chain := P.filterMap fun pc =>
         if pc.1 = a2 then some (implE (conjE (same :: pc.2)) res) else none
       let ite : List LE := match S[a]? with
         | some e =>
@@ -429,10 +436,12 @@ def rowTwo (S : Store) (V : View) (full : Bool) (m1 m2 : Nat) : List LE :=
   | _, _ => []
 
 /-- The read-over-write instances of the selects recorded (each node and
-each ordered pair). -/
+each ordered pair of distinct nodes; each select's store chain once). -/
 def rowC (S : Store) (V : View) (full : Bool) (apps : List Nat) : List LE :=
   apps.flatMap (rowOne S V full) ++
-    (pairs apps).flatMap fun pq => rowTwo S V full pq.1 pq.2 ++ rowTwo S V full pq.2 pq.1
+    apps.flatMap fun m1 =>
+      let P := selPath S V full m1
+      apps.flatMap fun m2 => if m2 = m1 then [] else rowTwo S V full m1 P m2
 
 /-- Ackermann's constraints of the foreign nodes recorded (every pair;
 quadratic in the foreign nodes of the formula), and the read-over-write
@@ -1190,7 +1199,7 @@ theorem rowOne_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (
     · simp at hc
 
 theorem rowTwo_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (m1 m2 : Nat) :
-    ∀ c ∈ rowTwo S V full m1 m2, Valid S c := by
+    ∀ c ∈ rowTwo S V full m1 (selPath S V full m1) m2, Valid S c := by
   intro c hc
   unfold rowTwo at hc
   split at hc
@@ -1213,6 +1222,7 @@ theorem rowTwo_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (
       rcases hc with hc | hc
       · simp only [List.mem_filterMap] at hc
         obtain ⟨⟨p, cs⟩, hpc, hc⟩ := hc
+        simp only [selPath, h1] at hpc
         simp only at hc
         split at hc
         · next hp =>
@@ -1291,10 +1301,11 @@ theorem rowC_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (fu
     ∀ c ∈ rowC S V full apps, Valid S c := by
   intro c hc
   simp only [rowC, List.mem_append, List.mem_flatMap] at hc
-  rcases hc with ⟨m, -, hc⟩ | ⟨pq, -, hc | hc⟩
+  rcases hc with ⟨m, -, hc⟩ | ⟨m1, -, m2, -, hc⟩
   · exact rowOne_valid hS hV full m c hc
-  · exact rowTwo_valid hS hV full _ _ c hc
-  · exact rowTwo_valid hS hV full _ _ c hc
+  · split at hc
+    · simp at hc
+    · exact rowTwo_valid hS hV full _ _ c hc
 
 theorem ackC_valid {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) (full : Bool) (apps : List Nat) :
     ∀ c ∈ ackC S V full apps, Valid S c := by

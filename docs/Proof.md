@@ -1379,7 +1379,7 @@ default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
 (also with `--unbound`) has a line
 
 ```
-fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> eval=<n> array=<n> fact=<n>
+fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> subst=<n> cmp=<n> eval=<n> array=<n> fact=<n>
 ```
 
 the SAT solver's calls, the refuted ones, the ones stopped by the

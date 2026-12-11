@@ -9,9 +9,8 @@ Per arena log (*.log): sea-arena-elab, then sea-arena-vcheck on the
 elaborated log; the line is `<name>: <elab summary> | <vcheck summary>`.
 Per hand-written elaborated log (*.elab, attacks on the certified
 checker): `<name>: - | <vcheck summary>`. A summary is the verdict, or the
-rejection's kind and line. The logs come from sea-mlir's
-test/Expr/Inputs/arena-check-arrays.py (the reference checker's tests of
-arrays) and mutations of them (a wrong stored value, a wrong index, a
+rejection's kind and line. The logs come from the tests of arrays of the
+sea-mlir arena checker (utils/arena-check.py) and mutations of them (a wrong stored value, a wrong index, a
 wrong sort, a missing or unsupported layer). Names: a log the reference
 accepts is checked unless the expected file says why not; `bad-`,
 `-wrongval`, `el-` logs are attacks and must be rejected.

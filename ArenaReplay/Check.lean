@@ -111,7 +111,7 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
     if (known a && !isBv a) || !isBv srt || (isBv a && srt < a) then
       return ← bad "needs an argument width at most the result width"
   else if o == Op.select then
-    -- arena_arrays.py `check_sort`
+    -- the sort rules of the layer arrays (the sea-mlir arena checker's)
     let a := as[0]!
     if known a && !isArr a then return ← bad "the first argument must be an array"
     if !isBv srt then return ← bad "the result must be a bit-vector"
