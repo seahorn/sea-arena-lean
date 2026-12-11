@@ -342,6 +342,13 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
     let b ← c.node (← natF f Key.b c "b") "b"
     let c ← c.addFact a b 3
     return { c with n := bump c.n "w", unchecked := bump c.unchecked "w" }
+  | some "ack" =>
+    -- Ackermann reduction: a weak edge a -> b; counted, not checked here
+    -- (the certified checker decides it, docs/Proof.md "Ackermann")
+    let a ← c.node (← natF f Key.a c "a") "a"
+    let b ← c.node (← natF f Key.b c "b") "b"
+    let c ← c.addFact a b 3
+    return { c with n := bump c.n "ack", unchecked := bump c.unchecked "ack" }
   | some "q" =>
     let ins ← intsF f Key.in_ c "in"
     let outs ← intsF f Key.out c "out"

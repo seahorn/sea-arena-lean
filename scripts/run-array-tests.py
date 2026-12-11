@@ -8,7 +8,8 @@ tests/arrays/expected.txt.
 Per arena log (*.log): sea-arena-elab, then sea-arena-vcheck on the
 elaborated log; the line is `<name>: <elab summary> | <vcheck summary>`.
 Per hand-written elaborated log (*.elab, attacks on the certified
-checker): `<name>: - | <vcheck summary>`. A summary is the verdict, or the
+checker): `<name>: - | <vcheck summary>`. ECHECK logs: `echeck-<name>: <elab
+summary> | <sea-arena-echeck --unbound summary>`. A summary is the verdict, or the
 rejection's kind and line. The logs come from the tests of arrays of the
 sea-mlir arena checker (utils/arena-check.py) and mutations of them (a wrong stored value, a wrong index, a
 wrong sort, a missing or unsupported layer). Names: a log the reference
@@ -36,6 +37,9 @@ ATTACKS = re.compile(r"^(bad-|el-)|-wrongval$|^(self-other|squash-reorder|ite-wr
 
 # arena logs also run through the direct path (`sea-arena-vcheck --arena`)
 DIRECT = ["ptr-skip"]
+# arena logs whose elaborated log also runs through sea-arena-echeck
+# --unbound (it counts ack steps; it does not read array sorts in term files)
+ECHECK = ["ack-ok"]
 
 
 def run(cmd):
@@ -111,6 +115,19 @@ def main():
             msgs.append("expected %s" % exp.get(key))
         if vs == "checked":
             msgs.append("the direct path checks a layered log")
+        print("%-4s %-22s %s%s" % ("BAD" if msgs else "ok", key, got, "  (" + "; ".join(msgs) + ")" if msgs else ""))
+        bad += bool(msgs)
+    for n in ECHECK:
+        base = os.path.join(DIR, n)
+        el = os.path.join(tmp, n + ".elab")
+        es = summary(run([os.path.join(a.bin, "sea-arena-elab")] + terms(base) + [base + ".log", "-o", el]))
+        cs = summary(run([os.path.join(a.bin, "sea-arena-echeck"), "--unbound", el])) if es == "elaborated" else "-"
+        key = "echeck-" + n
+        got = "%s | %s" % (es, cs)
+        got_all[key] = got
+        msgs = []
+        if not a.write and exp.get(key) != got:
+            msgs.append("expected %s" % exp.get(key))
         print("%-4s %-22s %s%s" % ("BAD" if msgs else "ok", key, got, "  (" + "; ".join(msgs) + ")" if msgs else ""))
         bad += bool(msgs)
     if a.write:

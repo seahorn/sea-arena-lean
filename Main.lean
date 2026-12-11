@@ -95,10 +95,15 @@ def main (argv : List String) : IO UInt32 := do
       IO.println s!"qroots: in={",".intercalate (q.ins.toList.map cm)} out={",".intercalate (q.outs.toList.map cm)}"
       let hx := (Nat.toDigits 16 h.toNat)
       IO.println s!"classes: {ncls} digest={String.ofList (List.replicate (16 - hx.length) '0' ++ hx)}"
-      if let some h := s.hidden then
-        let hs := h.map fun (t, srt) => s!"{hiddenName s.atomText[t.toNat]!}:{sortName srt}"
+      if s.hidden.isSome || s.hiddenOut.isSome then
+        let hs := (s.hidden.getD #[]).map fun (t, srt) => s!"{hiddenName s.atomText[t.toNat]!}:{sortName srt}"
         IO.println s!"hidden: {" ".intercalate (hs.qsort (· < ·)).toList}"
-      IO.println (if s.hidden.isSome then
+      if let some h := s.hiddenOut then
+        let hs := h.map fun (t, srt) => s!"{hiddenName s.atomText[t.toNat]!}:{sortName srt}"
+        IO.println s!"hidden-out: {" ".intercalate (hs.qsort (· < ·)).toList}"
+      IO.println (if s.hiddenOut.isSome then
+        "claim: each input root reaches its output root's class by classes and weak edges (exists hidden-out . output <=> exists hidden . input)"
+        else if s.hidden.isSome then
         "claim: each input root reaches its output root's class by classes and weak edges (output <=> exists hidden . input)"
         else if files.isSome then
         "claim: each input root is in its output root's class (sorts fixed by the term files; the roots are not bound to them)"

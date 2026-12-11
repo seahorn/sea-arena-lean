@@ -878,6 +878,15 @@ None of the tools replays the rewriter's rule programs (`rules`, `rid`,
 
 - `sea-arena-echeck` counts `w` steps without checking them and does not
   run the checks of "Drops" at `q` (verdict `partial`).
+- `sea-arena-echeck` counts `ack` steps without checking them (verdict
+  `partial`), and does not read array sorts in term files: a bound
+  arrays log is `d.sort` at `q` (`--unbound` reads it).
+- `sea-arena-replay` and `sea-arena-elab` decide the index pairs of an
+  `ack` step by the classes and the linear difference (`lin`), without
+  erasure: with the layer ptr-erasure a pair they leave undecided is
+  counted as `unchecked.m0: ack.pair` instead of rejected
+  (`sea-arena-vcheck` decides it: its terms read the pointer operators
+  as such).
 - The elaborator's `elab.kept` line does not count `w` steps.
 - `sea-arena-echeck` checks only `eval`; it counts ac/lin/slice/bool/subst/cmp
   `e` steps and `f` steps without checking them (verdict `partial`).

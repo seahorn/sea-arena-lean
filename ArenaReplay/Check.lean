@@ -628,6 +628,93 @@ def doW (s : St) (st : Step) : R St := do
   return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32,
                                         xs := st.defs.map (·.2.toUInt32), es := st.defs.map (·.1.toUInt32) } }
 
+/-- A linear form mod 2^w: coefficients by class (nonzero) and a constant. -/
+abbrev LinF := Std.HashMap UInt32 Nat × Nat
+
+/-- n as a linear form mod 2^w over the classes (arena-check.py
+`lin_form`): read through bvadd, bvsub, bvneg, bvnot and bvmul by a class
+constant; a class constant is its numeral, any other node a leaf by
+class. None on a cycle of the current structure. -/
+def linForm (s : St) (w : Nat) (root : Nat) : Option LinF := Id.run do
+  let md := 2 ^ w
+  let mut memo : Std.HashMap Nat LinF := {}
+  let mut opened : Std.HashSet Nat := {}
+  let mut stack : Array (Nat × Bool) := #[(root, false)]
+  while h : stack.size > 0 do
+    let (x, done) := stack[stack.size - 1]
+    stack := stack.pop
+    if memo.contains x then continue
+    if let some c := s.classConst x.toUInt32 then
+      memo := memo.insert x ({}, c % md)
+      continue
+    let o := s.op[x]!
+    let args := s.curArgs x
+    let isLin := o == Op.bvadd || o == Op.bvsub || o == Op.bvneg || o == Op.bvnot ||
+      (o == Op.bvmul && (args.filter fun y => (s.classConst y.toUInt32).isNone).size <= 1)
+    if !isLin || s.nodeWidth x != some w then
+      memo := memo.insert x (({} : Std.HashMap UInt32 Nat).insert (s.find x.toUInt32) 1, 0)
+      continue
+    if !done then
+      if opened.contains x then return none
+      opened := opened.insert x
+      stack := stack.push (x, true)
+      for y in args do
+        if !memo.contains y then stack := stack.push (y, false)
+      continue
+    if o == Op.bvmul then
+      let mut k := 1
+      let mut form : LinF := ({}, 1)
+      for y in args do
+        match s.classConst y.toUInt32 with
+        | some cy => k := (k * cy) % md
+        | none => form := memo[y]!
+      let terms := form.1.fold (fun (m : Std.HashMap UInt32 Nat) c co => m.insert c ((co * k) % md)) {}
+      memo := memo.insert x (terms, (form.2 * k) % md)
+      continue
+    let signs : Array Bool :=   -- true: minus
+      if o == Op.bvsub then #[false, true]
+      else if o == Op.bvneg || o == Op.bvnot then #[true]
+      else args.map fun _ => false
+    let mut terms : Std.HashMap UInt32 Nat := {}
+    let mut const := if o == Op.bvnot then md - 1 else 0
+    for (y, neg) in args.zip signs do
+      let (t, c) := memo[y]!
+      const := if neg then (const + md - c % md) % md else (const + c) % md
+      for (cl, co) in t.toList do
+        let old := terms.getD cl 0
+        terms := terms.insert cl (if neg then (old + md - co % md) % md else (old + co) % md)
+    memo := memo.insert x (terms, const)
+  return memo[root]?
+
+/-- The trailing zeros of c (below w; w for 0 mod 2^w). -/
+def tzW (w c : Nat) : Nat := Id.run do
+  let mut t := 0
+  let mut c := c % 2 ^ w
+  if c == 0 then return w
+  while c % 2 == 0 do
+    c := c / 2
+    t := t + 1
+  return t
+
+/-- An index pair (arena_arrays.py `decide` without hints and erasure):
+some true (one class, or lin(i) - lin(j) = 0 mod 2^w), some false
+(lin(i) - lin(j) = c, c not 0 mod 2^t, t the least trailing-zero count of
+the coefficients), none (undecided). -/
+def decideIdx (s : St) (i j : Nat) : Option Bool := Id.run do
+  if s.find i.toUInt32 == s.find j.toUInt32 then return some true
+  let some w := s.nodeWidth i | return none
+  if s.nodeWidth j != some w then return none
+  let md := 2 ^ w
+  let (some (ti, ci), some (tj, cj)) := (s.linForm w i, s.linForm w j) | return none
+  let mut terms := ti
+  for (cl, co) in tj.toList do
+    terms := terms.insert cl ((terms.getD cl 0 + md - co) % md)
+  let c := (ci + md - cj) % md
+  let t := terms.fold (fun t _ co => if co == 0 then t else min t (tzW w co)) w
+  if t == w && c == 0 then return some true
+  if c % 2 ^ t != 0 then return some false
+  return none
+
 /-- The Ackermann reduction of base arrays (docs/Format.md, the `ack`
 step; arena-check.py `do_ack`, arena_arrays.py `check_ack`): the arrays M
 occur in a only as the array of the listed reads S; body is a with each S
@@ -635,9 +722,11 @@ replaced by its cell value V, J is S's index with the reads below
 replaced; b is and(body, lemmas) (body without lemmas); each lemma
 not(E) or F (or E => F), F an equation of the values of two cells of one
 array, E an equation (or ptr-eq) of their indices (up to the classes); no
-V in a, no M in b; a without users; one weak edge out of a class. M0
-does not decide index pairs (reads sharing a cell, pairs of cells
-without a lemma): `sea-arena-vcheck` does, by linear forms. -/
+V in a, no M in b; a without users; one weak edge out of a class. Index
+pairs (reads sharing a cell: equal; cells of one array without a lemma:
+distinct) are decided by `decideIdx`; with the layer ptr-erasure an
+undecided pair is counted as skipped `ack.pair` (M0 does not erase), else
+it is rejected. -/
 def doAck (s : St) (st : Step) : R St := do
   if !s.arrays then throw (s.fail "ack.layer" "an ack step in a log without the layer arrays")
   let a := st.a
@@ -657,6 +746,7 @@ def doAck (s : St) (st : Step) : R St := do
   let mut sel : Std.HashMap Nat ((UInt32 × UInt32) × Nat) := {}
   let mut cells : Std.HashMap (UInt32 × UInt32) ((UInt32 × UInt32) × Nat × Nat) := {}
   let mut cellOrder : Array (UInt32 × UInt32) := #[]
+  let mut skippedPairs := 0
   for (x, v, j) in st.reads do
     let ca := s.curArgs x
     if s.op[x]! != Op.select || ca.size != 2 || s.op[ca[0]!]! != Op.atom || !arrs.contains (s.atomSym ca[0]!) then
@@ -670,8 +760,15 @@ def doAck (s : St) (st : Step) : R St := do
       throw (s.fail "ack.def" s!"the index {j} is not of the array's index sort")
     let vh := s.atomSym v
     match cells[vh]? with
-    | some (ca', _, _) =>
+    | some (ca', cj, _) =>
       if ca' != ah then throw (s.fail "ack.def" s!"the value {v} is a cell of two arrays")
+      match s.decideIdx cj j with
+      | some true => pure ()
+      | none =>
+        if s.ptr then skippedPairs := skippedPairs + 1
+        else throw (s.fail "ack.pair" s!"reads {x} share the cell {v} but their indices {cj}, {j} are not decided equal")
+      | some false =>
+        throw (s.fail "ack.pair" s!"reads {x} share the cell {v} but their indices {cj}, {j} are decided distinct")
     | none =>
       cells := cells.insert vh (ah, j, v)
       cellOrder := cellOrder.push vh
@@ -738,10 +835,23 @@ def doAck (s : St) (st : Step) : R St := do
   let mut pairs := 0
   for i in [0:cellOrder.size] do
     for k in [i+1:cellOrder.size] do
-      if (cells[cellOrder[i]!]!).1 == (cells[cellOrder[k]!]!).1 then pairs := pairs + 1
+      let (ai, ji, _) := cells[cellOrder[i]!]!
+      let (ak, jk, _) := cells[cellOrder[k]!]!
+      if ai != ak then continue
+      pairs := pairs + 1
+      if covered.contains (cellOrder[i]!, cellOrder[k]!) then continue
+      match s.decideIdx ji jk with
+      | some false => pure ()
+      | none =>
+        if s.ptr then skippedPairs := skippedPairs + 1
+        else throw (s.fail "ack.pair" s!"cells {cellOrder[i]!.1} and {cellOrder[k]!.1}: no lemma and the indices {ji}, {jk} are not decided distinct")
+      | some true =>
+        throw (s.fail "ack.pair" s!"cells {cellOrder[i]!.1} and {cellOrder[k]!.1}: no lemma and the indices {ji}, {jk} are decided equal")
   if s.firstUse[a]! != NIL then throw (s.fail "ack.used" s!"node {a} has users")
   let (n1, n2, n3, n4) := s.ackStats
   let ys := cellOrder.map fun vh => (cells[vh]!).2.2.toUInt32
+  let s := if skippedPairs == 0 then s else
+    { s with skipped := (List.range skippedPairs).foldl (fun m _ => bump m "ack.pair") s.skipped }
   return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32, xs := st.arrays.map (·.toUInt32),
                                         es := #[], ys },
                   ackStats := (n1 + 1, n2 + cellOrder.size, n3 + pairs, n4 + st.lemmas.size) }

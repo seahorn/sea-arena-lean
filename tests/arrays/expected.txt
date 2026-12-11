@@ -7,9 +7,9 @@ bad-ack-cell-in-other-input: q.hidden 9 | -
 bad-ack-cell-in-two-roots: q.hidden 14 | -
 bad-ack-e-after: w.phase 33 | -
 bad-ack-lemma: ack.lemma 34 | -
-bad-ack-missing-lemma: elaborated | ack.pair 28
+bad-ack-missing-lemma: ack.pair 31 | -
 bad-ack-not-fresh: ack.occurs 30 | -
-bad-ack-share: elaborated | ack.pair 23
+bad-ack-share: ack.pair 23 | -
 bad-ack-unreplaced: ack.occurs 23 | -
 bad-ack-used: ack.used 32 | -
 bad-ack-value-sort: ack.def 17 | -
@@ -27,6 +27,7 @@ bad-ptr-const: elaborated | e.class 14
 bad-ptr-diff: elaborated | e.class 9
 bad-ptr-eq: elaborated | e.class 9
 bad-ptr-hexneg: elaborated | e.class 13
+bad-ptr-malformed-app: d.sort 12 | -
 bad-ptr-malformed-arity: d.sort 12 | -
 bad-ptr-malformed-hex: d.sort 12 | -
 bad-ptr-malformed-int: d.sort 12 | -
@@ -48,6 +49,7 @@ class-noext: e.rule-unknown 9 | -
 const-eq: elaborated | checked
 consteq-true: elaborated | e.class 8
 direct-ptr-skip: - | log.layer -
+echeck-ack-ok: elaborated | unbound
 el-ack-cell-in-other-input: - | q.hidden 9
 el-ack-cell-in-two-roots: - | q.hidden 14
 el-ack-noarray: - | ack.def 31

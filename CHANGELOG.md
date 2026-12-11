@@ -22,7 +22,11 @@
   its log's. A file may list fewer layers than its log.
 - The ack step (the Ackermann reduction of base arrays, sea-mlir
   `--simplify-ackermann`): `sea-arena-elab` checks it as sea-mlir's
-  `arena-check.py` does and writes it to the elaborated log;
+  `arena-check.py` does (index pairs by the classes and the linear
+  difference; with ptr-erasure an undecided pair is counted
+  `unchecked.m0: ack.pair`) and writes it to the elaborated log;
+  `sea-arena-replay` prints `hidden-out:` and the claim with it;
+  `sea-arena-echeck` counts the step without checking it;
   `sea-arena-vcheck` checks it (`ackCheck`, index pairs decided by linear
   forms, `linDecide`) and proves it (`ack_sound`). The theorem's claim is
   now `ClaimUpTo2 tin tout r.hidden r.hiddenOut`: exists hidden-out .
