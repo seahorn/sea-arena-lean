@@ -14,6 +14,12 @@
   The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
   refuse logs with either layer (`log.layer`); they go through the
   elaborator and `sea-arena-vcheck`.
+- Term files declare the layer ptr-erasure (`sea-terms 2 bv ptr-erasure
+  ...`, as sea-mlir's writers now do): a term file with a pointer
+  operator (an `app` of a PTR_DEFS name or `ptr-segment`) and without the
+  layer in its header is `terms.layer`, and a file's pointer operators
+  are read by their definitions when its own header lists the layer, not
+  its log's. A file may list fewer layers than its log.
 - The ack step (the Ackermann reduction of base arrays, sea-mlir
   `--simplify-ackermann`): `sea-arena-elab` checks it as sea-mlir's
   `arena-check.py` does and writes it to the elaborated log;

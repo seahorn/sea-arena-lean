@@ -89,6 +89,11 @@ def bvSortOk (s : String) : Bool :=
   s.startsWith "bv" &&
     (match natOf? (.word (s.drop 2).toString) with | some w => w > 0 | none => false)
 
+/-- The names of the pointer operators: an `app` of one of them needs the
+layer ptr-erasure in the file's header (`terms.layer`), ptr-segment
+included (arena-check.py PTR_DEFS and PTR_UNDEFINED). -/
+def ptrOpNames : List String := Sem.PtrOp.byName.map (·.1) ++ ["ptr-segment"]
+
 /-- The term format's layers (version 2) these tools read. -/
 def termLayers : List String := ["bv", "ptr-erasure", "arrays"]
 
@@ -171,6 +176,9 @@ def readL (data : ByteArray) (src : String) : R (Array Step × Array Nat × List
       rest := rest.extract 1 rest.size
       if op == "app" then
         if rest.isEmpty then throw (fail "app needs an argument: a constant is an atom")
+        if !layers.contains "ptr-erasure" && ptrOpNames.contains txt then
+          throw { kind := "terms.layer",
+                  msg := s!"{src}:{ln}: the pointer operator '{txt}' needs the layer ptr-erasure in the header" }
         s := { s with op := txt, isOpaque := true }
     else if op == "num" then
       let some v := rest[0]?.bind natOf? | throw (fail "num needs a value")
@@ -261,14 +269,19 @@ structure Files where
   inRoots : Array Nat
   outSteps : Array Step
   outRoots : Array Nat
-  /-- the log's layer ptr-erasure: the files' pointer operators are read by
-  their erasure (their steps' `ptrLayer`) -/
+  /-- the log's layer ptr-erasure: the log's pointer operators are read by
+  their erasure -/
   ptr : Bool := false
+  /-- each file's layers (beyond `bv`): its pointer operators are read by
+  their erasure (their steps' `ptrLayer`) when it lists ptr-erasure -/
+  inLayers : List String := []
+  outLayers : List String := []
 
 /-- Reads both files: both term files (arena-check.py `check`: one term
 file and one other file is `terms.format`). A file's layers are among the
-log's `layers` (beyond `bv`; else `terms.layer`): its claim is read with
-them. -/
+log's `layers` (beyond `bv`; else `terms.layer`); it may list fewer, and
+its claim is read with the layers it lists (a pointer operator needs
+ptr-erasure in its own header, `readL`). -/
 def readFiles (din dout : ByteArray) (inName outName : String) (layers : List String := []) : R Files := do
   if !isTerms din || !isTerms dout then
     throw { kind := "terms.format",
@@ -279,9 +292,10 @@ def readFiles (din dout : ByteArray) (inName outName : String) (layers : List St
     let extra := fl.filter (!layers.contains ·)
     if !extra.isEmpty then
       throw { kind := "terms.layer", msg := s!"{nm} has the layer {", ".intercalate extra}, which the log does not declare" }
-  let ptr := layers.contains "ptr-erasure"
-  let mark (a : Array Step) : Array Step := if ptr then a.map ({ · with ptrLayer := true }) else a
-  return { inSteps := mark inSteps, inRoots, outSteps := mark outSteps, outRoots, ptr }
+  let mark (fl : List String) (a : Array Step) : Array Step :=
+    if fl.contains "ptr-erasure" then a.map ({ · with ptrLayer := true }) else a
+  return { inSteps := mark il inSteps, inRoots, outSteps := mark ol outSteps, outRoots,
+           ptr := layers.contains "ptr-erasure", inLayers := il, outLayers := ol }
 
 /-- The input by reference: the file's SHA-256 is the log's `input-hash`. -/
 def checkHash (inName : String) (data : ByteArray) (m : JsonLog.Meta) : R Unit := do
@@ -308,9 +322,11 @@ def prepare {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (step
     tr := tr'
     x := upd x { s with tid := memo }
   else
-    let fi ← load { noClosure := true, arrays := (st x).arrays, ptr := (st x).ptr } inName f.inSteps
+    let fi ← load { noClosure := true, arrays := f.inLayers.contains "arrays", ptr := f.inLayers.contains "ptr-erasure" }
+      inName f.inSteps
     tr := (addTrees tr fi (f.inSteps.map (·.id))).1
-  let fo ← load { noClosure := true, arrays := (st x).arrays, ptr := (st x).ptr } outName f.outSteps
+  let fo ← load { noClosure := true, arrays := f.outLayers.contains "arrays", ptr := f.outLayers.contains "ptr-erasure" }
+    outName f.outSteps
   tr := (addTrees tr fo (f.outSteps.map (·.id))).1
   return upd x { st x with trees := some tr, curLine := 0, curName := "", curSrc := "" }
 

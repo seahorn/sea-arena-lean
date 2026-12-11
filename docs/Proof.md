@@ -1076,9 +1076,11 @@ The layer `ptr-erasure` (docs/Format.md) extends the trusted semantics
 with `Op.ptr p ints`: a pointer operator and its integer arguments'
 values, its meaning the bit-vector erasure (`Sem/Denote.lean`, `ptrOp`).
 The readers turn a foreign operator named as a pointer operator into
-`Op.ptr` when the log declares the layer (`Sem.ptrConv`, used by
+`Op.ptr` when the layer is declared: by the log for its d steps, by a
+term file's own header for its nodes (`Sem.ptrConv`, used by
 `Sem.ofFile` and by `V.addStep` / the d steps of the check alike, so the
-claim and the store read one meaning). The names are reserved: a
+claim and the store read one meaning; a term file with a pointer
+operator and without the layer is `terms.layer`). The names are reserved: a
 malformed node becomes an `Op.ptr` that breaks `opOk`, so the d check
 rejects it (`d.sort`); M0 checks the same rule (`Sem.ptrOk`) in its d
 step. The fallback encodes the

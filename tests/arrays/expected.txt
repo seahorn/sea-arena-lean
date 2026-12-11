@@ -1,5 +1,6 @@
 ack-lin: elaborated | checked
 ack-ok: elaborated | checked
+ack-ok-fewer-layers: elaborated | checked
 ack-two-roots: elaborated | checked
 bad-ack-array-eq: ack.occurs 12 | -
 bad-ack-cell-in-other-input: q.hidden 9 | -
@@ -62,6 +63,7 @@ el-hit-wrongval: - | e.class 9
 el-ptr-malformed-int: - | d.sort 7
 el-ptr-malformed-sort: - | d.sort 7
 el-ptr-malformed-terms: - | d.sort 9
+el-terms-ptr-nolayer: - | terms.layer -
 ext-eq-comm: elaborated | e.class 9
 ext-eq-self: elaborated | unbound
 ext-squash3: elaborated | unbound
@@ -90,7 +92,7 @@ ptr-overlap-gen: elaborated | unbound
 ptr-overlap-wide: elaborated | unbound
 ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
-ptr-skip-noptr: elaborated | e.class 13
+ptr-skip-noptr: terms.layer - | -
 ptr-skip-ptrclass: elaborated | checked
 select-const: elaborated | checked
 select-ite: elaborated | checked
@@ -105,6 +107,7 @@ store-const: elaborated | checked
 store-ite: elaborated | checked
 store-self: elaborated | checked
 terms-lists: terms.layer - | -
+terms-ptr-nolayer: terms.layer - | -
 terms-v3: terms.format - | -
 uncited-skip: f.rule-unknown 10 | -
 v1-ext: log.format 1 | -

@@ -1,4 +1,4 @@
-sea-terms 2 bv arrays
+sea-terms 2 bv ptr-erasure arrays
 0 atom array<bv8,bv8> "m"
 1 atom bv8 "i"
 2 atom bv8 "v"

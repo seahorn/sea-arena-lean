@@ -45,7 +45,8 @@ with layers is `log.format` (a term file's, `terms.format`), another
 version `log.version` (`terms.format`). These tools read the layers
 `bv`, `ptr-erasure` and `arrays`; another layer is `log.layer`
 (`terms.layer`). A term file's layers are among its log's
-(`terms.layer`). The direct path (`sea-arena-vcheck --arena`) and
+(`terms.layer`); it may list fewer, and its claim is read with the layers
+it lists, not with its log's. The direct path (`sea-arena-vcheck --arena`) and
 `sea-arena-solve` read the layer `bv` alone.
 
 The layer `arrays` adds the sort `array<bvI,bvE>` (I, E > 0) and the
@@ -82,11 +83,11 @@ the table: a node of one of them that does not fit it (another sort
 pattern or number of arguments, an argument of sort `other` that is not
 an integer atom, a width n or m below 1) is `d.sort`, in a log and in a
 term file. `ptr-segment` is not in the table and stays a foreign
-operator. A term file of the layer
-does not declare it in its header (sea-mlir's writer lists `bv arrays`):
-the readers give a term file's pointer operators their meaning when the
-log declares the layer, so the claim of a log of the layer is read with
-the definitions. The class `ptr(c)` of e steps names a class c (not
+operator. A term file with an `app` of one of these names or
+`ptr-segment` lists the layer in its header (`sea-terms 2 bv ptr-erasure
+...`; `terms.layer` otherwise), and its pointer operators have the
+meaning of the table; sea-mlir's writers list the log's layers in its
+term files. The class `ptr(c)` of e steps names a class c (not
 `cong`) that decides the step with the pointer operators read
 by their definitions; M0 counts it as class c, the elaborated log writes
 c, and `sea-arena-vcheck` runs c's procedure, then the fallback, which
