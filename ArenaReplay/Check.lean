@@ -430,11 +430,12 @@ def doE (s : St) (st : Step) : R St := do
   let a := st.a.toUInt32
   let b := st.b.toUInt32
   -- the class array is a class of the layer arrays only
-  -- the class ptr(c) is a class of the layer ptr-erasure only (not cong)
+  -- the class ptr(c) is a class of the layer ptr-erasure only; ptr(cong)
+  -- is not read (cong is the replay's union-find, which does not erase)
   let rc := match ruleClass st with
     | some "array" => if s.arrays then some "array" else none
     | c => c
-  let rc := if isPtrClass st && (!s.ptr || rc == some "cong" || rc == some "array") then none else rc
+  let rc := if isPtrClass st && (!s.ptr || rc == some "cong") then none else rc
   match rc with
   | none =>
     if !s.allow.contains st.rule then

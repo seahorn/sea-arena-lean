@@ -8,6 +8,7 @@ bad-ext-self-other: elaborated | e.class 10
 bad-ext-squash-val: elaborated | e.class 12
 bad-hit: elaborated | e.class 10
 bad-index-sort: d.sort - | -
+bad-ptr-cong: e.rule-unknown 14 | -
 bad-ptr-const: elaborated | e.class 14
 bad-ptr-diff: elaborated | e.class 9
 bad-ptr-eq: elaborated | e.class 9
@@ -51,6 +52,7 @@ ptr-overlap: elaborated | unbound
 ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
 ptr-skip-noptr: elaborated | e.class 13
+ptr-skip-ptrclass: elaborated | checked
 select-const: elaborated | checked
 select-ite: elaborated | checked
 self-other: elaborated | e.class 11

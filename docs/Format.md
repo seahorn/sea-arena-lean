@@ -84,7 +84,7 @@ does not declare it in its header (sea-mlir's writer lists `bv arrays`):
 the readers give a term file's pointer operators their meaning when the
 log declares the layer, so the claim of a log of the layer is read with
 the definitions. The class `ptr(c)` of e steps names a class c (not
-`cong` or `array`) that decides the step with the pointer operators read
+`cong`) that decides the step with the pointer operators read
 by their definitions; M0 counts it as class c, the elaborated log writes
 c, and `sea-arena-vcheck` runs c's procedure, then the fallback, which
 encodes each pointer operator by its definition (`V/BVEnc.lean`,
