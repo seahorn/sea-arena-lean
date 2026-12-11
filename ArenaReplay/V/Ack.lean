@@ -320,13 +320,13 @@ theorem ackReads_ok {dec : Store → Nat → Nat → Option Bool} {S : Store} {m
       · simp at h
       next hdec =>
       have hmy' : my' = my := by simpa using hmy
-      have hdec' : dec S j0 j = some true := by simpa using hdec
+      have hdec' : sameIdx dec S j0 j = true := by simpa using hdec
       have hc : (y', my', j0) ∈ cells := List.mem_of_find?_eq_some hf
       have hy : y' = y := by simpa using List.find?_some hf
       refine ih _ _ _ _ hL' ⟨hI.nd, fun x' y2 i2 j2 he => ?_, fun c hc' => ?_⟩ h
       · rcases hget _ _ he with ⟨rfl, he'⟩ | he
         · simp only [Prod.mk.injEq] at he'; obtain ⟨rfl, rfl, rfl⟩ := he'
-          exact ⟨v, my, hx, hrd, _, hc, hy, hmy', by simp [sameIdx, hdec']⟩
+          exact ⟨v, my, hx, hrd, _, hc, hy, hmy', hdec'⟩
         · exact hI.rd _ _ _ _ he
       · obtain ⟨x2, i2, he⟩ := hI.cl c hc'
         exact ⟨x2, i2, hold _ _ he⟩

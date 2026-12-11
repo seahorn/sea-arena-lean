@@ -564,7 +564,7 @@ def ackReads (dec : Store → Nat → Nat → Option Bool) (S : Store) (ms : Has
       match cells.find? (·.1 == y) with
       | some (_, my', j0) =>
         if my' != my then .error ("ack.def", s!"the value of read {x} is a cell of two arrays")
-        else if dec S j0 j != some true then .error ("ack.pair", s!"read {x} shares a cell but its index is not decided equal")
+        else if !sameIdx dec S j0 j then .error ("ack.pair", s!"read {x} shares a cell but its index is not decided equal")
         else ackReads dec S ms rest (R.insert x (y, i, j)) cells
       | none => ackReads dec S ms rest (R.insert x (y, i, j)) (cells ++ [(y, my, j)])
 
