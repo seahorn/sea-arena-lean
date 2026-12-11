@@ -1,0 +1,15 @@
+{"t":"arena","version":2,"layers":["bv","ptr-erasure"]}
+{"t":"d","id":0,"op":"atom","sort":"bool","args":[],"text":"z"}
+{"t":"d","id":1,"op":"atom","sort":"bv8","args":[],"text":"p"}
+{"t":"d","id":2,"op":"atom","sort":"bv8","args":[],"text":"q"}
+{"t":"d","id":3,"op":"atom","sort":"bv8","args":[],"text":"x"}
+{"t":"d","id":4,"op":"atom","sort":"other","args":[],"text":"0"}
+{"t":"d","id":5,"op":"atom","sort":"other","args":[],"text":"1"}
+{"t":"d","id":6,"op":"atom","sort":"other","args":[],"text":"2"}
+{"t":"d","id":7,"op":"atom","sort":"other","args":[],"text":"256"}
+{"t":"d","id":8,"op":"atom","sort":"other","args":[],"text":"0x-10"}
+{"t":"d","id":9,"op":"atom","sort":"other","args":[],"text":"4"}
+{"t":"d","id":10,"op":"overlap","sort":"bool","args":[1,5,2,6],"opaque":true}
+{"t":"d","id":11,"op":"true","sort":"bool","args":[]}
+{"t":"e","id":0,"a":10,"b":11,"rule":"t.0","class":"ptr(bool)","hints":[]}
+{"t":"q","in":[10],"out":[11]}

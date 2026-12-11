@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Layers `arrays` and `ptr-erasure` in arena logs (header `layers`).
+  Arrays are part of the trusted semantics (`select`, `store`,
+  `const-array`, `=` on arrays). Pointer operations are defined as their
+  BV erasure (`Sem.PtrOp`: `ptr-index`, `offset`, `overlap` and the other
+  PTR_DEFS operators) and need no rewrite rules; a class `ptr(c)` is read
+  as class `c`, except `ptr(cong)`, which is refused (`e.rule-unknown`).
+  The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
+  refuse logs with either layer (`log.layer`); they go through the
+  elaborator and `sea-arena-vcheck`.
+- Array extensionality in the fallback: an equality of arrays is read
+  through a read at a fresh index (`extC`); `formula_sound` covers it.
+- Class `array` of e steps, decided by the fallback: sea-mlir's array
+  steps `const-eq`, `ite-same`, `overwrite`, `squash`, `store-const` and
+  `store-self` are now checked, with the read-over-write steps `hit` and
+  `skip`. Tests in tests/arrays (`scripts/run-array-tests.py`).
+
 - Class `lin` reads `bvnot` as `-x - 1` (two's complement), so
   `bvnot (bvnot x) = x` and other linear identities with `bvnot` are
   decided by the class without the fallback (`LForm.eval_not`, part of

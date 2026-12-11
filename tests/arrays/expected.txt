@@ -8,13 +8,15 @@ bad-ext-self-other: elaborated | e.class 10
 bad-ext-squash-val: elaborated | e.class 12
 bad-hit: elaborated | e.class 10
 bad-index-sort: d.sort - | -
-bad-ptr-cong: e.rule-unknown 14 | -
 bad-ptr-const: elaborated | e.class 14
 bad-ptr-diff: elaborated | e.class 9
 bad-ptr-eq: elaborated | e.class 9
+bad-ptr-hexneg: elaborated | e.class 13
 bad-ptr-nolayer: e.rule-unknown 20 | -
 bad-ptr-nusw: elaborated | e.class 11
 bad-ptr-overlap: elaborated | e.class 11
+bad-ptr-overlap-swap: elaborated | e.class 14
+bad-ptr-overlap-wide: elaborated | e.class 8
 bad-ptr-segment: elaborated | e.class 7
 bad-ptr-stride: elaborated | e.class 15
 bad-skip: elaborated | e.class 10
@@ -24,6 +26,7 @@ cited-skip: f.rule-unknown 10 | -
 class-noext: e.rule-unknown 9 | -
 const-eq: elaborated | checked
 consteq-true: elaborated | e.class 8
+direct-ptr-skip: - | log.layer -
 el-hit-badsort: - | d.sort 6
 el-hit-nolayer: - | d.sort 2
 el-hit-wrongidx: - | e.class 9
@@ -42,13 +45,18 @@ layer-nobv: log.format 1 | -
 layer-unknown: log.layer 1 | -
 noext: terms.format - | -
 overwrite: elaborated | checked
+ptr-cong-refused: e.rule-unknown 14 | -
 ptr-diff: elaborated | unbound
 ptr-eq: elaborated | unbound
+ptr-hexneg: elaborated | unbound
 ptr-index-lin: elaborated | unbound
 ptr-index-negstride: elaborated | unbound
 ptr-marker: elaborated | unbound
 ptr-negstride-wide: elaborated | unbound
+ptr-offset-wrap: elaborated | unbound
 ptr-overlap: elaborated | unbound
+ptr-overlap-gen: elaborated | unbound
+ptr-overlap-wide: elaborated | unbound
 ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
 ptr-skip-noptr: elaborated | e.class 13

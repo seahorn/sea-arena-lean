@@ -34,6 +34,10 @@ ATTACKS = re.compile(r"^(bad-|el-)|-wrongval$|^(self-other|squash-reorder|ite-wr
                      r"uncited-skip|ptr-skip-noptr|class-noext|noext|file-layer|v1-ext|v3|layer-|terms-)")
 
 
+# arena logs also run through the direct path (`sea-arena-vcheck --arena`)
+DIRECT = ["ptr-skip"]
+
+
 def run(cmd):
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
@@ -93,6 +97,21 @@ def main():
         if ATTACKS.search(n) and vs == "checked":
             msgs.append("an attack is checked")
         print("%-4s %-22s %s%s" % ("BAD" if msgs else "ok", n, got, "  (" + "; ".join(msgs) + ")" if msgs else ""))
+        bad += bool(msgs)
+    # the direct path (--arena) does not read the layers ptr-erasure and
+    # arrays: an arena log with them is log.layer, not checked
+    for n in DIRECT:
+        base = os.path.join(DIR, n)
+        vs = summary(run([os.path.join(a.bin, "sea-arena-vcheck"), "--arena", base + ".log"] + terms(base)))
+        key = "direct-" + n
+        got = "- | %s" % vs
+        got_all[key] = got
+        msgs = []
+        if not a.write and exp.get(key) != got:
+            msgs.append("expected %s" % exp.get(key))
+        if vs == "checked":
+            msgs.append("the direct path checks a layered log")
+        print("%-4s %-22s %s%s" % ("BAD" if msgs else "ok", key, got, "  (" + "; ".join(msgs) + ")" if msgs else ""))
         bad += bool(msgs)
     if a.write:
         with open(ef, "w") as o:
