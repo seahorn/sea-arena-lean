@@ -990,12 +990,29 @@ of the formula (no new node), each valid by the semantics:
   that arm.
 
 `rowC_valid` proves each instance valid; with them in `ackC`,
-`fallback_sound` is unchanged. Completeness is stated for stores without
-arrays (`ArrayFree`): the fallback's formula does not characterize array
-values. A step whose sides are arrays (store over store, store of a
-select, ite of equal arms) or an equality of arrays has no instance: the
-fallback rejects it (`tests/arrays`: not decided, a gap, not a
-refutation).
+`fallback_sound` is unchanged.
+
+Extensionality (`extC`, `extOf_holds`): two arrays are equal when they
+agree at every index. A group reads two arrays x, y at one fresh index
+variable k, with fresh value variables sx, sy, numbered above the
+store's nodes (`keyBound`; group t: k = B + 3t, sx = B + 3t + 1, sy = B +
+3t + 2, B = keyBound + 1). A step whose sides are arrays has the group
+of its sides and the goal sx = sy (`goalOf`); each equality node n = (x =
+y) of arrays in the formula has a group with the constraint n <-> sx = sy
+(`groupC`). The group reads take part in the read-over-write instances
+like selects (`rowOneD`, `rowTwoD` in both orders with every other read,
+and `sharedD`: two reads whose store chains meet at a node). These
+constraints are not valid for every assignment: they hold when k is an
+index where x and y differ, if they do (`witnessIdx`). `ext_exists`
+extends an assignment that agrees with the interpretation by such values
+(`agreeAll_ext`: the fresh variables lie above every node, so the nodes
+keep theirs), and `formula_sound` concludes: an unsatisfiable formula
+leaves no index where the sides differ, so they are equal (funext). For
+an equality node the witness makes n <-> sx = sy exact in both
+directions; it reads the equality at one index, so an equation between
+two array equalities ((= m n) and (= n m)) is not decided
+(`tests/arrays/ext-eq-comm`, a gap). Completeness is stated for stores
+without arrays (`ArrayFree`), where no group arises.
 
 ### Pointer operators (`V/BVEnc.lean`, `ptrBv_eq`, `ptrBool_ok`)
 

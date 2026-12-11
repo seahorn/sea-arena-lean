@@ -56,8 +56,8 @@ SMT-LIB meaning (an array is a function from bvI to bvE,
 layer, the sort is `d.sort` (`terms.format` in a term file), the
 operators `d.arity` (`d.op` in an elaborated log) and the class
 `e.rule-unknown` (`el.class`). M0 counts the class `array` and does not
-check it; `sea-arena-vcheck` decides it with the fallback (docs/Proof.md,
-"Arrays").
+check it; `sea-arena-vcheck` decides it with the fallback, read-over-write
+instances and extensionality included (docs/Proof.md, "Arrays").
 
 The layer `ptr-erasure` gives the pointer operators of sea-mlir, foreign
 operators in the files (`app` in a term file, `opaque` in a log), the

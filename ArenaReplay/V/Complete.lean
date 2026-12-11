@@ -863,8 +863,13 @@ theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x.sto
       cs := (((x.hints.toList.filterMap fun h => x.facts[h]?).map (factC x.store)).filterMap (·.1)).toArray }
     (fun k hk => (d4 k hk).elim (fun h => absurd h (by simp)) (hroots k)) d3 d2
     (by simp only at d1 ⊢; rw [hun] at d1; simp at d1; omega)
-  unfold formula
-  simp only [↓reduceIte, hsa, hgoal]
+  have hv := hAF _ _ (term?_of ha)
+  have hga : goalOf x.store x.a x.b ea.term.srt = some goal := by
+    revert hv hgoal; cases ea.term.srt <;> simp [goalOf, Srt.hasVar]
+  have hG0 : goalG x.a x.b ea.term.srt = [] := by
+    revert hv; cases ea.term.srt <;> simp [goalG, Srt.hasVar]
+  unfold formula formulaAB
+  simp only [↓reduceIte, hsa, hga, hG0, List.all_nil, Bool.not_true, Bool.false_eq_true]
   split
   · rfl
   · next h => rw [h] at hsome; cases hsome
@@ -877,6 +882,7 @@ theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x
   obtain ⟨ta, tb, hta, htb, hab⟩ := heq
   unfold formula at hφ
   simp only [↓reduceIte] at hφ
+  unfold formulaAB at hφ
   split at hφ
   · simp at hφ
   · next s hsa =>
@@ -884,7 +890,13 @@ theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x
     rw [hta] at hta'; cases hta'
     split at hφ
     · simp at hφ
-    · next goal hgoal =>
+    · next goal hgoal' =>
+      have hv := hAF _ _ hta
+      have hgoal : sameE (kOf x.store) x.a x.b s = some goal := by
+        rw [← hts]; rw [← hts] at hgoal'; revert hv hgoal'; cases ta.srt <;> simp [goalOf, Srt.hasVar]
+      dsimp only at hφ
+      split at hφ
+      · simp at hφ
       split at hφ
       · next g hgat =>
         simp only [Option.some.injEq] at hφ; subst hφ
@@ -907,14 +919,18 @@ theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x
         have hb : g.seen.contains x.b = true := hle.2.1 _ (q2 _ (by simp))
         intro A
         simp only [eval_andE, BVLogicalExpr.eval_not]
-        by_cases hc : (conjE (g.cs.toList ++ ackC x.store x.view true g.apps.toList)).eval A = true
-        · have hcs := (eval_conjE A _).mp hc
+        by_cases hc : (conjE (g.cs.toList ++ ackC x.store x.view true g.apps.toList ++
+            extOf x.store x.view true (goalG x.a x.b s) g.apps.toList)).eval A = true
+        · have hcs' := (eval_conjE A _).mp hc
+          have hcs : ∀ c ∈ g.cs.toList ++ ackC x.store x.view true g.apps.toList, c.eval A = true :=
+            fun c h => hcs' c (List.mem_append_left _ h)
           have aa := node_agree hS hAF hdone hcs _ ta x.a (Nat.lt_succ_self _) ha hta
           have ab := node_agree hS hAF hdone hcs _ tb x.b (Nat.lt_succ_self _) hb htb
           have hsb : tb.srt = s := by rw [← hts]; exact (EqT.srt hab).symm
           have := (sameE_iff A aa ab hts hsb (injOn_id _ _) hgoal).mpr (hab _)
+          simp only [List.append_assoc] at hc
           simp [hc, this]
-        · simp only [Bool.not_eq_true] at hc
+        · simp only [Bool.not_eq_true, List.append_assoc] at hc
           simp [hc]
       · simp at hφ
 

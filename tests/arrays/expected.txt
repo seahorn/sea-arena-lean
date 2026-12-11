@@ -1,3 +1,11 @@
+bad-ext-atoms: elaborated | e.class 7
+bad-ext-const: elaborated | e.class 10
+bad-ext-eq-false: elaborated | e.class 9
+bad-ext-eq-true: elaborated | e.class 11
+bad-ext-eq-two: elaborated | e.class 9
+bad-ext-ite: elaborated | e.class 9
+bad-ext-self-other: elaborated | e.class 10
+bad-ext-squash-val: elaborated | e.class 12
 bad-hit: elaborated | e.class 10
 bad-index-sort: d.sort - | -
 bad-ptr-const: elaborated | e.class 14
@@ -9,33 +17,36 @@ bad-ptr-overlap: elaborated | e.class 11
 bad-ptr-segment: elaborated | e.class 7
 bad-ptr-stride: elaborated | e.class 15
 bad-skip: elaborated | e.class 10
-bad-squash: elaborated | e.class 13
 bad-value-width: d.sort - | -
 cited-diff: f.rule-unknown 10 | -
 cited-skip: f.rule-unknown 10 | -
 class-noext: e.rule-unknown 9 | -
-const-eq: elaborated | e.class 8
+const-eq: elaborated | checked
 consteq-true: elaborated | e.class 8
 el-hit-badsort: - | d.sort 6
 el-hit-nolayer: - | d.sort 2
 el-hit-wrongidx: - | e.class 9
 el-hit-wrongval: - | e.class 9
+ext-eq-comm: elaborated | e.class 9
+ext-eq-self: elaborated | unbound
+ext-squash3: elaborated | unbound
 file-layer: terms.layer - | -
 hit: elaborated | checked
 hit-lin: elaborated | checked
 hit-ptrlayer: - | checked
 hit-wrongval: elaborated | e.class 9
-ite-same: elaborated | e.class 9
+ite-same: elaborated | checked
 ite-wrongarm: elaborated | e.class 10
 layer-nobv: log.format 1 | -
 layer-unknown: log.layer 1 | -
 noext: terms.format - | -
-overwrite: elaborated | e.class 11
+overwrite: elaborated | checked
 ptr-diff: elaborated | unbound
 ptr-eq: elaborated | unbound
 ptr-index-lin: elaborated | unbound
 ptr-index-negstride: elaborated | unbound
 ptr-marker: elaborated | unbound
+ptr-negstride-wide: elaborated | unbound
 ptr-overlap: elaborated | unbound
 ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
@@ -46,11 +57,12 @@ self-other: elaborated | e.class 11
 skip: elaborated | checked
 skip-chain: elaborated | checked
 skip-wrongval: elaborated | e.class 10
-squash: elaborated | e.class 15
-squash-reorder: elaborated | e.class 19
-store-const: elaborated | e.class 9
+squash: elaborated | checked
+squash-overwritten: elaborated | checked
+squash-reorder: elaborated | q.bind-out 22
+store-const: elaborated | checked
 store-ite: elaborated | checked
-store-self: elaborated | e.class 10
+store-self: elaborated | checked
 terms-lists: terms.layer - | -
 terms-v3: terms.format - | -
 uncited-skip: f.rule-unknown 10 | -

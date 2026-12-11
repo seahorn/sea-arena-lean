@@ -94,9 +94,16 @@ def eqVal (K : Nat) (ax : Ax) : (Nat × Srt) → (Nat × Srt) → Option LE
   | (c, .other), (d, .other) => some (eqE (vE K c) (vE K d))
   | _, _ => none
 
+/-- x times the constant s (mod 2^w): a negative s as the negation of x
+times -s (a stride of -1 is a negation, not a multiplier circuit the SAT
+solver must see through). -/
+def mulConstE {w : Nat} (x : BVExpr w) (s : Int) : BVExpr w :=
+  if (BitVec.ofInt w s).msb then negE (.bin x .mul (.const (BitVec.ofInt w (-s))))
+  else .bin x .mul (.const (BitVec.ofInt w s))
+
 /-- The indices times their strides of a pointer index (`Sem.ptrSum`). -/
 def ptrSumE (ax : Ax) (w : Nat) : List (Nat × Srt) → List Int → BVExpr w
-  | x :: _ :: rest, s :: ss => .bin (.bin (ax.bv x.1 w) .mul (.const (BitVec.ofInt w s))) .add (ptrSumE ax w rest ss)
+  | x :: _ :: rest, s :: ss => .bin (mulConstE (ax.bv x.1 w) s) .add (ptrSumE ax w rest ss)
   | _, _ => .const 0
 
 /-- A pointer operator of sort bv w (`Sem.ptrOp`): the constraint of node
@@ -455,6 +462,40 @@ theorem agreeAll_exists (S : Store) (I : Interp) : ∃ enc A, AgreeAll S I enc A
     rw [← List.getElem_idxOf lx, ← List.getElem_idxOf ly]
     simp only [e2]
 
+/-- Agreement reads only the node's variable. -/
+theorem agree_congr {U : Type} {K : Nat} {enc : U → BitVec K} {A A' : BVExpr.Assignment} {n : Nat} {v : Arg U}
+    (h : A'.get n = A.get n) (ha : Agree enc A n v) : Agree enc A' n v := by
+  rcases v with ⟨s, x⟩
+  cases s <;> simp only [Agree, bitOf, bvOf, vE, BVExpr.eval_var] at ha ⊢ <;> (try rw [h]) <;> (try exact ha)
+
+theorem bvOf_of_get {A : BVExpr.Assignment} {n w : Nat} {x : BitVec w} (h : A.get n = ⟨x⟩) : bvOf A n w = x := by
+  simp only [bvOf, vE, BVExpr.eval_var]
+  rw [h]; exact BitVec.setWidth_eq x
+
+/-- An assignment that agrees with I on the nodes and holds given values
+at the T variables above them (`keyBound S + 1 + r`). -/
+theorem agreeAll_ext (S : Store) (I : Interp) (T : Nat) (ext : Nat → BVExpr.PackedBitVec) :
+    ∃ enc A, AgreeAll S I enc A ∧ ∀ r, r < T → A.get (keyBound S + 1 + r) = ext r := by
+  obtain ⟨enc, A0, h0⟩ := agreeAll_exists S I
+  let f : Fin (keyBound S + 1 + T) → BVExpr.PackedBitVec := fun i =>
+    if i.1 < keyBound S + 1 then A0.get i.1 else ext (i.1 - (keyBound S + 1))
+  refine ⟨enc, Lean.RArray.ofFn f (by omega), ⟨fun n t ht => ?_, h0.2⟩, fun r hr => ?_⟩
+  · have hn : n < keyBound S + 1 := by
+      simp only [Store.term?, Option.map_eq_some_iff] at ht
+      obtain ⟨e, he, -⟩ := ht
+      have := lt_keyBound he; omega
+    refine agree_congr ?_ (h0.1 n t ht)
+    have := Lean.RArray.get_ofFn f (by omega) ⟨n, by omega⟩
+    simp only at this
+    rw [BVExpr.Assignment.get, this]
+    simp [f, hn, BVExpr.Assignment.get]
+  · have := Lean.RArray.get_ofFn f (by omega) ⟨keyBound S + 1 + r, by omega⟩
+    simp only at this
+    rw [BVExpr.Assignment.get, this]
+    simp only [f]
+    rw [if_neg (by omega)]
+    congr 1; omega
+
 /-! ## Evaluation of the expressions -/
 
 section
@@ -681,6 +722,15 @@ theorem ptrOp_overlap (n m : Int) (x a y b : Arg U) : Sem.ptrOp .overlap [n, m] 
       else decide (((y.bv x.1.width - x.bv x.1.width).toNat : Int) < n) ||
         decide (((x.bv x.1.width - y.bv x.1.width).toNat : Int) < m)) := rfl
 
+theorem eval_mulConstE {w : Nat} (x : BVExpr w) (s : Int) :
+    (mulConstE x s).eval A = x.eval A * BitVec.ofInt w s := by
+  unfold mulConstE
+  split
+  · simp only [eval_negE, BVExpr.eval_bin, BVExpr.eval_const, BitVec.ofInt_neg]
+    show -(x.eval A * -BitVec.ofInt w s) = _
+    rw [BitVec.mul_neg, BitVec.neg_neg]
+  · rfl
+
 omit [DecidableEq U] in
 /-- `ptrSumE` reads `Sem.ptrSum` (the arguments in pairs (bv w, other)). -/
 theorem ptrSumE_eval {ax : Ax} {w : Nat} : ∀ (ss : List Int) (ks : List (Nat × Srt)) (vs : List (Arg U)) (T : List Srt),
@@ -695,7 +745,7 @@ theorem ptrSumE_eval {ax : Ax} {w : Nat} : ∀ (ss : List Int) (ks : List (Nat �
     | cons h1 hag =>
     cases hag with
     | cons h2 hag =>
-    simp only [ptrSumE, Sem.ptrSum, BVExpr.eval_bin, BVExpr.eval_const]
+    simp only [ptrSumE, Sem.ptrSum, BVExpr.eval_bin, eval_mulConstE]
     rw [argOk_bv A h1 hs.1, ptrSumE_eval ss _ _ T hag hs.2.2]
     rfl
 
