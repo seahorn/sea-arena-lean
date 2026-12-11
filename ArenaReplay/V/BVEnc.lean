@@ -94,6 +94,42 @@ def eqVal (K : Nat) (ax : Ax) : (Nat × Srt) → (Nat × Srt) → Option LE
   | (c, .other), (d, .other) => some (eqE (vE K c) (vE K d))
   | _, _ => none
 
+/-- The indices times their strides of a pointer index (`Sem.ptrSum`). -/
+def ptrSumE (ax : Ax) (w : Nat) : List (Nat × Srt) → List Int → BVExpr w
+  | x :: _ :: rest, s :: ss => .bin (.bin (ax.bv x.1 w) .mul (.const (BitVec.ofInt w s))) .add (ptrSumE ax w rest ss)
+  | _, _ => .const 0
+
+/-- A pointer operator of sort bv w (`Sem.ptrOp`): the constraint of node
+n. The integer arguments are the operator's parameters (`ints`). -/
+def ptrBvDef (ax : Ax) (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) : Option LE :=
+  let ss := ints.take (ints.length - 2)
+  let ck : Int := (ints.drop (ints.length - 2)).sum
+  let v := vE w n
+  match p, ks with
+  | .index, b :: rest | .indexNusw, b :: rest | .indexNuw, b :: rest =>
+    some (eqE v (.bin (.bin (ax.bv b.1 w) .add (ptrSumE ax w rest ss)) .add (.const (BitVec.ofInt w ck))))
+  | .offset, ks => some (eqE v (.bin (ptrSumE ax w ks ss) .add (.const (BitVec.ofInt w ck))))
+  | .diff, [x, y] => some (eqE v (.bin (ax.bv x.1 w) .add (negE (ax.bv y.1 w))))
+  | .addr, [x] | .toInt, [x] | .fromInt, [x] | .toBits, [x] | .fromBits, [x] => some (eqE v (ax.bv x.1 w))
+  | _, _ => none
+
+/-- A pointer operator of sort bool (`Sem.ptrOp`): its value. -/
+def ptrBoolDef (ax : Ax) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) : Option LE :=
+  match p, ks with
+  | .eq, [x, y] => some (eqE (ax.bv x.1 x.2.width) (ax.bv y.1 x.2.width))
+  | .overlap, [x, _, y, _] =>
+    let w := x.2.width
+    let X := ax.bv x.1 w
+    let Y := ax.bv y.1 w
+    match ints with
+    | [a, b] =>
+      if a = 1 ∧ b = 1 then some (eqE X Y)
+      else if a ≥ 2 ^ w ∨ b ≥ 2 ^ w then some (.const true)
+      else some (.gate .or (ultE (.bin Y .add (negE X)) (.const (BitVec.ofInt w a)))
+        (ultE (.bin X .add (negE Y)) (.const (BitVec.ofInt w b))))
+    | _ => none
+  | _, _ => none
+
 /-- `x <s y` by the sign bits and `<u` (`BitVec.slt_eq_ult`). -/
 def sltE {w : Nat} (x y : BVExpr w) : LE :=
   .gate .xor (.gate .xor (msbE x) (msbE y)) (ultE x y)
@@ -131,6 +167,7 @@ def boolDef (K : Nat) (ax : Ax) (o : Op) (ks : List (Nat × Srt)) : Option LE :=
   | .distinct, [c, d] => (eqVal K ax c d).map .not
   | .bvult, [c, d] | .bvule, [c, d] | .bvugt, [c, d] | .bvuge, [c, d]
   | .bvslt, [c, d] | .bvsle, [c, d] | .bvsgt, [c, d] | .bvsge, [c, d] => cmpVal ax o c d
+  | .ptr p ints, ks => ptrBoolDef ax p ints ks
   | _, _ => none
 
 /-- v = smtUDiv a d, negated when `neg` (x / 0 is all ones). -/
@@ -197,6 +234,7 @@ def bvDef (ax : Ax) (n w : Nat) (o : Op) (ks : List (Nat × Srt)) : Option LE :=
   | .ite => match ks with
     | [(c, .bool), (d, _), (e, _)] => some (.ite (ax.b c) (eqE v (ax.bv d w)) (eqE v (ax.bv e w)))
     | _ => none
+  | .ptr p ints => ptrBvDef ax n w p ints ks
   | _ => none
 
 /-- w copies of the bit c. -/
@@ -616,6 +654,158 @@ theorem allBool_of {vs : List (Arg U)} (h : (vs.map (·.1)).all (· == .bool) = 
   have := List.all_eq_true.mp h v.1 (List.mem_map_of_mem hv)
   simpa using this
 
+omit [DecidableEq U] in
+theorem ptrOp_index (p : PtrOp) (hp : p = .index ∨ p = .indexNusw ∨ p = .indexNuw) (ints : List Int) (w : Nat)
+    (b : Arg U) (rest : List (Arg U)) :
+    Sem.ptrOp p ints (.bv w) (b :: rest) = b.bv w + Sem.ptrSum w rest (ints.take (ints.length - 2)) +
+      BitVec.ofInt w (ints.drop (ints.length - 2)).sum := by
+  rcases hp with rfl | rfl | rfl <;> rfl
+omit [DecidableEq U] in
+theorem ptrOp_offset (ints : List Int) (w : Nat) (as : List (Arg U)) :
+    Sem.ptrOp .offset ints (.bv w) as = Sem.ptrSum w as (ints.take (ints.length - 2)) +
+      BitVec.ofInt w (ints.drop (ints.length - 2)).sum := rfl
+omit [DecidableEq U] in
+theorem ptrOp_diff (ints : List Int) (w : Nat) (x y : Arg U) :
+    Sem.ptrOp .diff ints (.bv w) [x, y] = x.bv w - y.bv w := rfl
+omit [DecidableEq U] in
+theorem ptrOp_marker (p : PtrOp) (hp : p = .addr ∨ p = .toInt ∨ p = .fromInt ∨ p = .toBits ∨ p = .fromBits)
+    (ints : List Int) (w : Nat) (x : Arg U) : Sem.ptrOp p ints (.bv w) [x] = x.bv w := by
+  rcases hp with rfl | rfl | rfl | rfl | rfl <;> rfl
+omit [DecidableEq U] in
+theorem ptrOp_eq (ints : List Int) (x y : Arg U) :
+    Sem.ptrOp .eq ints .bool [x, y] = decide (x.bv x.1.width = y.bv x.1.width) := rfl
+omit [DecidableEq U] in
+theorem ptrOp_overlap (n m : Int) (x a y b : Arg U) : Sem.ptrOp .overlap [n, m] .bool [x, a, y, b] =
+    (if n = 1 ∧ m = 1 then decide (x.bv x.1.width = y.bv x.1.width)
+      else if n ≥ 2 ^ x.1.width ∨ m ≥ 2 ^ x.1.width then true
+      else decide (((y.bv x.1.width - x.bv x.1.width).toNat : Int) < n) ||
+        decide (((x.bv x.1.width - y.bv x.1.width).toNat : Int) < m)) := rfl
+
+omit [DecidableEq U] in
+/-- `ptrSumE` reads `Sem.ptrSum` (the arguments in pairs (bv w, other)). -/
+theorem ptrSumE_eval {ax : Ax} {w : Nat} : ∀ (ss : List Int) (ks : List (Nat × Srt)) (vs : List (Arg U)) (T : List Srt),
+    All2 (fun k v => ArgOk A enc ax k.1 v) ks vs →
+    vs.map (·.1) = (List.replicate ss.length [Srt.bv w, .other]).flatten ++ T →
+    (ptrSumE ax w ks ss).eval A = Sem.ptrSum w vs ss
+  | [], ks, vs, _, _, _ => by
+    rcases ks with _ | ⟨_, _ | _⟩ <;> rcases vs with _ | ⟨_, _ | _⟩ <;> simp [ptrSumE, Sem.ptrSum]
+  | s :: ss, ks, vs, T, hag, hs => by
+    rcases vs with _ | ⟨v1, _ | ⟨v2, vs⟩⟩ <;> simp [List.replicate_succ] at hs
+    cases hag with
+    | cons h1 hag =>
+    cases hag with
+    | cons h2 hag =>
+    simp only [ptrSumE, Sem.ptrSum, BVExpr.eval_bin, BVExpr.eval_const]
+    rw [argOk_bv A h1 hs.1, ptrSumE_eval ss _ _ T hag hs.2.2]
+    rfl
+
+theorem take_len_sub {ints : List Int} (h : ints.length ≥ 2) :
+    (ints.take (ints.length - 2)).length = ints.length - 2 := by rw [List.length_take]; omega
+
+omit [DecidableEq U] in
+theorem ptrBv_eq {ax : Ax} (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) (vs : List (Arg U))
+    (hok : ptrOk p ints (.bv w) (vs.map (·.1)) = true)
+    (hag : All2 (fun k v => ArgOk A enc ax k.1 v) ks vs) {C : LE} (hC : ptrBvDef ax n w p ints ks = some C) :
+    C.eval A = (bvOf A n w == Sem.ptrOp p ints (.bv w) vs) := by
+  cases p <;> simp only [ptrOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hok
+  case index | indexNusw | indexNuw =>
+    obtain ⟨h2, hs⟩ := hok
+    cases hag with
+    | nil => simp at hs
+    | @cons k v ks' vs' hb hrest =>
+      simp only [List.map_cons, List.cons.injEq] at hs
+      simp only [ptrBvDef, Option.some.injEq] at hC; subst hC
+      simp only [eval_eqE, eval_vE, BVExpr.eval_bin, BVExpr.eval_const]
+      rw [argOk_bv A hb hs.1, ptrSumE_eval A _ _ _ [Srt.other, Srt.other] hrest (by rw [hs.2, ptrIdxSorts, take_len_sub h2]),
+        ptrOp_index _ (by simp) ints w v vs']
+      rfl
+  case offset =>
+    obtain ⟨h2, hs⟩ := hok
+    simp only [ptrBvDef, Option.some.injEq] at hC; subst hC
+    simp only [eval_eqE, eval_vE, BVExpr.eval_bin, BVExpr.eval_const]
+    rw [ptrSumE_eval A _ _ _ [Srt.other, Srt.other] hag (by rw [hs, ptrIdxSorts, take_len_sub (by omega)]),
+      ptrOp_offset]
+    rfl
+  case diff =>
+    obtain ⟨-, hs⟩ := hok
+    rcases vs with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp at hs
+    rcases hag with _ | ⟨hx, _ | ⟨hy, _ | _⟩⟩
+    simp only [ptrBvDef, Option.some.injEq] at hC; subst hC
+    simp only [eval_eqE, eval_vE, BVExpr.eval_bin, eval_negE]
+    rw [argOk_bv A hx hs.1, argOk_bv A hy hs.2, ptrOp_diff, BitVec.sub_eq_add_neg]
+    rfl
+  case addr | toInt | fromInt | toBits | fromBits =>
+    obtain ⟨-, hs⟩ := hok
+    rcases vs with _ | ⟨x, _ | _⟩ <;> simp at hs
+    rcases hag with _ | ⟨hx, _ | _⟩
+    simp only [ptrBvDef, Option.some.injEq] at hC; subst hC
+    simp only [eval_eqE, eval_vE]
+    rw [argOk_bv A hx hs, ptrOp_marker _ (by simp)]
+  all_goals simp only [reduceCtorEq, false_and] at hok
+
+omit [DecidableEq U] in
+theorem ptrBool_ok {ax : Ax} (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) (vs : List (Arg U))
+    (hok : ptrOk p ints .bool (vs.map (·.1)) = true) (hsrt : ks.map (·.2) = vs.map (·.1))
+    (hag : All2 (fun k v => ArgOk A enc ax k.1 v) ks vs) {E : LE} (hE : ptrBoolDef ax p ints ks = some E) :
+    E.eval A = (Sem.ptrOp p ints .bool vs : Bool) := by
+  cases p
+  case eq =>
+    rcases vs with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp only [ptrOk, List.map] at hok <;> try simp at hok
+    generalize hsx : x.1 = sx at hok
+    generalize hsy : y.1 = sy at hok
+    cases sx <;> cases sy <;> simp at hok
+    next v v' =>
+    obtain ⟨-, rfl⟩ := hok
+    rcases hag with _ | ⟨hx, _ | ⟨hy, _ | _⟩⟩
+    simp only [List.map_cons, List.map_nil, List.cons.injEq] at hsrt
+    simp only [ptrBoolDef, Option.some.injEq] at hE; subst hE
+    rw [hsrt.1, hsx]
+    simp only [eval_eqE, Srt.width]
+    rw [argOk_bv A hx hsx, argOk_bv A hy hsy]
+    rw [ptrOp_eq, hsx]; simp only [Srt.width]; exact Bool.beq_eq_decide_eq _ _
+  case overlap =>
+    rcases vs with _ | ⟨x, _ | ⟨a, _ | ⟨y, _ | ⟨b, _ | _⟩⟩⟩⟩ <;> simp only [ptrOk, List.map] at hok <;> try simp at hok
+    rcases ints with _ | ⟨n, _ | ⟨m, _ | _⟩⟩ <;> try simp at hok
+    generalize hsx : x.1 = sx at hok
+    generalize hsy : y.1 = sy at hok
+    generalize hsa : a.1 = sa at hok
+    generalize hsb : b.1 = sb at hok
+    cases sx <;> cases sy <;> cases sa <;> cases sb <;> simp at hok
+    next v v' =>
+    obtain ⟨⟨rfl, hn⟩, hm⟩ := hok
+    rcases ks with _ | ⟨kx, _ | ⟨ka, _ | ⟨ky, _ | ⟨kb, _ | _⟩⟩⟩⟩ <;> try simp at hsrt
+    rcases hag with _ | ⟨hx, _ | ⟨-, _ | ⟨hy, _ | ⟨-, _ | _⟩⟩⟩⟩
+    have hk : kx.2 = .bv v := hsrt.1.trans hsx
+    rcases kx with ⟨cx, sx'⟩
+    simp only at hk; subst hk
+    simp only [ptrBoolDef, Srt.width] at hE
+    have ex := argOk_bv A hx hsx
+    have ey := argOk_bv A hy hsy
+    rcases x with ⟨sx, xv⟩
+    simp only at hsx; subst hsx
+    rw [ptrOp_overlap]
+    simp only [Srt.width]
+    by_cases h1 : n = 1 ∧ m = 1
+    · simp only [h1, and_self, ↓reduceIte, Option.some.injEq] at hE ⊢; subst hE
+      simp only [eval_eqE, ex, ey]
+      exact Bool.beq_eq_decide_eq _ _
+    by_cases h2 : n ≥ 2 ^ v ∨ m ≥ 2 ^ v
+    · simp only [h1, h2, ↓reduceIte, Option.some.injEq] at hE ⊢; subst hE; rfl
+    simp only [h1, h2, ↓reduceIte, Option.some.injEq] at hE ⊢; subst hE
+    simp only [BVLogicalExpr.eval_gate, eval_ultE, BVExpr.eval_bin, eval_negE, BVExpr.eval_const, ex, ey,
+      Gate.eval, BitVec.ult]
+    have hp : ((2 ^ v : Nat) : Int) = (2 : Int) ^ v := by push_cast; rfl
+    have hn' : (BitVec.ofInt v n).toNat = n.toNat := by
+      rw [BitVec.toNat_ofInt]; congr 1; apply Int.emod_eq_of_lt <;> omega
+    have hm' : (BitVec.ofInt v m).toNat = m.toNat := by
+      rw [BitVec.toNat_ofInt]; congr 1; apply Int.emod_eq_of_lt <;> omega
+    rw [hn', hm']
+    have e1 : ∀ a b : BitVec v, BVBinOp.add.eval a (-b) = a - b := fun a b => by
+      rw [BitVec.sub_eq_add_neg]; rfl
+    simp only [e1]
+    congr 1 <;> exact decide_eq_decide.mpr Int.lt_toNat
+  all_goals simp [ptrOk] at hok
+
 theorem boolDef_ok {ax : Ax} (o : Op) (ks : List (Nat × Srt)) (vs : List (Arg U))
     (hok : opOk o .bool (vs.map (·.1)) = true) (hsrt : ks.map (·.2) = vs.map (·.1))
     (hag : All2 (fun k v => ArgOk A enc ax k.1 v) ks vs) (hinj : ∀ v ∈ vs, ∀ u ∈ vs, InjOn enc v u)
@@ -623,8 +813,11 @@ theorem boolDef_ok {ax : Ax} (o : Op) (ks : List (Nat × Srt)) (vs : List (Arg U
     E.eval A = (Sem.evalOp atom fn o .bool vs : Bool) := by
   have hall : (∀ v ∈ vs, v.1 = .bool) → (ks.map fun k => ax.b k.1).map (·.eval A) = vs.map Arg.bool :=
     map_bool A hag
+  by_cases hp : ∃ p ints, o = .ptr p ints
+  · obtain ⟨p, ints, rfl⟩ := hp
+    exact ptrBool_ok A p ints ks vs (by simp only [opOk, Bool.and_eq_true] at hok; exact hok.2) hsrt hag (by simpa [boolDef] using hE)
   cases hag with
-  | nil => cases o <;> simp [boolDef] at hE <;> subst hE <;> rfl
+  | nil => cases o <;> simp [boolDef] at hE <;> (try exact absurd ⟨_, _, rfl⟩ hp) <;> subst hE <;> rfl
   | @cons k v ks' vs' hkv hrest =>
     simp only [List.map_cons, List.cons.injEq] at hsrt
     obtain ⟨hs1, hsrt⟩ := hsrt
@@ -632,6 +825,7 @@ theorem boolDef_ok {ax : Ax} (o : Op) (ks : List (Nat × Srt)) (vs : List (Arg U
     all_goals first
       | (simp [boolDef] at hE; done)
       | skip
+    case ptr => exact absurd ⟨_, _, rfl⟩ hp
     case and | or | xor =>
       simp only [boolDef, Option.some.injEq] at hE; subst hE
       have hb : ∀ x ∈ v :: vs', x.1 = .bool := by
@@ -921,6 +1115,9 @@ theorem bvDef_eq {ax : Ax} (n w : Nat) (o : Op) (ks : List (Nat × Srt)) (vs : L
       simp only [BVLogicalExpr.eval_ite, eval_eqE, eval_vE, Sem.evalOp]
       rw [argOk_bool A hkv hb.1, argOk_bv A hkv2 hb.2.1, argOk_bv A hkv3 hb.2.2]
       cases Arg.bool v <;> rfl
+  case ptr p ints =>
+    simp only [bvDef] at hC
+    exact ptrBv_eq A n w p ints ks vs (by simp only [opOk, Bool.and_eq_true] at hok; exact hok.2) hag hC
   all_goals simp [bvDef] at hC
 
 theorem bvDef_ok {ax : Ax} (n w : Nat) (o : Op) (ks : List (Nat × Srt)) (vs : List (Arg U))

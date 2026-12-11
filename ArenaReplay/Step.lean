@@ -53,6 +53,10 @@ structure Step where
   premNodes : Array Nat := #[]
   /-- w: the definitions (E, x): E defines the atom x. -/
   defs : Array (Nat × Nat) := #[]
+  /-- A node line of a term file of a log with the layer ptr-erasure: a
+  foreign operator named as a pointer operator means its erasure
+  (`Sem.ptrConv`). -/
+  ptrLayer : Bool := false
   /-- The term file a d step comes from ("" for the log). -/
   src : String := ""
   deriving Inhabited

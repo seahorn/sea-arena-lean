@@ -199,7 +199,7 @@ variable {U : Type} [Inhabited U] [DecidableEq U]
 /-- Not a foreign operator and not ite: `evalOp` reads its arguments
 through `boolOp` / `bvOp` only. -/
 def plainOp (o : Op) : Bool := match o with
-  | .atom _ | .app _ | .ite | .select | .store | .constArray => false
+  | .atom _ | .app _ | .ite | .select | .store | .constArray | .ptr _ _ => false
   | _ => true
 
 theorem evalOp_up_bool (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) → List (Arg U) → r.Val U)

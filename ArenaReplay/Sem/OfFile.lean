@@ -46,6 +46,44 @@ def opOfStep? (s : Step) : Option Op :=
   else if s.op == "extract" then some (.extract s.hi s.lo)
   else (Op.byWord.lookup s.op)
 
+/-- An integer argument's name (arena-check.py `ptr_int`, the Expr
+library's print): a decimal with an optional sign, or `0x`, an optional
+sign and lowercase hexadecimal digits. -/
+def intOfName? (t : String) : Option Int :=
+  let digits (d : String) (base : Nat) (ok : Char → Bool) (val : Char → Nat) : Option Nat :=
+    if d.isEmpty || !d.all ok then none
+    else some (d.foldl (fun acc c => acc * base + val c) 0)
+  let dec (c : Char) : Bool := c.isDigit
+  let hex (c : Char) : Bool := c.isDigit || ('a' ≤ c && c ≤ 'f')
+  let hv (c : Char) : Nat := if c.isDigit then c.toNat - 48 else c.toNat - 87
+  if t.startsWith "0x" then
+    let r := (t.drop 2).toString
+    if r.startsWith "-" then (digits (r.drop 1).toString 16 hex hv).map fun v => -(v : Int)
+    else (digits r 16 hex hv).map fun v => (v : Int)
+  else if t.startsWith "-" then (digits (t.drop 1).toString 10 dec (·.toNat - 48)).map fun v => -(v : Int)
+  else (digits t 10 dec (·.toNat - 48)).map fun v => (v : Int)
+
+/-- The integer arguments of a pointer operator: every argument of sort
+other is an atom named by an integer (else none). -/
+def ptrInts? (args : List Term) : Option (List Int) :=
+  args.foldr (fun t acc => acc.bind fun l =>
+    match t with
+    | .node (.atom nm) .other [] => (intOfName? nm).map (· :: l)
+    | .node _ .other _ => none
+    | _ => some l) (some [])
+
+/-- The layer ptr-erasure: a foreign operator named as a pointer operator
+(`PtrOp.byName`) over well-sorted arguments with integer atoms is that
+pointer operator (`Op.ptr`, its meaning the erasure); otherwise the
+operator is unchanged (a foreign operator, uninterpreted). -/
+def ptrConv (o : Op) (s : Srt) (args : List Term) : Op :=
+  match o with
+  | .app name =>
+    match PtrOp.byName.lookup name, ptrInts? args with
+    | some p, some ints => if opOk (.ptr p ints) s (args.map Term.srt) then .ptr p ints else o
+    | _, _ => o
+  | _ => o
+
 /-- The terms of the asserted roots of a parsed term file, in order. -/
 def ofFile (steps : Array Step) (roots : Array Nat) : Except String TermFile := do
   let mut env : Std.HashMap Nat Term := {}
@@ -57,6 +95,7 @@ def ofFile (steps : Array Step) (roots : Array Nat) : Except String TermFile := 
     for a in s.args do
       let some t := env.get? a | throw s!"node {s.id}: argument {a} is not defined before"
       args := args.push t
+    let o := if s.ptrLayer then ptrConv o srt args.toList else o
     env := env.insert s.id (.node o srt args.toList)
   let mut out : Array Term := #[]
   for r in roots do

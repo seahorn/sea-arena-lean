@@ -63,11 +63,21 @@ def addNode (S : Store) (id : Nat) (o : Op) (s : Srt) (args : Array Nat) (line :
     if opOk o s (ts.map Term.srt) then .ok (S.insert id ⟨.node o s ts, args⟩)
     else .error (rej line "d.sort" s!"node {id}: {repr o} of sort {repr s} over {repr (ts.map Term.srt)} breaks the sort rules")
 
+/-- The layer ptr-erasure (`ptr`): node args's terms read a foreign
+operator named as a pointer operator as that operator (`Sem.ptrConv`, as
+`Sem.ofFile` reads a term file). -/
+def ptrOp? (ptr : Bool) (S : Store) (o : Op) (s : Srt) (args : Array Nat) : Op :=
+  if ptr then
+    match termsOf S args.toList with
+    | some ts => ptrConv o s ts
+    | none => o
+  else o
+
 /-- One node line of a term file (`Terms.read`) as a d step: its operator
 and sort words as `Sem.ofFile` reads them. -/
 def addStep (S : Store) (st : Step) : R Store :=
   match opOfStep? st, Srt.ofWord? st.sort with
-  | some o, some s => addNode S st.id o s st.args st.line
+  | some o, some s => addNode S st.id (ptrOp? st.ptrLayer S o s st.args) s st.args st.line
   | none, _ => .error (rej st.line "d.op" s!"node {st.id}: unknown operator '{st.op}'")
   | _, none => .error (rej st.line "d.sort" s!"node {st.id}: '{st.sort}' is not a sort")
 
@@ -461,7 +471,7 @@ theorem evalU_eq (o : Op) (s : Srt) (vs : List (Arg Unit)) : evalU o s vs = Sem.
 /-- Operators without a ground value: atoms, foreign operators, the array
 operators; and the sorts `other` and arrays (eval computes no array). -/
 def noVal (o : Op) (s : Srt) : Bool :=
-  (match o with | .atom _ | .app _ | .select | .store | .constArray => true | _ => false) ||
+  (match o with | .atom _ | .app _ | .select | .store | .constArray | .ptr _ _ => true | _ => false) ||
     (match s with | .other | .array _ _ => true | _ => false)
 
 mutual
@@ -648,6 +658,9 @@ structure CS where
   query : Bool := false
   qline : Nat := 0
   stats : Stats := {}
+  /-- the layer ptr-erasure: the log's d steps read pointer operators
+  (`ptrOp?`) -/
+  ptr : Bool := false
   deriving Inhabited
 
 /-- Same head for a c step: operator (`iff` as `=`) and sort. Arity is
@@ -678,7 +691,7 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
   if c.query then .error (rej line "log.order" "a step after q") else
   match s with
   | .d id o srt args =>
-    match addNode c.store id o srt args line with
+    match addNode c.store id (ptrOp? c.ptr c.store o srt args) srt args line with
     | .ok S => .ok { c with store := S, stats := { c.stats with n := bump c.stats.n "d" } }
     | .error r => .error r
   | .v id of args by_ =>
@@ -870,7 +883,7 @@ def check (P : Procs) (F : Terms.Files) (byRef : Bool) (log : Array (Nat × ESte
   let FO ← loadSteps {} F.outSteps.toList
   if !rootsBool FI F.inRoots.toList then throw { kind := "terms.format", msg := "input: a root is not of sort bool" }
   if !rootsBool FO F.outRoots.toList then throw { kind := "terms.format", msg := "output: a root is not of sort bool" }
-  let c ← steps P { store := if byRef then FI else {} } log.toList
+  let c ← steps P { store := if byRef then FI else {}, ptr := F.ptr } log.toList
   if !c.query then throw { kind := "log.order", msg := "the log has no q step: it claims nothing" }
   let qin := c.qs.map (·.1)
   let qout := c.qs.map (·.2)

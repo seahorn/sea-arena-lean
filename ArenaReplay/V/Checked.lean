@@ -173,7 +173,7 @@ theorem check_restrict (P : Procs) (F : Terms.Files) (byRef : Bool) (log : Array
   cases hFO : loadSteps ∅ F.outSteps.toList <;> simp only [hFO] at h ⊢
   · simp at h
   next FI FO =>
-  cases hs : steps P { store := if byRef = true then FI else ∅ } log.toList <;>
+  cases hs : steps P { store := if byRef = true then FI else ∅, ptr := F.ptr } log.toList <;>
     simp only [hs] at h
   · split at h <;> (try simp at h) <;> split at h <;> simp at h
   next c =>

@@ -42,8 +42,8 @@ its layers, an arena or elaborated log's header has
 `"version":2,"layers":[...]`, a list of distinct strings with `bv`.
 Version 1 is version 2 with the layer `bv` alone; a version 1 header
 with layers is `log.format` (a term file's, `terms.format`), another
-version `log.version` (`terms.format`). These tools read the layers `bv`
-and `arrays`; another layer (`ptr-erasure` among them) is `log.layer`
+version `log.version` (`terms.format`). These tools read the layers
+`bv`, `ptr-erasure` and `arrays`; another layer is `log.layer`
 (`terms.layer`). A term file's layers are among its log's
 (`terms.layer`). The direct path (`sea-arena-vcheck --arena`) and
 `sea-arena-solve` read the layer `bv` alone.
@@ -58,6 +58,38 @@ operators `d.arity` (`d.op` in an elaborated log) and the class
 `e.rule-unknown` (`el.class`). M0 counts the class `array` and does not
 check it; `sea-arena-vcheck` decides it with the fallback (docs/Proof.md,
 "Arrays").
+
+The layer `ptr-erasure` gives the pointer operators of sea-mlir, foreign
+operators in the files (`app` in a term file, `opaque` in a log), the
+meaning of their bit-vector erasure (arena-check.py `PTR_DEFS`;
+`Sem/Denote.lean`, `ptrOp`):
+
+| operator | arguments | value |
+|---|---|---|
+| `ptr-index`, `ptr-index-nusw`, `ptr-index-nuw` | p, x1, s1, ..., xk, sk, c, K | p + x1*s1 + ... + xk*sk + (c + K) mod 2^w |
+| `offset` | x1, s1, ..., xk, sk, c, K (k >= 1) | x1*s1 + ... + xk*sk + (c + K) mod 2^w |
+| `ptr-diff` | p, q | p - q |
+| `ptr-eq` | p, q | p = q |
+| `overlap` | p, n, q, m (n, m >= 1) | p = q when n = m = 1; true when n or m >= 2^w; else (q - p) <u n or (p - q) <u m |
+| `addr`, `ptr-to-int`, `ptr-from-int`, `ptr-to-bits`, `ptr-from-bits` | p | p |
+
+The pointers p, q, the indices xi and the results of sort bv are of one
+width w; the strides si, c, K, n and m are atoms of sort `other` named
+by integers (decimal, or `0x` and lowercase hexadecimal; a sign after
+the `0x`), read mod 2^w where added. The -nusw / -nuw promises and the
+provenance are not part of the value. A node that does not fit this
+table (`ptr-segment`, another sort pattern, an integer argument that is
+not an integer atom) stays a foreign operator. A term file of the layer
+does not declare it in its header (sea-mlir's writer lists `bv arrays`):
+the readers give a term file's pointer operators their meaning when the
+log declares the layer, so the claim of a log of the layer is read with
+the definitions. The class `ptr(c)` of e steps names a class c (not
+`cong` or `array`) that decides the step with the pointer operators read
+by their definitions; M0 counts it as class c, the elaborated log writes
+c, and `sea-arena-vcheck` runs c's procedure, then the fallback, which
+encodes each pointer operator by its definition (`V/BVEnc.lean`,
+`ptrBvDef`, `ptrBoolDef`). Without the layer the class is
+`e.rule-unknown`.
 
 ## 1. The term format, `sea-terms 1`
 

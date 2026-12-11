@@ -142,8 +142,11 @@ def write (s : St) (el : El) (keep : ByteArray) (h : IO.FS.Handle)
   let ref := match input with
     | some (f, hash) => s!",\"input\":{jsonStr f},\"input-hash\":{jsonStr hash}"
     | none => ""
-  -- the layer arrays: version 2 (docs/Format.md, "Versions and layers")
-  let ver := if s.arrays then "2,\"layers\":[\"bv\",\"arrays\"]" else "1"
+  -- the layers ptr-erasure and arrays: version 2 (docs/Format.md, "Versions and layers")
+  let layers := ["bv"] ++ (if s.ptr then ["ptr-erasure"] else []) ++ (if s.arrays then ["arrays"] else [])
+  let ver := if layers.length > 1 then
+      "2,\"layers\":[" ++ ",".intercalate (layers.map fun l => "\"" ++ l ++ "\"") ++ "]"
+    else "1"
   let mut buf := s!"\{\"t\":\"arena-elab\",\"version\":{ver}{ref}}\n"
   let mut total := 0
   for i in [0:el.out.size] do

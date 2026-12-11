@@ -90,7 +90,7 @@ def bvSortOk (s : String) : Bool :=
     (match natOf? (.word (s.drop 2).toString) with | some w => w > 0 | none => false)
 
 /-- The term format's layers (version 2) these tools read. -/
-def termLayers : List String := ["bv", "arrays"]
+def termLayers : List String := ["bv", "ptr-erasure", "arrays"]
 
 /-- The d steps, the asserted roots and the layers beyond `bv` of a term
 file (bytes; docs/Format.md, "Versions and layers"): `sea-terms 1` is the
@@ -261,6 +261,9 @@ structure Files where
   inRoots : Array Nat
   outSteps : Array Step
   outRoots : Array Nat
+  /-- the log's layer ptr-erasure: the files' pointer operators are read by
+  their erasure (their steps' `ptrLayer`) -/
+  ptr : Bool := false
 
 /-- Reads both files: both term files (arena-check.py `check`: one term
 file and one other file is `terms.format`). A file's layers are among the
@@ -276,7 +279,9 @@ def readFiles (din dout : ByteArray) (inName outName : String) (layers : List St
     let extra := fl.filter (!layers.contains ·)
     if !extra.isEmpty then
       throw { kind := "terms.layer", msg := s!"{nm} has the layer {", ".intercalate extra}, which the log does not declare" }
-  return { inSteps, inRoots, outSteps, outRoots }
+  let ptr := layers.contains "ptr-erasure"
+  let mark (a : Array Step) : Array Step := if ptr then a.map ({ · with ptrLayer := true }) else a
+  return { inSteps := mark inSteps, inRoots, outSteps := mark outSteps, outRoots, ptr }
 
 /-- The input by reference: the file's SHA-256 is the log's `input-hash`. -/
 def checkHash (inName : String) (data : ByteArray) (m : JsonLog.Meta) : R Unit := do
@@ -315,7 +320,7 @@ to its input needs `--input` (`log.input-hash`). -/
 def setup {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (stepF : σ → Step → R σ)
     (m : JsonLog.Meta) (files : Option (String × ByteArray × String × ByteArray)) : R σ := do
   if let some r := m.err then throw r
-  let x := upd x { st x with arrays := m.layers.contains "arrays" }
+  let x := upd x { st x with arrays := m.layers.contains "arrays", ptr := m.layers.contains "ptr-erasure" }
   match files with
   | none =>
     if let some i := m.input then

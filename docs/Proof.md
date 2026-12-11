@@ -997,6 +997,20 @@ select, ite of equal arms) or an equality of arrays has no instance: the
 fallback rejects it (`tests/arrays`: not decided, a gap, not a
 refutation).
 
+### Pointer operators (`V/BVEnc.lean`, `ptrBv_eq`, `ptrBool_ok`)
+
+The layer `ptr-erasure` (docs/Format.md) extends the trusted semantics
+with `Op.ptr p ints`: a pointer operator and its integer arguments'
+values, its meaning the bit-vector erasure (`Sem/Denote.lean`, `ptrOp`).
+The readers turn a foreign operator named as a pointer operator into
+`Op.ptr` when the log declares the layer (`Sem.ptrConv`, used by
+`Sem.ofFile` and by `V.addStep` / the d steps of the check alike, so the
+claim and the store read one meaning). The fallback encodes the
+operators by their definitions: `ptrBv_eq` and `ptrBool_ok` prove the
+encodings exact (both directions, `opDef_iff`), and the completeness
+statement covers them (`opDef_some`). The class procedures read pointer
+nodes as opaque leaves; a step they reject goes to the fallback.
+
 ### The conflict limit
 
 Each SAT call of the executable stops after N conflicts (CaDiCaL's `-c

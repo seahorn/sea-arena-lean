@@ -361,12 +361,29 @@ def value (s : St) (n : UInt32) : Option Nat × St := Id.run do
 
 /-! ## e and f -/
 
+/-- `ptr(<c>)` (the layer ptr-erasure): the class label c. -/
+def ptrInner? (label : String) : Option String :=
+  if label.startsWith "ptr(" && label.endsWith ")" && label.length > 5 then
+    some ((label.drop 4).dropEnd 1).toString
+  else none
+
+/-- The label of an e step's class as written: its class field, else the
+label's first dot-separated component. -/
+def classLabelRaw (st : Step) : String :=
+  match st.cls with
+  | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
+  | none => (st.rule.splitOn ".").head!
+
+/-- The e step's class is `ptr(<c>)`. -/
+def isPtrClass (st : Step) : Bool := (ptrInner? (classLabelRaw st)).isSome
+
 /-- The class named by an e step: its class field, else the label's first
-dot-separated component; `ac(op)` gives ac. -/
+dot-separated component; `ac(op)` gives ac; `ptr(c)` gives c's class (the
+layer ptr-erasure: class c decides the sides, the pointer operators read
+by their erasure; `doE` checks the layer). -/
 def ruleClass (st : Step) : Option String :=
-  let label := match st.cls with
-    | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
-    | none => (st.rule.splitOn ".").head!
+  let raw := classLabelRaw st
+  let label := (ptrInner? raw).getD raw
   let name := (label.takeWhile Char.isLower).toString
   let rest := (label.drop name.length).toString
   let okRest := rest.isEmpty ||
@@ -413,9 +430,11 @@ def doE (s : St) (st : Step) : R St := do
   let a := st.a.toUInt32
   let b := st.b.toUInt32
   -- the class array is a class of the layer arrays only
+  -- the class ptr(c) is a class of the layer ptr-erasure only (not cong)
   let rc := match ruleClass st with
     | some "array" => if s.arrays then some "array" else none
     | c => c
+  let rc := if isPtrClass st && (!s.ptr || rc == some "cong" || rc == some "array") then none else rc
   match rc with
   | none =>
     if !s.allow.contains st.rule then

@@ -195,6 +195,42 @@ def arrOp (o : Op) (s : Srt) (as : List (Arg U)) : s.Val U :=
   | .constArray, .array _ e, [v] => fun _ => v.bv e
   | _, _, _ => default
 
+/-- The indices times their strides of a pointer index: the arguments
+are pairs (index, stride) (a stride's argument is its integer atom; its
+value is `ss`'s). -/
+def ptrSum (w : Nat) : List (Arg U) → List Int → BitVec w
+  | x :: _ :: rest, s :: ss => x.bv w * BitVec.ofInt w s + ptrSum w rest ss
+  | _, _ => 0
+
+/-- The meaning of a pointer operator (the layer ptr-erasure, arena-check.py
+`PTR_DEFS`, the solver boundary's erasure): a pointer index is its base
+plus the indices times their strides plus the constant and K (mod 2^w; the
+promises of -nusw / -nuw are not part of the value); offset the same
+without a base; ptr-diff p - q; ptr-eq p = q; overlap(p, n, q, m) p = q
+for n = m = 1, true for a width of 2^w or more, else (q - p) <u n or
+(p - q) <u m; a marker its argument. `ints`: the integer arguments in
+order (strides, then the constant and K; overlap: n and m). -/
+def ptrOp (p : PtrOp) (ints : List Int) (s : Srt) (as : List (Arg U)) : s.Val U :=
+  let ss := ints.take (ints.length - 2)
+  let ck : Int := (ints.drop (ints.length - 2)).sum
+  match p, s, as with
+  | .index, .bv w, b :: rest | .indexNusw, .bv w, b :: rest | .indexNuw, .bv w, b :: rest =>
+    b.bv w + ptrSum w rest ss + BitVec.ofInt w ck
+  | .offset, .bv w, as => ptrSum w as ss + BitVec.ofInt w ck
+  | .diff, .bv w, [x, y] => x.bv w - y.bv w
+  | .eq, .bool, [x, y] => decide (x.bv x.1.width = y.bv x.1.width)
+  | .overlap, .bool, [x, _, y, _] =>
+    let w := x.1.width
+    match ints with
+    | [n, m] =>
+      if n = 1 ∧ m = 1 then decide (x.bv w = y.bv w)
+      else if n ≥ 2 ^ w ∨ m ≥ 2 ^ w then true
+      else decide (((y.bv w - x.bv w).toNat : Int) < n) || decide (((x.bv w - y.bv w).toNat : Int) < m)
+    | _ => false
+  | .addr, .bv w, [x] | .toInt, .bv w, [x] | .fromInt, .bv w, [x]
+  | .toBits, .bv w, [x] | .fromBits, .bv w, [x] => x.bv w
+  | _, _, _ => default
+
 /-- The meaning of operator o with result sort s on its arguments, under
 the atoms and functions of I (U, its default and equality given as
 instances). Total: an argument of another sort than the rules say reads as
@@ -209,6 +245,7 @@ def evalOp (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) 
     | [c, a, b] => if c.bool then a.as s else b.as s
     | _ => default
   | .select | .store | .constArray => arrOp o s as
+  | .ptr p ints => ptrOp p ints s as
   | _ => match s with
     | .bool => boolOp o as
     | .bv w => bvOp o w as

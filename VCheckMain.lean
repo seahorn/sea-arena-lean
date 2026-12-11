@@ -187,7 +187,7 @@ def runUnbound (survey : Bool) (cfg : V.FbCfg) (bytes : ByteArray) : Except Rej 
   if let some i := lg.hdr.input then
     throw { kind := "log.input-hash", msg := s!"the log refers to the input term file {i}: give it as --input" }
   let P := procsOf survey cfg
-  let c ← V.steps P {} lg.steps.toList
+  let c ← V.steps P { ptr := lg.hdr.layers.contains "ptr-erasure" } lg.steps.toList
   if !c.query then throw { kind := "log.order", msg := "the log has no q step: it claims nothing" }
   return c
 
@@ -197,9 +197,9 @@ def runArena (cfg : V.FbCfg) (cycle : Bool) (bytes inData outData : ByteArray) (
     Except Rej V.DResult := do
   let m := JsonLog.readMeta bytes
   let steps ← JsonLog.fold bytes (#[] : Array Step) fun a s => .ok (a.push s)
-  if m.layers.contains "arrays" then
+  if m.layers.contains "arrays" || m.layers.contains "ptr-erasure" then
     throw { kind := "log.layer",
-            msg := "the direct path (--arena) does not read the layer arrays: elaborate the log (sea-arena-elab) and check the elaborated log" }
+            msg := "the direct path (--arena) does not read the layers arrays and ptr-erasure: elaborate the log (sea-arena-elab) and check the elaborated log" }
   let t ← Terms.readFiles inData outData inName outName m.layers
   if m.input.isSome then Terms.checkHash inName inData m
   V.checkD (procsOf false cfg) t inName outName m.input.isSome steps.toList cycle

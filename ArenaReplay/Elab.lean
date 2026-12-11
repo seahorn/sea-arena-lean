@@ -697,11 +697,12 @@ def viewOf (s : St) (el : El) (w : Walk) (cur keys : Bool) : Array UInt32 × El 
   return (view, { el with nViews := el.nViews + 1, nViewEntries := el.nViewEntries + view.size / 3 })
 
 /-- The class label of an e step (its class field, else its rule's first
-component) and the parameter of ac(op). -/
+component; `ptr(c)`: c, the class that decides the step, the verifier
+reading the pointer operators by their erasure) and the parameter of
+ac(op). -/
 def classLabel (st : Step) : String :=
-  match st.cls with
-  | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
-  | none => (st.rule.splitOn ".").head!
+  let raw := St.classLabelRaw st
+  (St.ptrInner? raw).getD raw
 
 def acParam (label : String) : String :=
   match label.splitOn "(" with

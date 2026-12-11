@@ -211,10 +211,10 @@ structure Meta where
   the term files report it first -/
   err : Option Rej := none
 
-/-- The layers of format version 2 these tools read: the bit-vector core
-and arrays. `ptr-erasure` (pointer operators as their bit-vector
-erasure) is not supported. -/
-def supportedLayers : List String := ["bv", "arrays"]
+/-- The layers of format version 2 these tools read: the bit-vector core,
+`ptr-erasure` (pointer operators as their bit-vector erasure, `Sem.PtrOp`)
+and arrays. -/
+def supportedLayers : List String := ["bv", "ptr-erasure", "arrays"]
 
 /-- The version and layers of a header (docs/Format.md, "Versions and
 layers"; arena-check.py): version 1 is the bit-vector core and has no

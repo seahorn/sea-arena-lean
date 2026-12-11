@@ -177,10 +177,16 @@ theorem addNode_eq {S S' : Store} {id : Nat} {o : Op} {s : Srt} {args : Array Na
 
 theorem addStep_eq {S S' : Store} {st : Step} (h : addStep S st = .ok S') :
     ∃ o s, opOfStep? st = some o ∧ Srt.ofWord? st.sort = some s ∧ S[st.id]? = none ∧
-      ∃ ts, termsOf S st.args.toList = some ts ∧ S' = S.insert st.id ⟨.node o s ts, st.args⟩ := by
+      ∃ ts, termsOf S st.args.toList = some ts ∧
+        S' = S.insert st.id ⟨.node (if st.ptrLayer then ptrConv o s ts else o) s ts, st.args⟩ := by
   unfold addStep at h
   split at h
-  · next o s ho hs => exact ⟨o, s, ho, hs, addNode_eq h⟩
+  · next o s ho hs =>
+    obtain ⟨hn, ts, hts, hS'⟩ := addNode_eq h
+    refine ⟨o, s, ho, hs, hn, ts, hts, ?_⟩
+    rw [hS']
+    unfold ptrOp?
+    cases st.ptrLayer <;> simp [hts]
   · simp at h
   · simp at h
 
@@ -648,12 +654,13 @@ theorem vals_rd {S : Store} {V : View} (hV : ViewOk S V) {l : List Nat} {ts : Li
       · exact ih2 v hv
 
 theorem noVal_false {o : Op} {s : Srt} (h : noVal o s = false) : s ≠ .other ∧ (∀ n, o ≠ .atom n) ∧ (∀ n, o ≠ .app n) ∧
-    o ≠ .select ∧ o ≠ .store ∧ o ≠ .constArray := by
+    o ≠ .select ∧ o ≠ .store ∧ o ≠ .constArray ∧ (∀ p ints, o ≠ .ptr p ints) := by
   unfold noVal at h
   simp only [Bool.or_eq_false_iff] at h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hs; subst hs; simp at h
   all_goals first
+    | (intro p ints hn; subst hn; simp at h)
     | (intro n hn; subst hn; simp at h)
     | (intro hn; subst hn; simp at h)
 
@@ -707,7 +714,7 @@ theorem ev_ok {S : Store} {V : View} {line : Nat} (hS : StoreOk S) (hV : ViewOk 
         split at h
         · simp at h
         · next hnv =>
-          obtain ⟨hso, hna, hnp, hns, hnst, hnc⟩ := noVal_false (by simpa using hnv)
+          obtain ⟨hso, hna, hnp, hns, hnst, hnc, hnptr⟩ := noVal_false (by simpa using hnv)
           have hargs := hS.args he
           rw [het] at hargs
           simp only [Term.args] at hargs
@@ -1713,7 +1720,7 @@ theorem check_sound_of (P : Procs) (hP : P.Sound) (hD : DropSound) (F : Terms.Fi
   split at h
   · simp at h
   next c hc =>
-  have h0 : Inv ({ store := if byRef = true then FI else ∅ } : CS) := by
+  have h0 : Inv ({ store := if byRef = true then FI else ∅, ptr := F.ptr } : CS) := by
     refine ⟨?_, FactsOk.empty _, MemoOk.empty _, .nil⟩
     cases byRef
     · exact StoreOk.empty

@@ -41,6 +41,36 @@ version 1 log or term file (without the layer arrays), so the hypothesis
 holds for every version 1 log; that is not proved here. -/
 def ArrayFree (S : Store) : Prop := ∀ n t, S.term? n = some t → t.srt.hasVar = true
 
+theorem ptrOk_other (p : PtrOp) (ints : List Int) (as : List Srt) : ptrOk p ints .other as = false := by
+  cases p <;> simp [ptrOk]
+
+theorem ptrBvDef_some (ax : Ax) (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt))
+    (hok : ptrOk p ints (.bv w) (ks.map (·.2)) = true) : ∃ C, ptrBvDef ax n w p ints ks = some C := by
+  cases p <;> simp only [ptrOk, Bool.and_eq_true, beq_iff_eq] at hok
+  case offset => exact ⟨_, rfl⟩
+  all_goals first
+    | (rcases ks with _ | ⟨k, rest⟩ <;> simp at hok; exact ⟨_, rfl⟩)
+    | (rcases ks with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp at hok <;> exact ⟨_, rfl⟩)
+    | (simp at hok)
+
+theorem ptrBoolDef_some (ax : Ax) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt))
+    (hok : ptrOk p ints .bool (ks.map (·.2)) = true) : ∃ E, ptrBoolDef ax p ints ks = some E := by
+  cases p
+  case eq =>
+    rcases ks with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp [ptrOk] at hok
+    exact ⟨_, rfl⟩
+  case overlap =>
+    rcases ks with _ | ⟨x, _ | ⟨a, _ | ⟨y, _ | ⟨b, _ | _⟩⟩⟩⟩ <;> simp only [ptrOk, List.map] at hok <;>
+      try simp at hok
+    rcases ints with _ | ⟨n, _ | ⟨m, _ | _⟩⟩ <;> try simp at hok
+    simp only [ptrBoolDef]
+    by_cases h1 : n = 1 ∧ m = 1
+    · simp only [h1, and_self, ↓reduceIte]; exact ⟨_, rfl⟩
+    by_cases h2 : n ≥ 2 ^ x.snd.width ∨ m ≥ 2 ^ x.snd.width
+    · simp only [h1, h2, ↓reduceIte]; exact ⟨_, rfl⟩
+    · simp only [h1, h2, ↓reduceIte]; exact ⟨_, rfl⟩
+  all_goals simp [ptrOk] at hok
+
 set_option maxHeartbeats 1000000 in
 /-- An operator that is not an atom or a foreign operator, over
 well-sorted arguments, has a constraint (no array among its sorts). -/
@@ -48,6 +78,17 @@ theorem opDef_some (K : Nat) (ax : Ax) (n : Nat) (o : Op) (s : Srt) (ks : List (
     (hok : opOk o s (ks.map (·.2)) = true)
     (hna : ∀ name, o ≠ .atom name) (hnp : ∀ name, o ≠ .app name)
     (hs : s.hasVar = true) (hks : ∀ k ∈ ks, k.2.hasVar = true) : ∃ C, opDef K ax n o s ks = some C := by
+  by_cases hp : ∃ p ints, o = .ptr p ints
+  · obtain ⟨p, ints, rfl⟩ := hp
+    simp only [opOk, Bool.and_eq_true] at hok
+    cases s with
+    | other => simp [ptrOk_other] at hok
+    | bool =>
+      obtain ⟨E, hE⟩ := ptrBoolDef_some ax p ints ks hok.2
+      exact ⟨_, by simp only [opDef, boolDef, hE]; rfl⟩
+    | bv w =>
+      exact ptrBvDef_some ax n w p ints ks hok.2
+    | array => simp [Srt.hasVar] at hs
   cases s with
   | other =>
     simp only [opDef]

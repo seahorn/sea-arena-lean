@@ -515,7 +515,7 @@ def run (b : ByteArray) (files : Option Files := none) : R CS := do
         if !JsonLog.headerRefOk f then throw (JsonLog.fmt line "input and input-hash are a pair of strings")
         let m : JsonLog.Meta := { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash,
                                   version, layers }
-        c := { c with st := { c.st with arrays := layers.contains "arrays" } }
+        c := { c with st := { c.st with arrays := layers.contains "arrays", ptr := layers.contains "ptr-erasure" } }
         c ← loadInput { c with byRef := m.input.isSome } m terms
       else
         c ← step c f line

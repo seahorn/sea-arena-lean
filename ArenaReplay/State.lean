@@ -111,6 +111,9 @@ structure St where
   /-- the layer arrays (version 2): array sorts and select, store,
   const-array are read; without it they are refused. -/
   arrays : Bool := false
+  /-- the layer ptr-erasure: e steps of class `ptr(<c>)` (class c on the
+  sides; the verifier reads pointer operators by their erasure) -/
+  ptr : Bool := false
   /-- The term files' trees (the terms binding): they fix the sort of each
   foreign node and atom (`fixSort`); `tid` is each node's tree id in them
   (NIL: not a tree of the files). -/
