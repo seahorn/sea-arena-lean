@@ -724,6 +724,10 @@ only for nodes of one value under every interpretation, some false only
 for nodes of two values under every one. `Procs.vcheck` uses
 `linDecide` (the difference's linear form `fdiff`: zero, or a constant
 with a one in the low t bits), proved by `linDecide_sound`.
+A lemma's E is matched to the cells' J by `sameIdx` (the same node, or
+`dec` some true), not by the classes of the log as the reference matches
+it: a lemma whose E sides are equal to the J only by e steps is rejected
+(`ack.lemma`), a known completeness gap.
 
 `arel_closed`: every pair (u, v) of a closed set relates u's value under
 the input-side atoms to v's under the output-side atoms, by strong
