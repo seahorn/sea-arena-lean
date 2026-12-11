@@ -359,12 +359,62 @@ def mulSplit : List Nat → BitVec w × List Nat
     | none => (p.1, rd V y :: p.2)
 
 /-- The operators lin reads through: bvadd, bvsub, bvneg, bvnot, and bvmul
-with at most one argument that is not a numeral. -/
+with at most one argument that is not a numeral; under the layer
+ptr-erasure also the pointer operators of bit-vector value, by their
+definitions (`Sem.ptrOp`): a pointer index and offset (a sum of the
+indices times their strides plus constants), ptr-diff and the markers. -/
 def linHead (o : Op) (ys : List Nat) : Bool :=
   match o with
   | .bvadd | .bvsub | .bvneg | .bvnot => true
   | .bvmul => (mulSplit S V K ys).2.length ≤ 1
+  | .ptr p _ => match p with
+    | .eq | .overlap => false
+    | _ => true
   | _ => false
+
+end
+
+/-- The index arguments of a pointer index or offset (after its base) with
+their strides: the arguments are x1, s1, ..., xk, sk, c, K and the strides
+`ss` the integers of s1 .. sk (`Sem.ptrSum`). -/
+def ptrPairs : List Nat → List Int → List (Nat × Int)
+  | x :: _ :: rest, s :: ss => (x, s) :: ptrPairs rest ss
+  | _, _ => []
+
+section
+variable (S : Store) (V : View) {w : Nat} (K : Wd w)
+
+/-- The sum of the index arguments times their strides, added to the form
+acc (`Sem.ptrSum`). -/
+def ptrSumForm (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (zs : List Nat) (ss : List Int)
+    (acc : LForm w × LMemo w) : Option (LForm w × LMemo w) :=
+  (ptrPairs zs ss).foldlM (fun acc xs =>
+    (rec acc.2 (rd V xs.1)).map fun q => (acc.1.add K (q.1.scale K (BitVec.ofInt w xs.2)), q.2)) acc
+
+/-- A pointer index: its base b plus the sum of its indices (`rest`)
+times their strides ss, plus the constant ck. -/
+def ptrIdxForm (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (ss : List Int) (ck : BitVec w)
+    (b : Nat) (rest : List Nat) (memo : LMemo w) : Option (LForm w × LMemo w) :=
+  match rec memo (rd V b) with
+  | some (fb, m1) => ptrSumForm V K rec rest ss (fb.add K ⟨[], ck⟩, m1)
+  | none => none
+
+/-- The form of a pointer operator node of bit-vector value over its
+arguments ys (`Sem.ptrOp`). -/
+def ptrForm (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (p : PtrOp) (ints : List Int) (ys : List Nat)
+    (memo : LMemo w) : Option (LForm w × LMemo w) :=
+  let ss := ints.take (ints.length - 2)
+  let ck : BitVec w := BitVec.ofInt w (ints.drop (ints.length - 2)).sum
+  match p, ys with
+  | .index, b :: rest | .indexNusw, b :: rest | .indexNuw, b :: rest =>
+    ptrIdxForm V K rec ss ck b rest memo
+  | .offset, zs => ptrSumForm V K rec zs ss (⟨[], ck⟩, memo)
+  | .diff, [y, z] =>
+    match rec memo (rd V y) with
+    | some (fy, m1) => (rec m1 (rd V z)).map fun q => (fy.sub K q.1, q.2)
+    | none => none
+  | .addr, [y] | .toInt, [y] | .fromInt, [y] | .toBits, [y] | .fromBits, [y] => rec memo (rd V y)
+  | _, _ => none
 
 /-- The form of an op node over its arguments ys, `rec` the form of a
 (read) node. -/
@@ -384,6 +434,7 @@ def formOp (rec : LMemo w → Nat → Option (LForm w × LMemo w)) (o : Op) (ys 
     | (k, []) => some (⟨[], k⟩, memo)
     | (k, [y]) => (rec memo y).map fun p => (p.1.scale K k, p.2)
     | _ => none
+  | .ptr p ints, ys => ptrForm V K rec p ints ys memo
   | _, _ => none
 
 /-- The form of node m (read already) at width w (arena-check.py
@@ -573,6 +624,146 @@ theorem bvOp_val (I : Interp) (o : Op) (w : Nat) (ts : List Term)
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := ho
   cases o <;> simp_all [Sem.evalOp]
 
+theorem ptr_val (I : Interp) (p : PtrOp) (ints : List Int) (w : Nat) (ts : List Term) :
+    Arg.bv w (val I (.node (.ptr p ints) (.bv w) ts)) = Sem.ptrOp p ints (.bv w) (ts.map (val I)) := by
+  rw [val_node]
+  simp only [Arg.bv, Arg.as, dite_true]
+  rfl
+
+section
+variable {U : Type} [Inhabited U]
+theorem ptrOp_idx' (p : PtrOp) (hp : p = .index ∨ p = .indexNusw ∨ p = .indexNuw) (ints : List Int) (w : Nat)
+    (b : Arg U) (rest : List (Arg U)) :
+    Sem.ptrOp p ints (.bv w) (b :: rest) = b.bv w + Sem.ptrSum w rest (ints.take (ints.length - 2)) +
+      BitVec.ofInt w (ints.drop (ints.length - 2)).sum := by
+  rcases hp with rfl | rfl | rfl <;> rfl
+theorem ptrOp_offset' (ints : List Int) (w : Nat) (as : List (Arg U)) :
+    Sem.ptrOp .offset ints (.bv w) as = Sem.ptrSum w as (ints.take (ints.length - 2)) +
+      BitVec.ofInt w (ints.drop (ints.length - 2)).sum := rfl
+theorem ptrOp_diff' (ints : List Int) (w : Nat) (x y : Arg U) :
+    Sem.ptrOp .diff ints (.bv w) [x, y] = x.bv w - y.bv w := rfl
+theorem ptrOp_marker' (p : PtrOp) (hp : p = .addr ∨ p = .toInt ∨ p = .fromInt ∨ p = .toBits ∨ p = .fromBits)
+    (ints : List Int) (w : Nat) (x : Arg U) : Sem.ptrOp p ints (.bv w) [x] = x.bv w := by
+  rcases hp with rfl | rfl | rfl | rfl | rfl <;> rfl
+end
+
+/-- The sum of a pointer index's or offset's indices times their strides. -/
+theorem ptrSumForm_ok (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w × LMemo w)}
+    (hrec : ∀ memo y r memo', LMemoOk S w memo → rec memo y = some (r, memo') → LMemoOk S w memo' ∧ FormOk S w y r)
+    (zs : List Nat) (ss : List Int) :
+    ∀ (targs : List Term) (acc res : LForm w × LMemo w),
+      All2 (fun a t => S.term? a = some t) zs targs → LMemoOk S w acc.2 →
+      ptrSumForm V K rec zs ss acc = some res →
+      LMemoOk S w res.2 ∧ ∀ I, res.1.eval S I = acc.1.eval S I + Sem.ptrSum w (targs.map (val I)) ss := by
+  induction zs, ss using ptrPairs.induct with
+  | case1 x y rest s ss ih =>
+    intro targs acc res hargs hm h
+    cases hargs with | cons hx h2 =>
+    cases h2 with | cons hy hrest =>
+    simp only [ptrSumForm, ptrPairs, List.foldlM_cons] at h
+    cases hr : rec acc.2 (rd V x) with
+    | none => simp [hr] at h
+    | some q =>
+    obtain ⟨f, mm⟩ := q
+    simp only [hr, Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+    obtain ⟨hmm, hf⟩ := hrec _ _ _ _ hm hr
+    obtain ⟨-, hv⟩ := arg_form hV hx hf
+    obtain ⟨r1, r2⟩ := ih _ _ res hrest hmm h
+    refine ⟨r1, fun I => ?_⟩
+    rw [r2, LForm.eval_add, LForm.eval_scale, hv I]
+    simp only [List.map_cons, Sem.ptrSum]
+    rw [BitVec.mul_comm]
+    ac_rfl
+  | case2 zs ss hne =>
+    intro targs acc res hargs hm h
+    have hp : ptrPairs zs ss = [] := by
+      unfold ptrPairs; split
+      · next x y rest s ss' =>
+        exact (hne x y rest s ss' rfl rfl).elim
+      · rfl
+    simp only [ptrSumForm, hp, List.foldlM_nil, Option.pure_def, Option.some.injEq] at h
+    subst h
+    refine ⟨hm, fun I => ?_⟩
+    have h0 : Sem.ptrSum w (targs.map (val I)) ss = 0 := by
+      cases hargs with
+      | nil => simp [Sem.ptrSum]
+      | cons hx h2 =>
+        cases h2 with
+        | nil => simp [Sem.ptrSum]
+        | cons hy hrest =>
+          cases ss with
+          | nil => simp [Sem.ptrSum]
+          | cons s ss' => exact (hne _ _ _ s ss' rfl rfl).elim
+    simp [h0]
+
+/-- The form of a pointer operator node is its value. -/
+theorem ptrForm_ok (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w × LMemo w)}
+    (hrec : ∀ memo y r memo', LMemoOk S w memo → rec memo y = some (r, memo') → LMemoOk S w memo' ∧ FormOk S w y r)
+    {m : Nat} {p : PtrOp} {ints : List Int} {ys : List Nat} {targs : List Term} {memo1 mm : LMemo w} {f : LForm w}
+    (he : S.term? m = some (.node (.ptr p ints) (.bv w) targs)) (hargs : All2 (fun a t => S.term? a = some t) ys targs)
+    (hm : LMemoOk S w memo1)
+    (h : ptrForm V K rec p ints ys memo1 = some (f, mm)) : LMemoOk S w mm ∧ FormOk S w m f := by
+  unfold ptrForm at h
+  have hidx : ∀ (b : Nat) (rest : List Nat), ys = b :: rest →
+      (∀ I, Arg.bv w (val I (.node (.ptr p ints) (.bv w) targs)) =
+        Arg.bv w (val I (targs.head!)) + Sem.ptrSum w ((targs.drop 1).map (val I)) (ints.take (ints.length - 2)) +
+          BitVec.ofInt w (ints.drop (ints.length - 2)).sum) →
+      ptrIdxForm V K rec (ints.take (ints.length - 2)) (BitVec.ofInt w (ints.drop (ints.length - 2)).sum) b rest memo1
+        = some (f, mm) → LMemoOk S w mm ∧ FormOk S w m f := by
+    intro b rest hys hval hI
+    rw [hys] at hargs
+    cases hargs with | cons hb hrest =>
+    unfold ptrIdxForm at hI
+    split at hI
+    · next fb m1 hfb =>
+      obtain ⟨hm1, okb⟩ := hrec _ _ _ _ hm hfb
+      obtain ⟨-, vb⟩ := arg_form hV hb okb
+      obtain ⟨r1, r2⟩ := ptrSumForm_ok hV hrec rest _ _ _ (f, mm) hrest hm1 hI
+      refine ⟨r1, _, he, rfl, fun I => ?_⟩
+      rw [r2, LForm.eval_add, vb I, hval I]
+      simp only [LForm.eval, tsum, List.head!, List.drop_one, List.tail_cons]
+      ac_rfl
+    · simp at hI
+  have hmark : ∀ y, ys = [y] → (p = .addr ∨ p = .toInt ∨ p = .fromInt ∨ p = .toBits ∨ p = .fromBits) →
+      rec memo1 (rd V y) = some (f, mm) → LMemoOk S w mm ∧ FormOk S w m f := by
+    intro y hys hp hI
+    rw [hys] at hargs
+    cases hargs with | cons hy hnil =>
+    cases hnil
+    obtain ⟨hm1, ok1⟩ := hrec _ _ _ _ hm hI
+    obtain ⟨-, v1⟩ := arg_form hV hy ok1
+    exact ⟨hm1, _, he, rfl, fun I => by
+      rw [v1, ptr_val, List.map_cons, List.map_nil, ptrOp_marker' _ hp]⟩
+  split at h
+  · exact hidx _ _ rfl (fun I => by cases hargs; rw [ptr_val, List.map_cons, ptrOp_idx' _ (.inl rfl)]; rfl) h
+  · exact hidx _ _ rfl (fun I => by cases hargs; rw [ptr_val, List.map_cons, ptrOp_idx' _ (.inr (.inl rfl))]; rfl) h
+  · exact hidx _ _ rfl (fun I => by cases hargs; rw [ptr_val, List.map_cons, ptrOp_idx' _ (.inr (.inr rfl))]; rfl) h
+  · -- offset
+    obtain ⟨r1, r2⟩ := ptrSumForm_ok hV hrec ys _ _ _ (f, mm) hargs hm h
+    refine ⟨r1, _, he, rfl, fun I => ?_⟩
+    rw [r2, ptr_val, ptrOp_offset']
+    simp only [LForm.eval, tsum]
+    ac_rfl
+  · -- diff
+    next y z =>
+    cases hargs with | cons hy h2 =>
+    cases h2 with | cons hz hnil =>
+    cases hnil
+    split at h
+    · next fy m1 hfy =>
+      obtain ⟨⟨fz, m2⟩, hfz, hq⟩ := Option.map_eq_some_iff.mp h
+      simp only [Prod.mk.injEq] at hq; obtain ⟨rfl, rfl⟩ := hq
+      obtain ⟨hm1, ok1⟩ := hrec _ _ _ _ hm hfy
+      obtain ⟨hm2, ok2⟩ := hrec _ _ _ _ hm1 hfz
+      obtain ⟨-, v1⟩ := arg_form hV hy ok1
+      obtain ⟨-, v2⟩ := arg_form hV hz ok2
+      refine ⟨hm2, _, he, rfl, fun I => ?_⟩
+      rw [LForm.eval_sub, v1, v2, ptr_val, List.map_cons, List.map_cons, List.map_nil, ptrOp_diff']
+    · simp at h
+  all_goals first
+    | exact hmark _ rfl (by simp) h
+    | simp at h
+
 /-- The form of an op node is its value, when its arguments' are. -/
 theorem formOp_ok (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w × LMemo w)}
     (hrec : ∀ memo y r memo', LMemoOk S w memo → rec memo y = some (r, memo') → LMemoOk S w memo' ∧ FormOk S w y r)
@@ -653,6 +844,7 @@ theorem formOp_ok (hV : ViewOk S V) {rec : LMemo w → Nat → Option (LForm w �
       rw [hprod I, hk, LForm.eval_scale, hv I]
       simp [tval_of ht]
     · simp at h
+  · exact ptrForm_ok hV hrec he hargs hm h
   · simp at h
 
 theorem leaf_form {m : Nat} {t : Term} (he : S.term? m = some t) (hs : t.srt = .bv w) :

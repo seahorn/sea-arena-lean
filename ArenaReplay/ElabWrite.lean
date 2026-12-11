@@ -111,6 +111,16 @@ def line (s : St) (el : El) (ids : Ids) (i : Nat) : String :=
     let view := if o.view.isEmpty then "" else s!",\"view\":{viewStr ids o.view}"
     let args := st.args.map Nat.toUInt32
     s!"\{\"t\":\"f\",\"atom\":{jsonStr st.atom},\"args\":{nodes ids args},\"ints\":{ints st.ints}{cls},\"rule\":{jsonStr st.rule}{hints}{view}}"
+  else if o.kind == OK.ack then
+    let st := el.orig[o.src]!
+    let na := st.arrays.size
+    let nr := st.reads.size
+    let nd (k : Nat) : String := toString (nodeId ids o.view[k]!)
+    let arrays := (List.range na).map fun k => nd (1 + k)
+    let reads := (List.range nr).map fun k =>
+      s!"[{nd (1 + na + 3 * k)},{nd (2 + na + 3 * k)},{nd (3 + na + 3 * k)}]"
+    let lemmas := (List.range st.lemmas.size).map fun k => nd (1 + na + 3 * nr + k)
+    s!"\{\"t\":\"ack\",\"a\":{nodeId ids o.a},\"b\":{nodeId ids o.b},\"body\":{nd 0},\"arrays\":[{",".intercalate arrays}],\"reads\":[{",".intercalate reads}],\"lemmas\":[{",".intercalate lemmas}]}"
   else if o.kind == OK.w then
     let st := el.orig[o.src]!
     let rule := if st.rule.isEmpty then "" else s!",\"rule\":{jsonStr st.rule}"

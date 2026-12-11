@@ -133,6 +133,17 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
       | _ => throw (fmt line "w: defs is not a list of [E, x] pairs")
     else
       return .w a b #[(← nodeF f Key.e line "e", ← nodeF f Key.var line "var")]
+  | some "ack" =>
+    let reads ← match f[Key.reads]! with
+      | some (.arr rs) => rs.mapM fun r => match r with
+        | .ints #[x, v, j] =>
+          if x < 0 || v < 0 || j < 0 then throw (rej line "el.node" "ack: a negative node id")
+          else pure (x.toNat, v.toNat, j.toNat)
+        | _ => throw (fmt line "ack: reads is not a list of [S, V, J] triples")
+      | some (.ints #[]) => pure #[]
+      | _ => throw (fmt line "ack: reads is not a list of [S, V, J] triples")
+    return .ack (← nodeF f Key.a line "a") (← nodeF f Key.b line "b") (← nodeF f Key.body line "body")
+      (← nodesF f Key.arrays line "arrays") reads (← nodesF f Key.lemmas line "lemmas")
   | t => throw (fmt line s!"unknown step {repr t}")
 
 /-- An elaborated log, read: its header's input by reference and its

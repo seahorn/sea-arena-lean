@@ -178,6 +178,21 @@ def stepOf (f : Fields) (line : Nat) : R Step := do
         | _ => throw (fmt line "w defs are [E, X] pairs")
     if defs.isEmpty then throw (fmt line "w defs are [E, X] pairs")
     return { kind := .w, line, a, b, defs, rule := (strOf? f Key.rule).getD "" }
+  | some "ack" =>
+    let a ← natOf f Key.a line "a"
+    let b ← natOf f Key.b line "b"
+    let body ← natOf f Key.body line "body"
+    let arrays ← idsOf f Key.arrays line "arrays"
+    let lemmas ← idsOf f Key.lemmas line "lemmas"
+    let reads ← match f[Key.reads]! with
+      | some (.arr rs) => rs.mapM fun r => match r with
+        | .ints #[x, v, j] =>
+          if x < 0 || v < 0 || j < 0 then throw (fmt line "ack reads are [S, V, J] triples of node ids")
+          else pure (x.toNat, v.toNat, j.toNat)
+        | _ => throw (fmt line "ack reads are [S, V, J] triples")
+      | some (.ints #[]) => pure #[]
+      | _ => throw (fmt line "ack reads is a list")
+    return { kind := .ack, line, a, b, body, arrays, reads, lemmas, rule := (strOf? f Key.rule).getD "" }
   | some "f" =>
     let id ← natOf f Key.id line "id"
     let atom := (strOf? f Key.atom).getD ""

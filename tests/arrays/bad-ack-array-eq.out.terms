@@ -1,0 +1,9 @@
+sea-terms 2 bv arrays
+0 atom array<bv8,bv8> "m"
+2 atom array<bv8,bv8> "n"
+4 = bool 0 2
+7 atom bv8 "v0"
+1 atom bv8 "i"
+8 = bool 7 1
+9 and bool 4 8
+assert 9

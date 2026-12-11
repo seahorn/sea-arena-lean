@@ -25,7 +25,8 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
 | `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
-| `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound`; the theorem `check_sound` |
+| `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound` |
+| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide`, `linDecide_sound`; the theorem `check_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
@@ -44,9 +45,16 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool)
     (log : Array (Nat × EStep)) (r : Result) (h : check P F byRef log = .ok r)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
+`ClaimUpTo2 tin tout X Y` (`Sem/Denote.lean`) is the claim of a log with
+drops and ack steps, exists Y . output <=> exists X . input: under every
+interpretation I, the output holds under an interpretation that agrees
+with I outside Y iff the input holds under one that agrees with I outside
+X. `r.hiddenOut` is the list of the ack steps' cell values (empty
+without ack steps); with Y empty the claim is `ClaimUpTo tin tout X`
+(`claimUpTo_of_claimUpTo2`; `check_sound_upTo` states it).
 `ClaimUpTo tin tout X` (`Sem/Denote.lean`) is the claim of a log with
 drops, output <=> exists X . input: under every interpretation I, the
 output holds iff the input holds under an interpretation that agrees
@@ -56,8 +64,8 @@ functions).
 empty for a log without `w` steps, and `ClaimUpTo tin tout []` is `Claim
 tin tout` (`claim_of_claimUpTo`; `check_sound_claim` states it).
 `check_sound` is `check_sound_of` (`V/Sound.lean`, with the soundness of
-the w step's check, `DropSound`, as a hypothesis) applied to
-`drop_sound`.
+the w step's check, `DropSound`, and of the ack step's check, `AckSound`,
+as hypotheses) applied to `drop_sound` and `ack_sound`.
 
 `F` is the claim's two term files as `Terms.read` reads them (node lines
 as d steps, asserted roots), `ofFile` the trusted conversion to terms,
@@ -694,6 +702,54 @@ output root is part of the proof of the printed claim. With no hidden
 atom (`hiddenOk` by `qx.all isEmpty`) the owner map is empty and the
 claim is `Claim`.
 
+## Ackermann (`V/Ack.lean`, `ack_sound : DecideSound dec → AckSound dec`)
+
+An ack step (`EStep.ack a b body arrays reads lemmas`, docs/Format.md
+section 2, `ack`) states the weak fact a -> b hiding the arrays M on the
+input side and the cell values V on the output side (`WeakN2`, `Weak2`:
+a implies b under some cell values, and b implies a under some arrays,
+each agreeing with I elsewhere). `ackCheck` is split into recursive
+parts with one lemma each: `ackReads` (the read table R and the cells,
+`ReadsInv`: one cell per value, every entry a `select` of a listed array
+at a J the cell's J is one with, every cell the value of an entry at its
+J), the walk `ackWalk` from (a, body) and from each read to its value
+(`WClosed`: every pair of the visited set is a read and its value with
+(index, J) visited, or one operator and sort over visited arguments and
+no atom of M or V on the input side), `ackTop` (b is and(body, lemmas)),
+`ackLemmas` (`LemmaOk`: each lemma not(E) or F, E => F, E over the J of
+two distinct cells of one array, F their values equal) and `ackPairs`
+(every other pair of cells of one array decided distinct). The index
+decision `dec` is a parameter with the contract `DecideSound`: some true
+only for nodes of one value under every interpretation, some false only
+for nodes of two values under every one. `Procs.vcheck` uses
+`linDecide` (the difference's linear form `fdiff`: zero, or a constant
+with a one in the low t bits), proved by `linDecide_sound`.
+
+`arel_closed`: every pair (u, v) of a closed set relates u's value under
+the input-side atoms to v's under the output-side atoms, by strong
+induction on the size of u's term, given the read case. Input to output
+(`fwd_rel`): set each cell value to the value of the read of its cell of
+least term size (`fwdAtoms`). A read's value is M at its index; the index
+is related to its J (a smaller term), the J is one with the cell's J
+(`sameIdx_val`), and so is the least read's J, whose index is smaller
+still; so the read and the cell's value agree. The lemmas hold under the
+cell values: two cells of one array with equal J have values M(J), equal.
+Output to input (`bwd_rel`): set each listed array to map the J value of
+each of its cells to the cell's value (`bwdAtoms`, a choice among the
+cells with that J value), else as before. A read's index is related to
+its J, so the array returns the value of some cell of its array with that
+J value; that cell is the read's own cell or another one with equal J,
+whose values are equal by its lemma (holding in b) or impossible by a
+distinct decision (`cells_agree`).
+
+At q, the roots' facts carry the hidden atoms of both sides
+(`Fact.weak a b X Y`, `CS.qh`); `hiddenOutOk` requires the output-side
+atoms of each root to be its own (`owners`, `rootsOwn` on the swapped
+pairs) and to occur in no input root (`noOccList`); `roots_claim2`
+composes the roots into `ClaimW2` and `claimUpTo2_of_claimW2` turns it
+into the trusted `ClaimUpTo2`, with the output roots free of the
+input-side atoms and the input roots free of the output-side ones.
+
 ## The fallback (M5)
 
 Every class procedure is incomplete by design (it decides what the
@@ -1262,8 +1318,8 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
     TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
 ```
 
-The claim of `check_sound` (`Claim` when no atom is hidden,
-`checkD_sound_claim`), for any list of arena steps (the reader
+The claim of `check_sound` without ack steps, which the direct path
+refuses (`Claim` when no atom is hidden, `checkD_sound_claim`), for any list of arena steps (the reader
 `JsonLog.stepOf` is not trusted). `checkD_sound_vcheckWith` is the
 executable's instance (`Procs.vcheckWith`, any SAT oracle): no
 hypothesis, whether the cycle check runs or not. The invariant `DInv`:
@@ -1361,7 +1417,7 @@ hypothesis for any other `Procs` (a class added later, or a test's).
 
 Trusted:
 
-- the statement: `Sem` (terms, `denote`, `Claim`, `ClaimUpTo`, `TermFile.wf`),
+- the statement: `Sem` (terms, `denote`, `Claim`, `ClaimUpTo`, `ClaimUpTo2`, `TermFile.wf`),
   `ofFile`, and the reader `Terms.read` that produces `F` (M4 work);
 - Lean's kernel and the standard axioms;
 - the compiler: `sea-arena-vcheck` runs the compiled code of `V.check`

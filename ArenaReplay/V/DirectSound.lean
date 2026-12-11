@@ -34,7 +34,7 @@ abbrev Low (S : Store) : Prop := ∀ (n : Nat) (e : Node), S[n]? = some e → �
 def FactLow : Fact → Prop
   | .eq a b => a < VBASE ∧ b < VBASE
   | .atom _ args _ => ∀ x ∈ args.toList, x < VBASE
-  | .weak a b _ => a < VBASE ∧ b < VBASE
+  | .weak a b _ _ => a < VBASE ∧ b < VBASE
 
 /-- S' keeps the log nodes of S (version nodes may be replaced). -/
 def SubO (S S' : Store) : Prop := ∀ n e, n < VBASE → S[n]? = some e → S'[n]? = some e
@@ -233,6 +233,11 @@ theorem WeakN.ins_ne {S : Store} {h : Nat} {e : Node} {a b : Nat} {X : List Sym}
   obtain ⟨ta, tb, h1, h2, e'⟩ := hab
   exact ⟨ta, tb, by rw [term?_ins_ne ha]; exact h1, by rw [term?_ins_ne hb]; exact h2, e'⟩
 
+theorem WeakN2.ins_ne {S : Store} {h : Nat} {e : Node} {a b : Nat} {X Y : List Sym} (ha : a ≠ h) (hb : b ≠ h)
+    (hab : WeakN2 S a b X Y) : WeakN2 (S.insert h e) a b X Y := by
+  obtain ⟨ta, tb, h1, h2, e'⟩ := hab
+  exact ⟨ta, tb, by rw [term?_ins_ne ha]; exact h1, by rw [term?_ins_ne hb]; exact h2, e'⟩
+
 theorem setNode_eq {S S' : Store} {id : Nat} {o : Op} {s : Srt} {args : Array Nat} {line : Nat}
     (h : setNode S id o s args line = .ok S') :
     ∃ ts, termsOf S args.toList = some ts ∧ opOk o s (ts.map Term.srt) = true ∧
@@ -318,7 +323,7 @@ theorem DS.patchOne_ok {c c' : DS} (hc : DInv c) {a b line u : Nat} (hab : EqN c
     have hfo := hc.facts i f hf
     cases f with
     | eq x y => exact EqN.ins_ne (hne x hfl.1) (hne y hfl.2) hfo
-    | weak x y X => exact WeakN.ins_ne (hne x hfl.1) (hne y hfl.2) hfo
+    | weak x y X Y => exact WeakN2.ins_ne (hne x hfl.1) (hne y hfl.2) hfo
     | atom k args ints =>
       obtain ⟨ts', h1, h2⟩ := hfo
       exact ⟨ts', by rw [termsOf_ins_ne _ (fun x hx => hne x (hfl x hx))]; exact h1, h2⟩
@@ -556,7 +561,7 @@ theorem DS.classE_ok {P : Procs} (hP : P.Sound) {c : DS} (hc : DInv c) {s : Step
       · simp at h
       next hok =>
       simp only [Except.ok.injEq] at h; subst h
-      exact ⟨hP.2.2.2.2.2.2.2.2 inp hc.store hc.facts hc.view hh' hsd (by simpa using hok), hm0⟩
+      exact ⟨hP.2.2.2.2.2.2.2.2.1 inp hc.store hc.facts hc.view hh' hsd (by simpa using hok), hm0⟩
 
 theorem DS.addEq_ok {c : DS} (hc : DInv c) {s : Step} {memo : Memo} {cname : String} {unch : Bool}
     (hab : EqN c.store s.a s.b) (hl : s.a < VBASE ∧ s.b < VBASE) (hm : MemoOk c.store memo) :
@@ -832,6 +837,7 @@ theorem dstep_ok {P : Procs} (hP : P.Sound) {c c' : DS} (hc : DInv c) {s : Step}
   · exact c.dX_ok hc h
   · exact c.dQ_ok hc h
   · exact c.dW_ok hc h
+  · simp at h
 
 theorem dsteps_ok {P : Procs} (hP : P.Sound) :
     ∀ {c c' : DS} {l : List Step}, DInv c → dsteps P c l = .ok c' → DInv c' ∧ SubO c.store c'.store

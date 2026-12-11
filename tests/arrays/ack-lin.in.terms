@@ -1,0 +1,15 @@
+sea-terms 2 bv arrays
+0 atom array<bv8,bv8> "m"
+1 atom bv8 "i"
+2 num bv8 1
+3 num bv8 2
+4 bvadd bv8 1 2
+5 bvadd bv8 1 3
+6 bvadd bv8 2 1
+7 select bv8 0 4
+8 select bv8 0 5
+9 select bv8 0 6
+10 bvult bool 7 8
+11 bvult bool 8 9
+12 and bool 10 11
+assert 12

@@ -316,9 +316,13 @@ def main (argv : List String) : IO UInt32 := do
       -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
       let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other" | .array i e => s!"array<bv{i},bv{e}>"
       let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
-      let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
+      let hidO := ((res.hiddenOut.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
+      -- with ack steps: exists hidden-out . output <=> exists hidden . input (ClaimUpTo2)
+      let rel := if !res.hiddenOut.isEmpty then s!"exists hidden-out . {o} is equivalent to exists hidden . {i}"
+        else if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
         else s!"{o} is equivalent to exists hidden . {i}"
-      if !res.hidden.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
+      if !res.hidden.isEmpty || !res.hiddenOut.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
+      if !res.hiddenOut.isEmpty then IO.println s!"hidden-out: {" ".intercalate hidO.toList}"
       if st.unchecked.isEmpty then
         IO.println s!"claim: {rel} (V.check_sound_vcheckWith: every step checked, no hypothesis)"
         IO.println "verdict: checked"

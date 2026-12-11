@@ -35,6 +35,10 @@ def v : UInt8 := 6
 /-- a drop (w): `a` -> `b`, `view` the definitions and atoms (E, x)
 alternating (node refs); states the weak fact. -/
 def w : UInt8 := 7
+/-- the Ackermann reduction (ack): `a` -> `b`, `view` the node refs of
+body, the arrays, the reads (S, V, J) and the lemmas, in that order;
+states the weak fact. -/
+def ack : UInt8 := 8
 end OK
 
 /-- One step of the elaborated log (before ids are assigned).
@@ -779,7 +783,7 @@ def mapHints (el : El) (hs : Array Nat) : Array UInt32 := hs.map fun h => el.fac
 def step (p : St × El) (st : Step) : R (St × El) := do
   let (s, el) := p
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w || st.kind == Kind.ack then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -849,6 +853,19 @@ def step (p : St × El) (st : Step) : R (St × El) := do
     let el := { el with orig := el.orig.push st }
     let (i, el) := el.push { kind := OK.w, a := ha, b := hb, view := dv, src }
     return (s', { el with weak := el.weak.push (st.a.toUInt32, st.b.toUInt32, fa, i, fb) })
+  | .ack =>
+    let s' ← s.doAck st
+    let mut refsN : Array Nat := #[st.body] ++ st.arrays
+    for (x, v, j) in st.reads do refsN := ((refsN.push x).push v).push j
+    refsN := refsN ++ st.lemmas
+    let (memo, el) := deep s el ((#[st.a, st.b] ++ refsN).map Nat.toUInt32)
+    let (ha, fa) := memo.get! st.a.toUInt32
+    let (hb, fb) := memo.get! st.b.toUInt32
+    let dv := refsN.map fun n => (memo.getD n.toUInt32 (n.toUInt32, REFL)).1
+    let src := el.orig.size
+    let el := { el with orig := el.orig.push st }
+    let (i, el) := el.push { kind := OK.ack, a := ha, b := hb, view := dv, src }
+    return (s', { el with weak := el.weak.push (st.a.toUInt32, st.b.toUInt32, fa, i, fb) })
   | .q =>
     let s ← s.doQ st
     let outs := st.outs.map Nat.toUInt32
@@ -911,7 +928,7 @@ def trim (s : St) (el : El) : ByteArray := Id.run do
       deps := deps.push (nodeDep o.a)
       for j in [0:arityOf s o.a] do deps := deps.push (nodeDep el.verArgs[(vb + j.toUInt32).toNat]!)
       deps := deps ++ o.refs
-    else if o.kind == OK.w then
+    else if o.kind == OK.w || o.kind == OK.ack then
       deps := (deps.push (nodeDep o.a)).push (nodeDep o.b)
       for x in o.view do deps := deps.push (nodeDep x)
     else if o.kind == OK.q then

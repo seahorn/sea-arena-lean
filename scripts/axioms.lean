@@ -6,6 +6,9 @@ Lean's standard axioms, no `sorryAx`, no `Lean.ofReduceBool`. -/
 import ArenaReplay
 #print axioms ArenaReplay.V.check_sound
 #print axioms ArenaReplay.V.check_sound_none
+#print axioms ArenaReplay.V.check_sound_upTo
+#print axioms ArenaReplay.V.ack_sound
+#print axioms ArenaReplay.V.linDecide_sound
 #print axioms ArenaReplay.V.SmtLib.bvOp_div
 #print axioms ArenaReplay.V.check_sound_checked
 #print axioms ArenaReplay.V.ac_sound
@@ -73,6 +76,7 @@ import ArenaReplay
 #print axioms ArenaReplay.V.claimUpTo_of_claimW
 #print axioms ArenaReplay.V.claim_of_claimUpTo
 #print axioms ArenaReplay.V.unsat_of_claimUpTo
+#print axioms ArenaReplay.V.unsat_of_claimUpTo2
 #print axioms ArenaReplay.V.checkD_sound_claim
 #print axioms ArenaReplay.V.DS.dW_ok
 #print axioms ArenaReplay.V.DS.qPath_ok

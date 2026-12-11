@@ -68,6 +68,8 @@ structure WEdge where
   b : UInt32
   xs : Array UInt32
   es : Array UInt32
+  /-- ack steps: the cell values, hidden on the output side -/
+  ys : Array UInt32 := #[]
   deriving Inhabited
 
 structure St where
@@ -151,6 +153,10 @@ structure St where
   weak : Array WEdge := #[]
   /-- at q with drops: the hidden atoms (text id, sort), sorted -/
   hidden : Option (Array (UInt32 × UInt32)) := none
+  /-- at q with ack steps: the output-side hidden atoms (the cell values) -/
+  hiddenOut : Option (Array (UInt32 × UInt32)) := none
+  /-- ack steps: steps, cells, pairs of cells, lemmas -/
+  ackStats : Nat × Nat × Nat × Nat := (0, 0, 0, 0)
   -- the step being checked, for error messages
   curLine : Nat := 0
   curName : String := ""

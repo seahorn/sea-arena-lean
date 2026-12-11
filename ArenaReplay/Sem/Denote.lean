@@ -294,4 +294,16 @@ def ClaimUpTo (input output : TermFile) (X : List (String × Srt)) : Prop :=
   ∀ I : Interp, meaning I output = true ↔ ∃ atom : String → (s : Srt) → s.Val I.U,
     (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ meaning { I with atom := atom } input = true
 
+/-- The claim of a certificate with hidden atoms on both sides (the `ack`
+step, docs/Format.md): exists Y . output <=> exists X . input. Under
+every interpretation I, the output holds under some interpretation that
+agrees with I outside Y iff the input holds under some interpretation that
+agrees with I outside X. With Y empty it is `ClaimUpTo`
+(`V.claimUpTo_of_claimUpTo2`). -/
+def ClaimUpTo2 (input output : TermFile) (X Y : List (String × Srt)) : Prop :=
+  ∀ I : Interp, (∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ Y → atom n s = I.atom n s) ∧ meaning { I with atom := atom } output = true) ↔
+    ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ meaning { I with atom := atom } input = true
+
 end ArenaReplay.Sem

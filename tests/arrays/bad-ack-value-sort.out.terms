@@ -1,0 +1,6 @@
+sea-terms 2 bv arrays
+12 atom bv8 "v2"
+1 atom bv8 "i"
+15 = bool 12 1
+16 and bool 15 15
+assert 16

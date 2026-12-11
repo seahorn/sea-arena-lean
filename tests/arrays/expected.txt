@@ -1,3 +1,17 @@
+ack-lin: elaborated | checked
+ack-ok: elaborated | checked
+ack-two-roots: elaborated | checked
+bad-ack-array-eq: ack.occurs 12 | -
+bad-ack-cell-in-other-input: q.hidden 9 | -
+bad-ack-cell-in-two-roots: q.hidden 14 | -
+bad-ack-e-after: w.phase 33 | -
+bad-ack-lemma: ack.lemma 34 | -
+bad-ack-missing-lemma: elaborated | ack.pair 28
+bad-ack-not-fresh: ack.occurs 30 | -
+bad-ack-share: elaborated | ack.pair 23
+bad-ack-unreplaced: ack.occurs 23 | -
+bad-ack-used: ack.used 32 | -
+bad-ack-value-sort: ack.def 17 | -
 bad-ext-atoms: elaborated | e.class 7
 bad-ext-const: elaborated | e.class 10
 bad-ext-eq-false: elaborated | e.class 9
@@ -33,6 +47,14 @@ class-noext: e.rule-unknown 9 | -
 const-eq: elaborated | checked
 consteq-true: elaborated | e.class 8
 direct-ptr-skip: - | log.layer -
+el-ack-cell-in-other-input: - | q.hidden 9
+el-ack-cell-in-two-roots: - | q.hidden 14
+el-ack-noarray: - | ack.def 31
+el-ack-nolemma: - | ack.pair 31
+el-ack-notfresh: - | ack.shape 31
+el-ack-share: - | ack.pair 31
+el-ack-unreplaced: - | ack.shape 31
+el-ack-wronglemma: - | ack.pair 31
 el-hit-badsort: - | d.sort 6
 el-hit-nolayer: - | d.sort 2
 el-hit-wrongidx: - | e.class 9

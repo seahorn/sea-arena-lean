@@ -1,0 +1,7 @@
+sea-terms 2 bv arrays
+10 atom bv8 "v0"
+1 atom bv8 "i"
+11 = bool 10 1
+13 bvult bool 10 1
+assert 11
+assert 13

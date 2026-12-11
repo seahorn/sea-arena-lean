@@ -14,6 +14,16 @@
   The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
   refuse logs with either layer (`log.layer`); they go through the
   elaborator and `sea-arena-vcheck`.
+- The ack step (the Ackermann reduction of base arrays, sea-mlir
+  `--simplify-ackermann`): `sea-arena-elab` checks it as sea-mlir's
+  `arena-check.py` does and writes it to the elaborated log;
+  `sea-arena-vcheck` checks it (`ackCheck`, index pairs decided by linear
+  forms, `linDecide`) and proves it (`ack_sound`). The theorem's claim is
+  now `ClaimUpTo2 tin tout r.hidden r.hiddenOut`: exists hidden-out .
+  output <=> exists hidden . input, the cell values hidden on the output
+  side (`hidden-out:`); `check_sound_upTo` gives `ClaimUpTo` without ack
+  steps. `check_sound` moved from `V/Drop.lean` to `V/Ack.lean`. The
+  direct path refuses the step (`log.layer`).
 - Array extensionality in the fallback: an equality of arrays is read
   through a read at a fresh index (`extC`); `formula_sound` covers it.
 - Class `array` of e steps, decided by the fallback: sea-mlir's array

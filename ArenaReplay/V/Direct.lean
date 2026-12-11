@@ -518,6 +518,7 @@ def dstep (P : Procs) (c : DS) (s : Step) : R DS :=
   | .x => c.dX s
   | .q => c.dQ s
   | .w => c.dW s
+  | .ack => .error (frej s.line "log.layer" "an ack step (the layer arrays): the direct path reads the layer bv only")
 
 def dsteps (P : Procs) (c : DS) : List Step → R DS
   | [] => .ok c

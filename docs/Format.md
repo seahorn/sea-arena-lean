@@ -336,6 +336,7 @@ log (section 3); `sea-arena-replay` replays it directly.
 | `x` | `id` | `into` |
 | `f` | `id atom args ints rule hints class` (must be `lin`) | `rid bind adv assume oblige` |
 | `w` | `a b` and either `e var` or `defs` | `rule` |
+| `ack` | `a b body arrays reads lemmas` (layer `arrays`) | `rule` |
 | `q` | `in out` | `assume oblige` |
 
 `args`, `hints`, `in`, `out` and `bind` are lists of natural numbers;
@@ -443,6 +444,37 @@ model extension sets each `var` to the value of its t).
 - Effect: a weak edge class(a) -> class(b) labelled with the symbol of
   `var`; no union, no patch.
 
+`ack`: the Ackermann reduction of base arrays (layer `arrays`; sea-mlir
+docs/design/ArrayAckermann.md). It states no equality and has no fact
+id. `arrays` lists array atom nodes M; `reads` lists triples `[S, V, J]`:
+S a node `select(M, i)` of a listed array, V an atom of the cell sort, J
+a node of the index sort; `lemmas` lists Boolean nodes. body is a with
+every listed read S replaced by its V (J is i with the reads below it
+replaced), and b is `and(body, lemmas...)`, or body itself without
+lemmas. Reads with one V are one cell. The output then holds b where the
+input held a: the arrays are hidden on the input side, the cell values on
+the output side.
+
+- Final phase only, as `w` (`w.phase`); without the layer `arrays` the
+  step is `ack.layer`.
+- Checks: every array an array atom, listed once; every read a `select`
+  of a listed array, V an atom of the cell sort, J of the index sort, a
+  read listed once, a cell of one array (`ack.def`); two reads of one cell
+  have J decided equal (`ack.pair`); body is a with the reads replaced: a
+  parallel walk that fails on an array atom outside a listed read or a
+  cell value on the input side (`ack.shape`, `ack.occurs`); b is
+  `and(body, lemmas)` (`ack.shape`); every lemma is `not(E) or F` or
+  `E => F`, E `= p q` or `ptr-eq p q` with p, q the J of two distinct
+  cells of one array (the same node or decided equal), F `= V_c V_d`
+  (`ack.lemma`); every other pair of cells of one array has J decided
+  distinct (`ack.pair`); a has no users (`ack.used`).
+- Index decisions: by linear forms (`lin`, pointer index operators read
+  by their definitions): equal when J_c - J_d is 0, distinct when its
+  constant has a one in the low t bits, t the least trailing-zero count of
+  its coefficients.
+- Effect: a weak edge a -> b hiding the arrays on the input side and the
+  cell values on the output side.
+
 `q`: the claim; the last step.
 
 - Checks: `in` and `out` of one length, every input root defined
@@ -461,6 +493,13 @@ model extension sets each `var` to the value of its t).
   that satisfies the output agrees, outside the hidden atoms, with one
   that satisfies the input (output <=> exists hidden . input). The tools
   print the hidden atoms as `hidden: name:sort ...`.
+- With `ack` steps, the cell values Y_i of root i's walk are hidden on
+  the output side: the Y_i are pairwise disjoint, no symbol of Y_i occurs
+  in another root's output, and none occurs in an input root
+  (`q.hidden`). The claim: under every interpretation, the output holds
+  for some cell values iff the input holds for some arrays (exists
+  hidden-out . output <=> exists hidden . input). The tools print the
+  cell values as `hidden-out: name:sort ...`.
 - The claim of the log: the input term file is equivalent to the output
   term file (section 1, "Semantics"), where the input file's roots are,
   in order and as trees, the `d` structure of the roots `in`, and the
@@ -596,6 +635,7 @@ before the step:
 - `q`: each output root is its input root or reached from it through
   forward edges and the weak edges of `w` steps (a weak edge leaves a
   node the forward edges reach; `fast.q` otherwise);
+- an `ack` step: `log.layer` (the elaborated path checks it);
 - a `w` step: checked by the certified checker's walk over the current
   structure (section 3, "Drops"): the kinds are `w.def`,
   `w.occurs` and `w.walk` (where the arena checkers distinguish
@@ -655,6 +695,7 @@ cites only earlier facts and names only earlier nodes.
 | `e` | `a b class`, optional `rule rid adv hints view` | a and b have one sort; the class is one of "Classes"; each view entry is proved; the class decides a = b over the view | fact `a = b` |
 | `f` | `atom args ints class`, optional `rule hints view` | the class is `lin`; the atom and its nodes and integers as in the arena log; the arguments are bit-vectors of one width; the class decides the atom over the view | the atom |
 | `w` | `a b e var`, or `a b defs` with `defs` a list of `[e, var]`; optional `rule` | below ("Drops") | a weak fact a -> b hiding the atoms |
+| `ack` | `a b body arrays reads lemmas` | as the arena `ack` step (section 2) on the `d` / `v` structure | a weak fact a -> b hiding the arrays (input side) and the cell values (output side) |
 | `q` | `in out by` | `in[i]` and `out[i]` have one sort; `by[i]` proves `in[i] = out[i]`, or is a weak fact from `in[i]` to `out[i]`; the binding ("The binding"); with weak facts the checks of "Drops" | the claim |
 
 The head of a node is its operator, its sort and its parameters: an
@@ -700,8 +741,17 @@ hidden atom occurs in an output root (`q.hidden`). The claim is then
 the one of a log with drops (section 2, `q`). The elaborated log has no
 premises.
 
+An `ack` fact is a weak fact with hidden atoms on both sides; at `q` the
+output-side atoms of each root are disjoint from the other roots' and
+occur in no other output root and no input root (`q.hidden`), and the
+claim is exists hidden-out . output <=> exists hidden . input.
+`sea-arena-vcheck` checks an `ack` step with the kinds `ack.def`,
+`ack.shape` (the walk: an array outside a listed read, a cell value on
+the input side, or body not a with the reads replaced), `ack.lemma` and
+`ack.pair`; the index decision is lin's (section 2, `ack`).
+
 `sea-arena-vcheck` does not check the final phase (`w.phase`), that a
-has no users (`w.used`) or that one weak edge leaves a class: the arena
+has no users (`w.used`, `ack.used`) or that one weak edge leaves a class: the arena
 checkers (`sea-arena-replay`, `sea-arena-elab`) check them, and the
 proof of the claim does not need them.
 
@@ -713,7 +763,7 @@ for), `el.refl` (-1 cited for two different nodes), `el.cong` (a `c` or
 chain that is empty or does not lead from a to b), `el.view`, `el.sort`,
 `el.class`, `el.cycle`, the classes' kinds (`e.eval`, ...), `e.class` (sea-arena-vcheck), `q.shape`,
 `q.bind-in`, `q.bind-out`, `q.hidden`, `w.def`, `w.occurs`, `w.walk`, `log.format`, `log.order`, `log.input-hash`,
-`terms.format`, and the kinds of the `d` checks.
+`terms.format`, `ack.def`, `ack.shape`, `ack.lemma`, `ack.pair`, and the kinds of the `d` checks.
 
 ### Sorts
 

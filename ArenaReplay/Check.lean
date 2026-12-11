@@ -431,7 +431,7 @@ def addFact (s : St) (st : Step) : R St := do
 
 /-- After the first w step only d, w and x steps may follow, then q. -/
 def phase (s : St) : R Unit := do
-  if !s.weak.isEmpty then throw (s.fail "w.phase" "a step after a w step (drops are the final phase)")
+  if !s.weak.isEmpty then throw (s.fail "w.phase" "a step after a w or ack step (the final phase)")
 
 def doE (s : St) (st : Step) : R St := do
   s.phase
@@ -628,6 +628,124 @@ def doW (s : St) (st : Step) : R St := do
   return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32,
                                         xs := st.defs.map (·.2.toUInt32), es := st.defs.map (·.1.toUInt32) } }
 
+/-- The Ackermann reduction of base arrays (docs/Format.md, the `ack`
+step; arena-check.py `do_ack`, arena_arrays.py `check_ack`): the arrays M
+occur in a only as the array of the listed reads S; body is a with each S
+replaced by its cell value V, J is S's index with the reads below
+replaced; b is and(body, lemmas) (body without lemmas); each lemma
+not(E) or F (or E => F), F an equation of the values of two cells of one
+array, E an equation (or ptr-eq) of their indices (up to the classes); no
+V in a, no M in b; a without users; one weak edge out of a class. M0
+does not decide index pairs (reads sharing a cell, pairs of cells
+without a lemma): `sea-arena-vcheck` does, by linear forms. -/
+def doAck (s : St) (st : Step) : R St := do
+  if !s.arrays then throw (s.fail "ack.layer" "an ack step in a log without the layer arrays")
+  let a := st.a
+  let b := st.b
+  if s.weak.any (fun w => s.find w.a == s.find a.toUInt32) then
+    throw (s.fail "ack.shape" s!"a second weak step out of the class of node {a}")
+  let mut nodes : Array Nat := #[a, b, st.body] ++ st.arrays ++ st.lemmas
+  for (x, v, j) in st.reads do nodes := ((nodes.push x).push v).push j
+  for n in nodes do s.live n "ack.shape" "node"
+  -- the arrays: atoms of an array sort, listed once
+  let mut arrs : Std.HashMap (UInt32 × UInt32) UInt32 := {}
+  for m in st.arrays do
+    if s.op[m]! != Op.atom || !isArr s.sort[m]! then throw (s.fail "ack.def" s!"node {m} is not an array atom")
+    if arrs.contains (s.atomSym m) then throw (s.fail "ack.def" s!"array {m} is listed twice")
+    arrs := arrs.insert (s.atomSym m) s.sort[m]!
+  -- the reads and their cells (by the value's symbol)
+  let mut sel : Std.HashMap Nat ((UInt32 × UInt32) × Nat) := {}
+  let mut cells : Std.HashMap (UInt32 × UInt32) ((UInt32 × UInt32) × Nat × Nat) := {}
+  let mut cellOrder : Array (UInt32 × UInt32) := #[]
+  for (x, v, j) in st.reads do
+    let ca := s.curArgs x
+    if s.op[x]! != Op.select || ca.size != 2 || s.op[ca[0]!]! != Op.atom || !arrs.contains (s.atomSym ca[0]!) then
+      throw (s.fail "ack.def" s!"node {x} is not a read of a listed array")
+    if sel.contains x then throw (s.fail "ack.def" s!"read {x} is listed twice")
+    let ah := s.atomSym ca[0]!
+    let srt := arrs[ah]!
+    if s.op[v]! != Op.atom || s.sort[v]! != arrElem srt then
+      throw (s.fail "ack.def" s!"the value {v} is not an atom of the cell sort")
+    if s.sort[j]! != arrIdx srt then
+      throw (s.fail "ack.def" s!"the index {j} is not of the array's index sort")
+    let vh := s.atomSym v
+    match cells[vh]? with
+    | some (ca', _, _) =>
+      if ca' != ah then throw (s.fail "ack.def" s!"the value {v} is a cell of two arrays")
+    | none =>
+      cells := cells.insert vh (ah, j, v)
+      cellOrder := cellOrder.push vh
+    sel := sel.insert x (vh, j)
+  -- body = a with each read replaced by its value; J = its index with the
+  -- reads below replaced
+  let mut seen : Std.HashSet (Nat × Nat) := {}
+  let mut stack : Array (Nat × Nat) := #[(a, st.body)]
+  for (x, _, j) in st.reads do stack := stack.push ((s.curArgs x)[1]!, j)
+  while h : stack.size > 0 do
+    let (u, v) := stack[stack.size - 1]
+    stack := stack.pop
+    if seen.contains (u, v) then continue
+    seen := seen.insert (u, v)
+    if let some (vh, _) := sel[u]? then
+      if s.op[v]! != Op.atom || s.atomSym v != vh then
+        throw (s.fail "ack.shape" s!"read {u} is not replaced by its value")
+      continue
+    if s.op[u]! == Op.atom && arrs.contains (s.atomSym u) then
+      throw (s.fail "ack.occurs" s!"array {u} occurs outside a listed read")
+    let cu := s.curArgs u
+    let cv := s.curArgs v
+    let su := s.sort[u]!
+    let sv := s.sort[v]!
+    if sigOp s.op[u]! != sigOp s.op[v]! || s.p1[u]! != s.p1[v]! || s.p2[u]! != s.p2[v]! ||
+        (known su && known sv && su != sv) || cu.size != cv.size then
+      throw (s.fail "ack.shape" s!"node {v} is not node {u} with the reads replaced")
+    stack := stack ++ cu.zip cv
+  if st.lemmas.isEmpty then
+    if b != st.body then throw (s.fail "ack.shape" "b is not the body (no lemmas)")
+  else if s.op[b]! != Op.and || s.curArgs b != #[st.body] ++ st.lemmas then
+    throw (s.fail "ack.shape" "b is not and(body, lemmas)")
+  let aSyms := s.symbols #[a] true
+  if cellOrder.any aSyms.contains then throw (s.fail "ack.occurs" "a cell value occurs in a (not fresh)")
+  let bSyms := s.symbols #[b] true
+  if arrs.toList.any (fun (m, _) => bSyms.contains m) then throw (s.fail "ack.occurs" "a reduced array occurs in b")
+  -- the lemmas: one per covered pair of cells
+  let isEqOp (n : Nat) : Bool :=
+    s.op[n]! == Op.eq || (s.ptr && s.op[n]! == Op.opaque_ && s.names[(s.p1[n]!).toNat]! == "ptr-eq")
+  let mut covered : Std.HashSet ((UInt32 × UInt32) × (UInt32 × UInt32)) := {}
+  for n in st.lemmas do
+    let cn := s.curArgs n
+    let ef : Option (Nat × Nat) :=
+      if s.op[n]! == Op.or && cn.size == 2 && s.op[cn[0]!]! == Op.not then some ((s.curArgs cn[0]!)[0]!, cn[1]!)
+      else if s.op[n]! == Op.implies && cn.size == 2 then some (cn[0]!, cn[1]!)
+      else none
+    let bad := s.fail "ack.lemma" s!"lemma {n} is not not(i = j) or v = w"
+    let some (e, f) := ef | throw bad
+    let ce := s.curArgs e
+    let cf := s.curArgs f
+    if !isEqOp e || ce.size != 2 || s.op[f]! != Op.eq || cf.size != 2 then throw bad
+    let atomH (x : Nat) : Option (UInt32 × UInt32) := if s.op[x]! == Op.atom then some (s.atomSym x) else none
+    let (some vc, some vd) := (atomH cf[0]!, atomH cf[1]!)
+      | throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    let (some (ac, jc, _), some (ad, jd, _)) := (cells[vc]?, cells[vd]?)
+      | throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    if vc == vd then throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    if ac != ad then throw (s.fail "ack.lemma" s!"lemma {n} relates cells of two arrays")
+    let (fc, fd) := (s.find jc.toUInt32, s.find jd.toUInt32)
+    let (f0, f1) := (s.find ce[0]!.toUInt32, s.find ce[1]!.toUInt32)
+    if !((f0 == fc && f1 == fd) || (f0 == fd && f1 == fc)) then
+      throw (s.fail "ack.lemma" s!"lemma {n}: its equation is not of the cells' indices")
+    covered := (covered.insert (vc, vd)).insert (vd, vc)
+  let mut pairs := 0
+  for i in [0:cellOrder.size] do
+    for k in [i+1:cellOrder.size] do
+      if (cells[cellOrder[i]!]!).1 == (cells[cellOrder[k]!]!).1 then pairs := pairs + 1
+  if s.firstUse[a]! != NIL then throw (s.fail "ack.used" s!"node {a} has users")
+  let (n1, n2, n3, n4) := s.ackStats
+  let ys := cellOrder.map fun vh => (cells[vh]!).2.2.toUInt32
+  return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32, xs := st.arrays.map (·.toUInt32),
+                                        es := #[], ys },
+                  ackStats := (n1 + 1, n2 + cellOrder.size, n3 + pairs, n4 + st.lemmas.size) }
+
 /-! ## x and q -/
 
 def doX (s : St) (st : Step) : R St := do
@@ -661,19 +779,23 @@ def doQ (s : St) (st : Step) : R St := do
   let mut weakOf : Std.HashMap UInt32 WEdge := {}
   for w in s.weak do weakOf := weakOf.insert (s.find w.a) w
   let mut hid : Array (Std.HashSet (UInt32 × UInt32)) := #[]
+  let mut hout : Array (Std.HashSet (UInt32 × UInt32)) := #[]
   for i in [0:st.ins.size] do
     let target := s.find st.outs[i]!.toUInt32
     let mut c := s.find st.ins[i]!.toUInt32
     let mut xs : Std.HashSet (UInt32 × UInt32) := {}
+    let mut ys : Std.HashSet (UInt32 × UInt32) := {}
     let mut seenC : Std.HashSet UInt32 := {}
     while c != target && weakOf.contains c && !seenC.contains c do
       seenC := seenC.insert c
       let w := weakOf[c]!
       for x in w.xs do xs := xs.insert (s.atomSym x.toNat)
+      for y in w.ys do ys := ys.insert (s.atomSym y.toNat)
       c := s.find w.b
     if c != target then
       throw (s.fail "q.class" s!"root {i}: input {st.ins[i]!} and output {st.outs[i]!} are not equal by the log")
     hid := hid.push xs
+    hout := hout.push ys
   let mut s := s
   if !s.weak.isEmpty then
     for i in [0:hid.size] do
@@ -689,6 +811,20 @@ def doQ (s : St) (st : Step) : R St := do
       throw (s.fail "q.hidden" "a hidden atom in the output or a premise")
     if !all.isEmpty then
       s := { s with hidden := some (all.toArray.qsort (fun p q => p.1 < q.1 || (p.1 == q.1 && p.2 < q.2))) }
+    -- output-side atoms (ack): fresh (in no input root and no premise),
+    -- one root's own (in no other root's hidden-out or output)
+    let inSyms := s.symbols st.ins false
+    for i in [0:hout.size] do
+      if hout[i]!.toList.any (fun y => inSyms.contains y || premSyms.contains y) then
+        throw (s.fail "q.hidden" s!"an output-side hidden atom of root {i} in an input root or a premise")
+      for j in [0:st.outs.size] do
+        if j != i then
+          let other := s.symbols #[st.outs[j]!] true
+          if hout[i]!.toList.any (fun y => hout[j]!.contains y || other.contains y) then
+            throw (s.fail "q.hidden" s!"an output-side hidden atom of root {i} in root {j}")
+    let allOut : Std.HashSet (UInt32 × UInt32) := hout.foldl (fun m h => h.fold (·.insert ·) m) {}
+    if !allOut.isEmpty then
+      s := { s with hiddenOut := some (allOut.toArray.qsort (fun p q => p.1 < q.1 || (p.1 == q.1 && p.2 < q.2))) }
   let listed : Std.HashSet String := st.premises.foldl (·.insert ·) {}
   let missing := s.premises.toList.filter (!listed.contains ·)
   if !missing.isEmpty then
@@ -698,7 +834,7 @@ def doQ (s : St) (st : Step) : R St := do
 /-- One step. -/
 def step (s : St) (st : Step) : R St := do
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w || st.kind == Kind.ack then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -708,6 +844,7 @@ def step (s : St) (st : Step) : R St := do
   | .f => s.doF st
   | .q => s.doQ st
   | .w => s.doW st
+  | .ack => s.doAck st
 
 /-- After the last step: the log must claim something. -/
 def finish (s : St) : R St := do
