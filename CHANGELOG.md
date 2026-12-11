@@ -8,6 +8,9 @@
   BV erasure (`Sem.PtrOp`: `ptr-index`, `offset`, `overlap` and the other
   PTR_DEFS operators) and need no rewrite rules; a class `ptr(c)` is read
   as class `c`, except `ptr(cong)`, which is refused (`e.rule-unknown`).
+  The layer reserves the operator names: a malformed pointer node (sort
+  pattern, arity, an integer argument that is not an integer atom) is
+  `d.sort`, in a log and in a term file; `ptr-segment` stays foreign.
   The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
   refuse logs with either layer (`log.layer`); they go through the
   elaborator and `sea-arena-vcheck`.

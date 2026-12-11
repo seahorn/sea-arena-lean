@@ -308,9 +308,9 @@ def prepare {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (step
     tr := tr'
     x := upd x { s with tid := memo }
   else
-    let fi ← load { noClosure := true, arrays := (st x).arrays } inName f.inSteps
+    let fi ← load { noClosure := true, arrays := (st x).arrays, ptr := (st x).ptr } inName f.inSteps
     tr := (addTrees tr fi (f.inSteps.map (·.id))).1
-  let fo ← load { noClosure := true, arrays := (st x).arrays } outName f.outSteps
+  let fo ← load { noClosure := true, arrays := (st x).arrays, ptr := (st x).ptr } outName f.outSteps
   tr := (addTrees tr fo (f.outSteps.map (·.id))).1
   return upd x { st x with trees := some tr, curLine := 0, curName := "", curSrc := "" }
 

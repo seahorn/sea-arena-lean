@@ -8,6 +8,7 @@ lin class of f steps) are recognised and counted, not checked (M0).
 -/
 import ArenaReplay.State
 import ArenaReplay.Eval
+import ArenaReplay.Sem.OfFile
 namespace ArenaReplay
 namespace St
 
@@ -72,7 +73,24 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
   if srt == sInvalid || (isArr srt && !s.arrays) then return ← bad "not a sort"
   if s.strictSort && srt == sUnk then
     return ← bad "the sort ? is not allowed: every node's sort must be known"
-  if o == Op.opaque_ then return
+  if o == Op.opaque_ then
+    if s.ptr then
+      if let some p := Sem.PtrOp.byName.lookup st.op then
+        -- the layer ptr-erasure reserves the names of the pointer operators
+        -- (`Sem.ptrConv`): a malformed node is d.sort (sorts known)
+        if known srt && as.all known then
+          let toS (x : UInt32) : Sem.Srt :=
+            if x == sBool then .bool else if isBv x then .bv x.toNat
+            else if x == sOther then .other else .array 0 0
+          let mut ints : List Int := []
+          for a in args do
+            if g s.sort a == sOther then
+              let v := if s.op[a.toNat]! == Op.atom then Sem.intOfName? s.atomText[(g s.p1 a).toNat]! else none
+              let some v := v | return ← bad s!"argument {a} of the pointer operator is not an integer atom"
+              ints := ints ++ [v]
+          if !Sem.ptrOk p ints (toS srt) (as.toList.map toS) then
+            return ← bad "breaks the sort rules of the pointer operator"
+    return
   if srt == sUnk && o != Op.atom then
     return ← bad "only atoms and foreign operators may have the unknown sort ?"
   let shape := opShape o

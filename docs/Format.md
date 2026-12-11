@@ -77,9 +77,12 @@ The pointers p, q, the indices xi and the results of sort bv are of one
 width w; the strides si, c, K, n and m are atoms of sort `other` named
 by integers (decimal, or `0x` and lowercase hexadecimal; a sign after
 the `0x`), read mod 2^w where added. The -nusw / -nuw promises and the
-provenance are not part of the value. A node that does not fit this
-table (`ptr-segment`, another sort pattern, an integer argument that is
-not an integer atom) stays a foreign operator. A term file of the layer
+provenance are not part of the value. The layer reserves the names of
+the table: a node of one of them that does not fit it (another sort
+pattern or number of arguments, an argument of sort `other` that is not
+an integer atom, a width n or m below 1) is `d.sort`, in a log and in a
+term file. `ptr-segment` is not in the table and stays a foreign
+operator. A term file of the layer
 does not declare it in its header (sea-mlir's writer lists `bv arrays`):
 the readers give a term file's pointer operators their meaning when the
 log declares the layer, so the claim of a log of the layer is read with

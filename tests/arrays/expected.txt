@@ -12,6 +12,12 @@ bad-ptr-const: elaborated | e.class 14
 bad-ptr-diff: elaborated | e.class 9
 bad-ptr-eq: elaborated | e.class 9
 bad-ptr-hexneg: elaborated | e.class 13
+bad-ptr-malformed-arity: d.sort 12 | -
+bad-ptr-malformed-hex: d.sort 12 | -
+bad-ptr-malformed-int: d.sort 12 | -
+bad-ptr-malformed-overlap: d.sort 12 | -
+bad-ptr-malformed-sort: d.sort 12 | -
+bad-ptr-malformed-terms: d.sort - | -
 bad-ptr-nolayer: e.rule-unknown 20 | -
 bad-ptr-nusw: elaborated | e.class 11
 bad-ptr-overlap: elaborated | e.class 11
@@ -31,6 +37,9 @@ el-hit-badsort: - | d.sort 6
 el-hit-nolayer: - | d.sort 2
 el-hit-wrongidx: - | e.class 9
 el-hit-wrongval: - | e.class 9
+el-ptr-malformed-int: - | d.sort 7
+el-ptr-malformed-sort: - | d.sort 7
+el-ptr-malformed-terms: - | d.sort 9
 ext-eq-comm: elaborated | e.class 9
 ext-eq-self: elaborated | unbound
 ext-squash3: elaborated | unbound

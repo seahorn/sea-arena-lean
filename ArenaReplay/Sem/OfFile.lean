@@ -73,15 +73,18 @@ def ptrInts? (args : List Term) : Option (List Int) :=
     | _ => some l) (some [])
 
 /-- The layer ptr-erasure: a foreign operator named as a pointer operator
-(`PtrOp.byName`) over well-sorted arguments with integer atoms is that
-pointer operator (`Op.ptr`, its meaning the erasure); otherwise the
-operator is unchanged (a foreign operator, uninterpreted). -/
-def ptrConv (o : Op) (s : Srt) (args : List Term) : Op :=
+(`PtrOp.byName`) is that pointer operator (`Op.ptr`, its meaning the
+erasure), its integer arguments the integer atoms among its arguments;
+the names are reserved. A malformed node (an argument of sort other that
+is not an integer atom: no integers, or arguments that break `ptrOk`) is
+then ill-sorted (`opOk` fails), and a checker rejects it (d.sort). Other
+operators are unchanged. -/
+def ptrConv (o : Op) (_s : Srt) (args : List Term) : Op :=
   match o with
   | .app name =>
-    match PtrOp.byName.lookup name, ptrInts? args with
-    | some p, some ints => if opOk (.ptr p ints) s (args.map Term.srt) then .ptr p ints else o
-    | _, _ => o
+    match PtrOp.byName.lookup name with
+    | some p => .ptr p ((ptrInts? args).getD [])
+    | none => o
   | _ => o
 
 /-- The terms of the asserted roots of a parsed term file, in order. -/
