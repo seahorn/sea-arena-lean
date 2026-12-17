@@ -9,6 +9,7 @@ bad-ack-cell-in-two-roots: q.hidden 14 | -
 bad-ack-e-after: w.phase 33 | -
 bad-ack-lemma: ack.lemma 34 | -
 bad-ack-missing-lemma: ack.pair 31 | -
+bad-ack-mul-const: ack.pair 13 | -
 bad-ack-not-fresh: ack.occurs 30 | -
 bad-ack-ptr-missing-lemma: ack.pair 25 | -
 bad-ack-ptr-share: ack.pair 24 | -
@@ -100,6 +101,7 @@ ptr-skip: elaborated | checked
 ptr-skip-noptr: terms.layer - | -
 ptr-skip-ptrclass: elaborated | checked
 replay-ack-ptr: partial | unchecked.m0: none
+replay-bad-ack-mul-const: ack.pair 13 | unchecked.m0: none
 select-const: elaborated | checked
 select-ite: elaborated | checked
 self-other: elaborated | e.class 11

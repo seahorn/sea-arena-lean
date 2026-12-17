@@ -12,11 +12,11 @@ Per hand-written elaborated log (*.elab, attacks on the certified checker):
 summary> | <sea-arena-echeck --unbound summary>`. REPLAY logs:
 `replay-<name>: <sea-arena-replay summary> | unchecked.m0: <kinds>`. A
 summary is the verdict, or the rejection's kind and line. The logs come
-from the tests of arrays of the
-sea-mlir arena checker (utils/arena-check.py) and mutations of them (a wrong stored value, a wrong index, a
-wrong sort, a missing or unsupported layer). Names: a log the reference
-accepts is checked unless the expected file says why not; `bad-`,
-`-wrongval`, `el-` logs are attacks and must be rejected.
+from the tests of arrays of the sea-mlir arena checker
+(utils/arena-check.py) and mutations of them (a wrong stored value, a
+wrong index, a wrong sort, a missing or unsupported layer). Names: a log
+the reference accepts is checked unless the expected file says why not;
+`bad-`, `-wrongval`, `el-` logs are attacks and must be rejected.
 --write rewrites the expected file (review the diff); --bin DIR runs
 other binaries (e.g. a base build).
 """
@@ -44,7 +44,7 @@ DIRECT = ["ptr-skip"]
 ECHECK = ["ack-ok"]
 # arena logs also run through sea-arena-replay (M0): its verdict and the
 # kinds M0 leaves unchecked (`unchecked.m0`, none when it decides them all)
-REPLAY = ["ack-ptr"]
+REPLAY = ["ack-ptr", "bad-ack-mul-const"]
 
 
 def run(cmd):

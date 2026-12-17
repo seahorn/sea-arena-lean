@@ -1,0 +1,5 @@
+sea-terms 2 bv arrays
+13 atom bv8 "v0"
+14 atom bv8 "v1"
+15 bvult bool 13 14
+assert 15

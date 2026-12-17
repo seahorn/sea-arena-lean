@@ -693,7 +693,7 @@ def linParts (s : St) (w : Nat) (x : Nat) : Option (Array (Nat × Nat) × Nat) :
       let k := args.foldl (fun k y => match s.classConst y.toUInt32 with
         | some c => (k * c) % md
         | none => k) 1
-      some (ys.map (·, k), 0)
+      some (ys.map (·, k), if ys.isEmpty then k else 0)
   else s.ptrLin w x
 
 /-- n as a linear form mod 2^w over the classes (arena-check.py
