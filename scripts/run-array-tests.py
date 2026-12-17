@@ -44,7 +44,9 @@ DIRECT = ["ptr-skip"]
 ECHECK = ["ack-ok"]
 # arena logs also run through sea-arena-replay (M0): its verdict and the
 # kinds M0 leaves unchecked (`unchecked.m0`, none when it decides them all)
-REPLAY = ["ack-ptr", "bad-ack-mul-const"]
+REPLAY = ["ack-ptr", "ack-ptr-offset", "ack-ptr-diff", "ack-ptr-neg-stride", "ack-ptr-hex-stride",
+          "bad-ack-ptr-hex-k", "ack-ptr-noerasure",
+          "bad-ack-mul-const"]
 
 
 def run(cmd):
@@ -137,7 +139,8 @@ def main():
         bad += bool(msgs)
     for n in REPLAY:
         base = os.path.join(DIR, n)
-        out = run([os.path.join(a.bin, "sea-arena-replay")] + terms(base) + [base + ".log"])
+        tf = [] if terms(base) == ["--unbound"] else terms(base)  # replay has no --unbound
+        out = run([os.path.join(a.bin, "sea-arena-replay")] + tf + [base + ".log"])
         m = re.search(r"^unchecked\.m0: (.*)$", out, re.M)
         key = "replay-" + n
         got = "%s | unchecked.m0: %s" % (summary(out), m.group(1) if m else "none")
