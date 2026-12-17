@@ -45,6 +45,7 @@ bad-ptr-hexneg: elaborated | e.class 13
 bad-ptr-ite-push-deep: elaborated | e.class 54
 bad-ptr-ite-push-lin: elaborated | e.class 21
 bad-ptr-lin-by-bool: elaborated | e.class 18
+bad-ptr-load-resolve: elaborated | e.class 12
 bad-ptr-malformed-app: d.sort 12 | -
 bad-ptr-malformed-arity: d.sort 12 | -
 bad-ptr-malformed-hex: d.sort 12 | -
@@ -58,6 +59,7 @@ bad-ptr-overlap: elaborated | e.class 11
 bad-ptr-overlap-swap: elaborated | e.class 14
 bad-ptr-overlap-wide: elaborated | e.class 8
 bad-ptr-segment: elaborated | e.class 7
+bad-ptr-slice-marker: elaborated | e.class 12
 bad-ptr-stride: elaborated | e.class 15
 bad-skip: elaborated | e.class 10
 bad-value-width: d.sort - | -
@@ -127,11 +129,13 @@ nofb-bad-ptr-hexneg: - | e.class 13
 nofb-bad-ptr-ite-push-deep: - | e.class 54
 nofb-bad-ptr-ite-push-lin: - | e.class 21
 nofb-bad-ptr-lin-by-bool: - | e.class 18
+nofb-bad-ptr-load-resolve: - | e.class 12
 nofb-bad-ptr-nusw: - | e.class 11
 nofb-bad-ptr-overlap: - | e.class 11
 nofb-bad-ptr-overlap-swap: - | e.class 14
 nofb-bad-ptr-overlap-wide: - | e.class 8
 nofb-bad-ptr-segment: - | e.class 7
+nofb-bad-ptr-slice-marker: - | e.class 12
 nofb-bad-ptr-stride: - | e.class 15
 nofb-bad-skip: - | e.class 10
 nofb-const-eq: - | e.class 8
@@ -175,6 +179,7 @@ nofb-ptr-index-negstride: - | unbound
 nofb-ptr-ite-push-deep: - | unbound
 nofb-ptr-ite-push-lin: - | unbound
 nofb-ptr-lin-by-bool: - | unbound
+nofb-ptr-load-resolve: - | unbound
 nofb-ptr-marker: - | unbound
 nofb-ptr-negstride-wide: - | unbound
 nofb-ptr-offset-wrap: - | unbound
@@ -184,6 +189,7 @@ nofb-ptr-overlap-wide: - | e.class 8
 nofb-ptr-plain-lin: - | unbound
 nofb-ptr-skip: - | checked
 nofb-ptr-skip-ptrclass: - | checked
+nofb-ptr-slice-marker: - | unbound
 nofb-row-store-constcond: - | unbound
 nofb-select-const: - | checked
 nofb-select-ite: - | checked
@@ -212,6 +218,7 @@ ptr-index-negstride: elaborated | unbound
 ptr-ite-push-deep: elaborated | unbound
 ptr-ite-push-lin: elaborated | unbound
 ptr-lin-by-bool: elaborated | unbound
+ptr-load-resolve: elaborated | unbound
 ptr-marker: elaborated | unbound
 ptr-negstride-wide: elaborated | unbound
 ptr-offset-wrap: elaborated | unbound
@@ -222,6 +229,7 @@ ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
 ptr-skip-noptr: terms.layer - | -
 ptr-skip-ptrclass: elaborated | checked
+ptr-slice-marker: elaborated | unbound
 replay-ack-ptr: partial | unchecked.m0: none
 replay-ack-ptr-diff: partial | unchecked.m0: none
 replay-ack-ptr-hex-stride: partial | unchecked.m0: none

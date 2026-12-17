@@ -10,9 +10,10 @@
   assignment leave open by linear forms (`linDecideV`, moved to
   `V/Lin.lean`; `cmpv`, `pdec`); a compare they leave open is the atom of
   its normalized linear form (`BKey.lin`), so x + k = y + k and y = x are
-  one atom. The class lin as run is lin, else bool (`linOrBool`). On 80
-  logs with the layers arrays and ptr-erasure the class steps left to
-  the fallback go from 945 to 70.
+  one atom. The class lin as run is lin, else bool (`linOrBool`). slice
+  reads the pointer markers (addr, ptr-to-int, ptr-from-int, ptr-to-bits,
+  ptr-from-bits) as their argument. On 80 logs with the layers arrays and
+  ptr-erasure the class steps left to the fallback go from 945 to 46.
 - Class `array` has a decision procedure of its own (`V/Arr.lean`,
   `arrProc`, `arrProc_sound`): read over write (`row.store-hit`,
   `row.store-skip`, `row.store`, `row.ite`, a read of a const-array) and

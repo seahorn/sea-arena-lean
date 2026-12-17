@@ -341,7 +341,10 @@ on the view: a node read is a list of segments, most significant first:
 n). A numeral is a constant; concat is its arguments' lists in order;
 extract hi..lo cuts its argument's list (`cut`); zero_extend puts a zero
 constant in front; sign_extend puts w - wx copies of the argument's top
-bit in front; any other node of sort bv w is `t n (w-1) 0`. Lists are
+bit in front; a pointer marker of the layer ptr-erasure (addr,
+ptr-to-int, ptr-from-int, ptr-to-bits, ptr-from-bits: its value is its
+argument's, `Sem.ptrOp`) is its argument's list (`isMarker`,
+`ptrOp_marker'`); any other node of sort bv w is `t n (w-1) 0`. Lists are
 normalized (`norm`: a constant of width 0, from an extension by 0, is
 dropped; adjacent constants merge by `++`, adjacent slices of one node
 with contiguous bits merge). The sides are equal when their
@@ -1186,8 +1189,9 @@ statement covers them (`opDef_some`). The class procedures read the
 pointer operators by the same definitions: lin reads the operators of
 bit-vector value through and ptr-eq as an equation (`ptrForm`,
 `isEqOp`); bool interprets ptr-eq as `=` and decides compares by linear
-forms (`ptrEq_beq`, `cmpv`); overlap and ptr-segment are leaves, and a
-step they reject goes to the fallback.
+forms (`ptrEq_beq`, `cmpv`); slice reads the markers through
+(`isMarker`); overlap and ptr-segment are leaves, and a step they reject
+goes to the fallback.
 
 ### The conflict limit
 
@@ -1251,12 +1255,13 @@ false, and what M5 does:
 On the development corpus every class step is decided by its class
 procedure. On 80 logs with the layers arrays and ptr-erasure (sea-mlir's
 arena rewriter with the Ackermann reduction of arrays), the fallback
-decides 70 class steps, about 9 s of SAT and LRAT time in all: 46 lin
-steps (ptr.eq.cancel-num with an ite under a pointer index) and 24 slice
-steps (ptr.load-resolve). Before ptr-eq was read as an equation and bool
-decided compares by linear forms (and keyed undecided ones by them),
-945 steps went to the fallback (583 lin, 338 bool, 24 slice; about
-71 s). With a class procedure turned off (`--fast-off`), its steps
+decides 46 class steps, about 8 s of SAT and LRAT time in all: lin
+steps (ptr.eq.cancel-num) whose compare has an ite under a pointer index
+or other linear operator, which neither lin nor bool's tree splits.
+Before the classes read the pointer operators (ptr-eq as an equation,
+the markers in slice) and bool decided compares by linear forms (and
+keyed undecided ones by them), 945 steps went to the fallback (583 lin,
+338 bool, 24 slice; about 71 s). With a class procedure turned off (`--fast-off`), its steps
 go to the fallback: most formulas are small (tens of clauses for a
 Boolean ac step) and cost the solver's process start; the steps over
 64-bit `bvmul` (ac(bvmul), lin with products) bit-blast to CNFs of
@@ -1662,7 +1667,8 @@ ptr-ite-push-lin and ptr-ite-push-deep (ite-push with compares decided
 by linear forms; the deep one nests its ites below the tree's depth),
 ptr-lin-by-bool (a lin step over an ite that bool decides),
 ptr-eq-shift-bool and ptr-eq-shift-ite (compares equal up to a constant
-shift and sign as one linear atom), each with a false twin `bad-...`
+shift and sign as one linear atom), ptr-load-resolve and
+ptr-slice-marker (slice through the markers), each with a false twin `bad-...`
 that both the classes and the fallback reject.
 
 ## Open
