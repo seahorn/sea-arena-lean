@@ -1,0 +1,8 @@
+sea-terms 2 bv ptr-erasure arrays
+17 atom bv8 "v0"
+18 atom bv8 "v1"
+19 atom bv8 "v2"
+20 bvult bool 17 18
+21 bvult bool 18 19
+22 and bool 20 21
+assert 22

@@ -23,8 +23,10 @@
 - The ack step (the Ackermann reduction of base arrays, sea-mlir
   `--simplify-ackermann`): `sea-arena-elab` checks it as sea-mlir's
   `arena-check.py` does (index pairs by the classes and the linear
-  difference; with ptr-erasure an undecided pair is counted
-  `unchecked.m0: ack.pair`) and writes it to the elaborated log;
+  difference, with ptr-erasure the pointer operators of bit-vector value
+  read by their definitions, `Sem.ptrOp`, as `linDecide` reads them; a
+  pair still undecided under ptr-erasure is counted `unchecked.m0:
+  ack.pair`) and writes it to the elaborated log;
   `sea-arena-replay` prints `hidden-out:` and the claim with it;
   `sea-arena-echeck` counts the step without checking it;
   `sea-arena-vcheck` checks it (`ackCheck`, index pairs decided by linear

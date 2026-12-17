@@ -62,6 +62,17 @@ def internNum (s : St) (v : Nat) : UInt32 × St :=
 
 /-! ## d -/
 
+/-- A known sort as a `Sem.Srt` (the sort rules of the pointer operators,
+`Sem.ptrOk`). -/
+def semSrt (x : UInt32) : Sem.Srt :=
+  if x == sBool then .bool else if isBv x then .bv x.toNat
+  else if x == sOther then .other else .array 0 0
+
+/-- The value of an integer argument of a pointer operator: an atom named by
+an integer (`Sem.intOfName?`). -/
+def intArg? (s : St) (a : UInt32) : Option Int :=
+  if s.op[a.toNat]! == Op.atom then Sem.intOfName? s.atomText[(g s.p1 a).toNat]! else none
+
 /-- arena-check.py `check_sort`: the node's sort fits its operator and the
 argument sorts (an argument of unknown sort passes). -/
 def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt32) : R Unit := do
@@ -79,16 +90,12 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
         -- the layer ptr-erasure reserves the names of the pointer operators
         -- (`Sem.ptrConv`): a malformed node is d.sort (sorts known)
         if known srt && as.all known then
-          let toS (x : UInt32) : Sem.Srt :=
-            if x == sBool then .bool else if isBv x then .bv x.toNat
-            else if x == sOther then .other else .array 0 0
           let mut ints : List Int := []
           for a in args do
             if g s.sort a == sOther then
-              let v := if s.op[a.toNat]! == Op.atom then Sem.intOfName? s.atomText[(g s.p1 a).toNat]! else none
-              let some v := v | return ← bad s!"argument {a} of the pointer operator is not an integer atom"
+              let some v := s.intArg? a | return ← bad s!"argument {a} of the pointer operator is not an integer atom"
               ints := ints ++ [v]
-          if !Sem.ptrOk p ints (toS srt) (as.toList.map toS) then
+          if !Sem.ptrOk p ints (semSrt srt) (as.toList.map semSrt) then
             return ← bad "breaks the sort rules of the pointer operator"
     return
   if srt == sUnk && o != Op.atom then
@@ -631,10 +638,68 @@ def doW (s : St) (st : Step) : R St := do
 /-- A linear form mod 2^w: coefficients by class (nonzero) and a constant. -/
 abbrev LinF := Std.HashMap UInt32 Nat × Nat
 
+/-- Pointer operator node x of width w as a linear combination of its
+bit-vector arguments (pairs (argument, coefficient) and a constant, mod
+2^w), by its definition under the layer ptr-erasure (`Sem.ptrOp`): a
+pointer index is its base plus its indices times their strides plus the
+constant and K; offset the same without a base; ptr-diff p - q; a marker
+its argument. None: no such node, ptr-eq or overlap (of sort bool), or the
+node breaks the sort rules of its operator (`Sem.ptrOk`). -/
+def ptrLin (s : St) (w : Nat) (x : Nat) : Option (Array (Nat × Nat) × Nat) := Id.run do
+  if !s.ptr || s.op[x]! != Op.opaque_ then return none
+  let some p := Sem.PtrOp.byName.lookup s.names[(s.p1[x]!).toNat]! | return none
+  let args := s.curArgs x
+  let mut ints : List Int := []
+  let mut bvs : Array Nat := #[]
+  for a in args do
+    if s.sort[a]! == sOther then
+      let some v := s.intArg? a.toUInt32 | return none
+      ints := ints ++ [v]
+    else bvs := bvs.push a
+  if s.nodeWidth x != some w ||
+      !Sem.ptrOk p ints (semSrt s.sort[x]!) (args.toList.map fun a => semSrt s.sort[a]!) then
+    return none
+  let md : Nat := 2 ^ w
+  let co (i : Int) : Nat := (i % (md : Int)).toNat
+  -- Sem.ptrOp: the strides, then the constant and K
+  let k := ints.length - 2
+  let ss := (ints.take k).toArray.map co
+  let ck := co (ints.drop k).sum
+  match p with
+  | .index | .indexNusw | .indexNuw => return some (#[(bvs[0]!, 1)] ++ (bvs.extract 1 bvs.size).zip ss, ck)
+  | .offset => return some (bvs.zip ss, ck)
+  | .diff => return some (#[(bvs[0]!, 1), (bvs[1]!, md - 1)], 0)
+  | .addr | .toInt | .fromInt | .toBits | .fromBits => return some (#[(bvs[0]!, 1)], 0)
+  | .eq | .overlap => return none
+
+/-- Node x of width w as a linear combination of its arguments (pairs
+(argument, coefficient) and a constant, mod 2^w): bvadd, bvsub, bvneg,
+bvnot (-x - 1), bvmul with at most one argument that is not a class
+constant, and under the layer ptr-erasure the pointer operators of
+bit-vector value (`ptrLin`). None: a leaf. -/
+def linParts (s : St) (w : Nat) (x : Nat) : Option (Array (Nat × Nat) × Nat) :=
+  let md := 2 ^ w
+  let o := s.op[x]!
+  let args := s.curArgs x
+  if s.nodeWidth x != some w then none
+  else if o == Op.bvadd then some (args.map (·, 1), 0)
+  else if o == Op.bvsub && args.size == 2 then some (#[(args[0]!, 1), (args[1]!, md - 1)], 0)
+  else if o == Op.bvneg && args.size == 1 then some (#[(args[0]!, md - 1)], 0)
+  else if o == Op.bvnot && args.size == 1 then some (#[(args[0]!, md - 1)], md - 1)
+  else if o == Op.bvmul then
+    let ys := args.filter fun y => (s.classConst y.toUInt32).isNone
+    if ys.size > 1 then none
+    else
+      let k := args.foldl (fun k y => match s.classConst y.toUInt32 with
+        | some c => (k * c) % md
+        | none => k) 1
+      some (ys.map (·, k), 0)
+  else s.ptrLin w x
+
 /-- n as a linear form mod 2^w over the classes (arena-check.py
-`lin_form`): read through bvadd, bvsub, bvneg, bvnot and bvmul by a class
-constant; a class constant is its numeral, any other node a leaf by
-class. None on a cycle of the current structure. -/
+`lin_form`, with the erasure of arena_arrays.py `decide`): read through
+the nodes of `linParts`; a class constant is its numeral, any other node a
+leaf by class. None on a cycle of the current structure. -/
 def linForm (s : St) (w : Nat) (root : Nat) : Option LinF := Id.run do
   let md := 2 ^ w
   let mut memo : Std.HashMap Nat LinF := {}
@@ -647,42 +712,23 @@ def linForm (s : St) (w : Nat) (root : Nat) : Option LinF := Id.run do
     if let some c := s.classConst x.toUInt32 then
       memo := memo.insert x ({}, c % md)
       continue
-    let o := s.op[x]!
-    let args := s.curArgs x
-    let isLin := o == Op.bvadd || o == Op.bvsub || o == Op.bvneg || o == Op.bvnot ||
-      (o == Op.bvmul && (args.filter fun y => (s.classConst y.toUInt32).isNone).size <= 1)
-    if !isLin || s.nodeWidth x != some w then
-      memo := memo.insert x (({} : Std.HashMap UInt32 Nat).insert (s.find x.toUInt32) 1, 0)
-      continue
+    let some (parts, c0) := s.linParts w x
+      | memo := memo.insert x (({} : Std.HashMap UInt32 Nat).insert (s.find x.toUInt32) 1, 0)
+        continue
     if !done then
       if opened.contains x then return none
       opened := opened.insert x
       stack := stack.push (x, true)
-      for y in args do
+      for (y, _) in parts do
         if !memo.contains y then stack := stack.push (y, false)
       continue
-    if o == Op.bvmul then
-      let mut k := 1
-      let mut form : LinF := ({}, 1)
-      for y in args do
-        match s.classConst y.toUInt32 with
-        | some cy => k := (k * cy) % md
-        | none => form := memo[y]!
-      let terms := form.1.fold (fun (m : Std.HashMap UInt32 Nat) c co => m.insert c ((co * k) % md)) {}
-      memo := memo.insert x (terms, (form.2 * k) % md)
-      continue
-    let signs : Array Bool :=   -- true: minus
-      if o == Op.bvsub then #[false, true]
-      else if o == Op.bvneg || o == Op.bvnot then #[true]
-      else args.map fun _ => false
     let mut terms : Std.HashMap UInt32 Nat := {}
-    let mut const := if o == Op.bvnot then md - 1 else 0
-    for (y, neg) in args.zip signs do
+    let mut const := c0 % md
+    for (y, k) in parts do
       let (t, c) := memo[y]!
-      const := if neg then (const + md - c % md) % md else (const + c) % md
+      const := (const + k * c) % md
       for (cl, co) in t.toList do
-        let old := terms.getD cl 0
-        terms := terms.insert cl (if neg then (old + md - co % md) % md else (old + co) % md)
+        terms := terms.insert cl ((terms.getD cl 0 + k * co) % md)
     memo := memo.insert x (terms, const)
   return memo[root]?
 
@@ -696,7 +742,8 @@ def tzW (w c : Nat) : Nat := Id.run do
     t := t + 1
   return t
 
-/-- An index pair (arena_arrays.py `decide` without hints and erasure):
+/-- An index pair (arena_arrays.py `decide` without hints; under the layer
+ptr-erasure the pointer operators read by their definitions, `linParts`):
 some true (one class, or lin(i) - lin(j) = 0 mod 2^w), some false
 (lin(i) - lin(j) = c, c not 0 mod 2^t, t the least trailing-zero count of
 the coefficients), none (undecided). -/
@@ -724,9 +771,10 @@ not(E) or F (or E => F), F an equation of the values of two cells of one
 array, E an equation (or ptr-eq) of their indices (up to the classes); no
 V in a, no M in b; a without users; one weak edge out of a class. Index
 pairs (reads sharing a cell: equal; cells of one array without a lemma:
-distinct) are decided by `decideIdx`; with the layer ptr-erasure an
-undecided pair is counted as skipped `ack.pair` (M0 does not erase), else
-it is rejected. -/
+distinct) are decided by `decideIdx`; a pair decided wrong is rejected;
+with the layer ptr-erasure an undecided pair is counted as skipped
+`ack.pair` (`decideIdx` reads the pointer operators only through linear
+nodes, the reference erases below any node), else it is rejected. -/
 def doAck (s : St) (st : Step) : R St := do
   if !s.arrays then throw (s.fail "ack.layer" "an ack step in a log without the layer arrays")
   let a := st.a

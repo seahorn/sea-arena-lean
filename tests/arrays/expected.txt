@@ -1,6 +1,7 @@
 ack-lin: elaborated | checked
 ack-ok: elaborated | checked
 ack-ok-fewer-layers: elaborated | checked
+ack-ptr: elaborated | checked
 ack-two-roots: elaborated | checked
 bad-ack-array-eq: ack.occurs 12 | -
 bad-ack-cell-in-other-input: q.hidden 9 | -
@@ -9,6 +10,8 @@ bad-ack-e-after: w.phase 33 | -
 bad-ack-lemma: ack.lemma 34 | -
 bad-ack-missing-lemma: ack.pair 31 | -
 bad-ack-not-fresh: ack.occurs 30 | -
+bad-ack-ptr-missing-lemma: ack.pair 25 | -
+bad-ack-ptr-share: ack.pair 24 | -
 bad-ack-share: ack.pair 23 | -
 bad-ack-unreplaced: ack.occurs 23 | -
 bad-ack-used: ack.used 32 | -
@@ -96,6 +99,7 @@ ptr-plain-lin: elaborated | unbound
 ptr-skip: elaborated | checked
 ptr-skip-noptr: terms.layer - | -
 ptr-skip-ptrclass: elaborated | checked
+replay-ack-ptr: partial | unchecked.m0: none
 select-const: elaborated | checked
 select-ite: elaborated | checked
 self-other: elaborated | e.class 11

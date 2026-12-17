@@ -7,10 +7,12 @@ tests/arrays/expected.txt.
 
 Per arena log (*.log): sea-arena-elab, then sea-arena-vcheck on the
 elaborated log; the line is `<name>: <elab summary> | <vcheck summary>`.
-Per hand-written elaborated log (*.elab, attacks on the certified
-checker): `<name>: - | <vcheck summary>`. ECHECK logs: `echeck-<name>: <elab
-summary> | <sea-arena-echeck --unbound summary>`. A summary is the verdict, or the
-rejection's kind and line. The logs come from the tests of arrays of the
+Per hand-written elaborated log (*.elab, attacks on the certified checker):
+`<name>: - | <vcheck summary>`. ECHECK logs: `echeck-<name>: <elab
+summary> | <sea-arena-echeck --unbound summary>`. REPLAY logs:
+`replay-<name>: <sea-arena-replay summary> | unchecked.m0: <kinds>`. A
+summary is the verdict, or the rejection's kind and line. The logs come
+from the tests of arrays of the
 sea-mlir arena checker (utils/arena-check.py) and mutations of them (a wrong stored value, a wrong index, a
 wrong sort, a missing or unsupported layer). Names: a log the reference
 accepts is checked unless the expected file says why not; `bad-`,
@@ -40,6 +42,9 @@ DIRECT = ["ptr-skip"]
 # arena logs whose elaborated log also runs through sea-arena-echeck
 # --unbound (it counts ack steps; it does not read array sorts in term files)
 ECHECK = ["ack-ok"]
+# arena logs also run through sea-arena-replay (M0): its verdict and the
+# kinds M0 leaves unchecked (`unchecked.m0`, none when it decides them all)
+REPLAY = ["ack-ptr"]
 
 
 def run(cmd):
@@ -124,6 +129,18 @@ def main():
         cs = summary(run([os.path.join(a.bin, "sea-arena-echeck"), "--unbound", el])) if es == "elaborated" else "-"
         key = "echeck-" + n
         got = "%s | %s" % (es, cs)
+        got_all[key] = got
+        msgs = []
+        if not a.write and exp.get(key) != got:
+            msgs.append("expected %s" % exp.get(key))
+        print("%-4s %-22s %s%s" % ("BAD" if msgs else "ok", key, got, "  (" + "; ".join(msgs) + ")" if msgs else ""))
+        bad += bool(msgs)
+    for n in REPLAY:
+        base = os.path.join(DIR, n)
+        out = run([os.path.join(a.bin, "sea-arena-replay")] + terms(base) + [base + ".log"])
+        m = re.search(r"^unchecked\.m0: (.*)$", out, re.M)
+        key = "replay-" + n
+        got = "%s | unchecked.m0: %s" % (summary(out), m.group(1) if m else "none")
         got_all[key] = got
         msgs = []
         if not a.write and exp.get(key) != got:
