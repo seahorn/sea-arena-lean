@@ -12,17 +12,19 @@ Two checks, either suffices:
   (ite(c, x, y) = r) = ite(c, x = r, y = r),
   (ite(c, x, y) = ite(c, u, v)) = ite(c, x = u, y = v),
   (l = r) = ite(c, l = r, l = r),
-  conditions compared by identity, a leaf b in the form l = r or r = l, or
-  the constant the compare is decided to (one node: true; two distinct
-  literals: false; a cited ne / diff fact), and the split of an ite of l or
-  r when b is a constant.
+  conditions compared by identity, a leaf b in the form l = r or r = l
+  (`=`, ptr-eq or `iff`), or the constant the compare is decided to (one
+  node: true; two distinct literals: false; a cited ne / diff fact; linear
+  forms, `linDecideV`), and the split of an ite of l or r when b is a
+  constant.
 - the decision tree (`explore`): a and b evaluate to one value under every
   assignment of the Boolean atoms met while evaluating them. Values are
   Booleans, numerals and nodes (`BVal`); not, and, or, xor, =>, iff, ite
-  (of any sort), = and distinct are interpreted within depth D of the sides
-  (D = 1..6), every other Boolean node is an atom (by identity) and so is a
-  compare of two node values that is not decided (an atom keyed by the pair
-  of values). Each depth first runs with the nodes within depth D + 1 of
+  (of any sort), =, ptr-eq and distinct are interpreted within depth D of
+  the sides (D = 1..6), every other Boolean node is an atom (by identity)
+  and so is a compare of two node values that is not decided (by the
+  values, a cited fact or linear forms: an atom keyed by the pair of
+  values). Each depth first runs with the nodes within depth D + 1 of
   both a and b left closed (a subterm both sides share is an atom, not
   expanded), then, if that fails, with them opened. At most 4096
   assignments per try. The work is shared along
@@ -165,6 +167,24 @@ def eqv (X : BCtx) (x y : BVal) : BR :=
   | .b p, .b q => .val (p == q)
   | x, y => if x.isB || y.isB then .bad else eqNB X x y
 
+/-- The node of a value in a compare: a node value is its node, another
+value (a numeral) the argument node n it was read from. -/
+def vnode : BVal → Nat → Nat
+  | .c m, _ => m
+  | _, n => n
+
+/-- The compare of the values x and y of the (read) arguments n1 and n2:
+`eqv`, and when it needs an atom, the linear decision of the two nodes
+(`linDecideV`: their linear forms differ by 0, or by a constant the
+terms' low zero bits refute). -/
+def cmpv (X : BCtx) (x y : BVal) (n1 n2 : Nat) : BR :=
+  match eqv X x y with
+  | .need k =>
+    match linDecideV X.S X.V (vnode x n1) (vnode y n2) with
+    | some r => .val r
+    | none => .need k
+  | r => r
+
 /-- A node that is not opened, or not interpreted: a Boolean is the atom
 of the node, another sort the node itself. -/
 def bleaf (X : BCtx) (memo : BMemo) (m : Nat) (s : Srt) : ER BVal :=
@@ -193,14 +213,14 @@ def bevBs (V : View) (rec : BMemo → Nat → ER BVal) (stop : Option Bool) :
     | .need memo k => .need memo k
     | .bad => .bad
 
-/-- `=` (pos) or `distinct` over the arguments y1, y2 (read). -/
+/-- `=` or ptr-eq (pos) or `distinct` over the arguments y1, y2 (read). -/
 def bevCmp (X : BCtx) (rec : BMemo → Nat → ER BVal) (m : Nat) (pos : Bool) (y1 y2 : Nat) (memo : BMemo) :
     ER BVal :=
   match rec memo (rd X.V y1) with
   | .ok memo x =>
     match rec memo (rd X.V y2) with
     | .ok memo y =>
-      match eqv X x y with
+      match cmpv X x y (rd X.V y1) (rd X.V y2) with
       | .val r => .ok (memo.insert m (.b (if pos then r else !r))) (.b (if pos then r else !r))
       | .need k => .need memo k
       | .bad => .bad
@@ -282,6 +302,7 @@ def bevOp (X : BCtx) (rec : BMemo → Nat → ER BVal) (m : Nat) (s : Srt) (o : 
     | .need memo k => .need memo k
     | .bad => .bad
   | .eq, [y1, y2] => bevCmp X rec m true y1 y2 memo
+  | .ptr .eq _, [y1, y2] => bevCmp X rec m true y1 y2 memo
   | .distinct, [y1, y2] => bevCmp X rec m false y1 y2 memo
   | .ite, [yc, y1, y2] =>
     match rec memo (rd X.V yc) with
@@ -407,23 +428,33 @@ def arms (S : Store) (V : View) (m c : Nat) : Nat × Nat :=
   | some (c', x, y) => if c' == c then (x, y) else (m, m)
   | none => (m, m)
 
-/-- n is the node l = r or r = l (`=` or `iff`, arguments read). -/
+/-- The equations of ite-push: `=`, ptr-eq (`isEqOp`) and `iff`. -/
+def isEqI (o : Op) : Bool := isEqOp o || o == .iff
+
+/-- n is the node l = r or r = l (`isEqI`, arguments read). -/
 def isEq (S : Store) (V : View) (l r n : Nat) : Bool :=
   match S[n]? with
   | some e =>
-    (e.term.op == .eq || e.term.op == .iff) &&
+    isEqI e.term.op &&
     match e.args.toList with
     | [x, y] => (rd V x == l && rd V y == r) || (rd V x == r && rd V y == l)
     | _ => false
   | none => false
 
 /-- The decision of the compare of l and r: true on one node, by the
-literals, or by a cited fact. -/
-def pdec (S : Store) (dec : Dec) (l r : Nat) : Option Bool :=
+literals, by a cited fact, or by linear forms (`linDecideV`). -/
+def pdec (S : Store) (V : View) (dec : Dec) (l r : Nat) : Option Bool :=
   if l == r then some true
   else match litN S l, litN S r with
     | some x, some y => some (x == y)
-    | _, _ => decGet dec (valOf S l) (valOf S r)
+    | _, _ =>
+      match decGet dec (valOf S l) (valOf S r) with
+      | some d => some d
+      | none => linDecideV S V l r
+
+/-- The decision, read only against a literal n (k: n's literal). -/
+def pdecK (S : Store) (V : View) (dec : Dec) (k : Option Bool) (l r : Nat) : Option Bool :=
+  if k.isSome then pdec S V dec l r else none
 
 def boolLit? (S : Store) (n : Nat) : Option Bool :=
   match litN S n with
@@ -445,7 +476,7 @@ def pgo (S : Store) (V : View) (dec : Dec) : Nat → PMemo → Nat → Nat → N
       if pushCalls ≤ memo.size then (false, memo) else
       let memo := memo.insert (l, r, n) false
       let k := boolLit? S n
-      let d := pdec S dec l r
+      let d := pdecK S V dec k l r
       if (d.isSome && d == k) || isEq S V l r n then (true, memo.insert (l, r, n) true)
       else
         match iteOf S V n with
@@ -475,7 +506,7 @@ def pgo (S : Store) (V : View) (dec : Dec) : Nat → PMemo → Nat → Nat → N
 def pushTop (S : Store) (V : View) (dec : Dec) (a b : Nat) : Bool :=
   match S[a]? with
   | some e =>
-    (e.term.op == .eq || e.term.op == .iff) &&
+    isEqI e.term.op &&
     match e.args.toList with
     | [l, r] => (pgo S V dec (3 * S.size + 3) {} (rd V l) (rd V r) b).1
     | _ => false
@@ -597,6 +628,22 @@ theorem val_srt (I : Interp) (t : Term) : (val I t).1 = t.srt := rfl
 
 theorem val_bool {I : Interp} {t : Term} (hs : t.srt = .bool) : val I t = ⟨.bool, Arg.bool (val I t)⟩ :=
   (sigma_as (val I t) hs).symm
+
+/-- ptr-eq of two bit-vectors of one width is `=` (`Sem.ptrOp`). -/
+theorem ptrEq_beq (I : Interp) (ints : List Int) {s : Srt} {t1 t2 : Term}
+    (hwf : opOk (.ptr .eq ints) s ([t1, t2].map Term.srt) = true) :
+    Sem.evalOp I.atom I.fn (.ptr .eq ints) .bool [val I t1, val I t2] = (val I t1).beq (val I t2) := by
+  simp only [opOk, ptrOk, Bool.and_eq_true, List.map, beq_iff_eq] at hwf
+  obtain ⟨-, -, hm⟩ := hwf
+  generalize hX : t1.srt = X at hm
+  generalize hY : t2.srt = Y at hm
+  cases X <;> cases Y <;> simp at hm
+  subst hm
+  have e : Sem.evalOp I.atom I.fn (.ptr .eq ints) .bool [val I t1, val I t2] =
+      decide (Arg.bv t1.srt.width (val I t1) = Arg.bv t1.srt.width (val I t2)) := rfl
+  rw [e, hX]
+  simp only [Srt.width]
+  exact (Arg.beq_of_iff ((bv_val_eq hX hY).trans decide_eq_true_iff.symm)).symm
 
 theorem wf_of {S : Store} (hS : StoreOk S) {m : Nat} {e : Node} (h : S[m]? = some e) : e.term.wf = true :=
   (hS m e h).1
@@ -726,6 +773,27 @@ theorem eqv_ok (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec) {x y : BVal} (hx
       simp only [KeyOk] at this
       rw [eq_comm]; exact this
     · simp at h
+
+theorem vnode_ok {x : BVal} {n : Nat} (hx : EvOk X.S I n x) : val I (tm X.S (vnode x n)) = mean X.S I x := by
+  cases x
+  · exact hx.1
+  · exact hx.1
+  · rfl
+
+/-- `cmpv`: a value decides the compare of the two values. -/
+theorem cmpv_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec)
+    {x y : BVal} {n1 n2 : Nat} (hx : EvOk X.S I n1 x) (hy : EvOk X.S I n2 y) {r : Bool}
+    (h : cmpv X x y n1 n2 = .val r) : (mean X.S I x = mean X.S I y ↔ r = true) := by
+  unfold cmpv at h
+  split at h
+  · split at h
+    · next r' hl =>
+      simp only [BR.val.injEq] at h; subst h
+      obtain ⟨tx, ty, htx, hty, -, hv⟩ := linDecideV_sound hS hV hl
+      rw [← vnode_ok hx, ← vnode_ok hy, tm_of htx, tm_of hty]
+      exact hv I
+    · simp at h
+  · exact eqv_ok hc hd hx.2 hy.2 h
 
 theorem bleaf_ok (hc : Cons X.S I X.asg) {memo memo' : BMemo} (hm : BMemoOk X.S I memo) {m : Nat} {t : Term}
     (he : X.S.term? m = some t) {v : BVal} (h : bleaf X memo m t.srt = .ok memo' v) :
@@ -888,11 +956,12 @@ theorem arg_b (hV : ViewOk X.S X.V) {y : Nat} {ty : Term} (hy : X.S.term? y = so
     (hv : EvOk X.S I (rd X.V y) (.b x)) : val I ty = ⟨.bool, x⟩ := by
   rw [arg_val hV hy I, hv.1]; rfl
 
-theorem bevCmp_ok (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec) (hV : ViewOk X.S X.V)
+theorem bevCmp_ok (hS : StoreOk X.S) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec) (hV : ViewOk X.S X.V)
     {rec : BMemo → Nat → ER BVal} (hrec : RecOk X I rec) {m : Nat} {o : Op} {s : Srt} {ts : List Term}
     {pos : Bool} {y1 y2 : Nat} {memo memo' : BMemo} {v : BVal}
     (he : X.S.term? m = some (.node o s ts)) (hargs : All2 (fun y t => X.S.term? y = some t) [y1, y2] ts)
-    (ho : ∀ a b : Arg I.U, Sem.evalOp I.atom I.fn o .bool [a, b] = if pos then a.beq b else !a.beq b)
+    (ho : ∀ t1 t2, ts = [t1, t2] → Sem.evalOp I.atom I.fn o .bool [val I t1, val I t2] =
+      if pos then (val I t1).beq (val I t2) else !(val I t1).beq (val I t2))
     (hs : s = .bool) (hm : BMemoOk X.S I memo)
     (h : bevCmp X rec m pos y1 y2 memo = .ok memo' v) : BMemoOk X.S I memo' ∧ EvOk X.S I m v := by
   cases hargs with | @cons _ t1 _ _ h1 hargs =>
@@ -908,18 +977,18 @@ theorem bevCmp_ok (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec) (hV : ViewOk 
       split at h
       · next r hr3 =>
         simp only [ER.ok.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        have hxy := eqv_ok hc hd hv1.2 hv2.2 hr3
+        have hxy := cmpv_ok hS hV hc hd hv1 hv2 hr3
         have hbeq : Arg.beq (val I t1) (val I t2) = r := by
           rw [arg_val hV h1 I, arg_val hV h2 I, hv1.1, hv2.1]; exact Arg.beq_of_iff hxy
         subst hs
         refine fin_ok hm2 ?_ trivial
         rw [tm_of he, val_node]
-        simp only [List.map, ho, hbeq, mean]
+        simp only [List.map, ho t1 t2 rfl, hbeq, mean]
       all_goals simp at h
     all_goals simp at h
   all_goals simp at h
 
-theorem bevOp_ok (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec)
+theorem bevOp_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec)
     {rec : BMemo → Nat → ER BVal} (hrec : RecOk X I rec) {m : Nat} {o : Op} {s : Srt} {ts : List Term}
     {ys : List Nat} {memo memo' : BMemo} {v : BVal}
     (he : X.S.term? m = some (.node o s ts)) (hargs : All2 (fun y t => X.S.term? y = some t) ys ts)
@@ -1012,7 +1081,15 @@ theorem bevOp_ok (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I
           simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hwf
           exact hwf.2.1
     dsimp only at h
-    exact bevCmp_ok hc hd hV hrec he hargs (fun _ _ => rfl) hs hm h
+    exact bevCmp_ok hS hc hd hV hrec he hargs (fun _ _ _ => rfl) hs hm h
+  · -- ptr-eq
+    next ints y1 y2 =>
+    have hs : s = .bool := by
+      simp only [opOk, ptrOk, Bool.and_eq_true, beq_iff_eq] at hwf
+      exact hwf.2.1.1
+    dsimp only at h
+    exact bevCmp_ok hS hc hd hV hrec he hargs
+      (fun t1 t2 hts => by subst hts; exact ptrEq_beq I ints hwf) hs hm h
   · -- distinct
     next y1 y2 =>
     have hs : s = .bool := by
@@ -1024,7 +1101,7 @@ theorem bevOp_ok (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I
           simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hwf
           exact hwf.2.1
     dsimp only at h
-    exact bevCmp_ok hc hd hV hrec he hargs (fun _ _ => rfl) hs hm h
+    exact bevCmp_ok hS hc hd hV hrec he hargs (fun _ _ _ => rfl) hs hm h
   · -- ite
     next yc y1 y2 =>
     cases hargs with | @cons _ tc _ _ hcy hargs =>
@@ -1300,7 +1377,7 @@ theorem bev_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) 
               split at h
               · exact bevAnd_ok hV ih ht hargs (opOk_of_wf hwf) (.inl ⟨rfl, rfl⟩) hm h
               · exact bevAnd_ok hV ih ht hargs (opOk_of_wf hwf) (.inr ⟨rfl, rfl⟩) hm h
-              · exact bevOp_ok hV hc hd ih ht hargs (opOk_of_wf hwf) hm h
+              · exact bevOp_ok hS hV hc hd ih ht hargs (opOk_of_wf hwf) hm h
             · exact bleaf_ok hc hm (term?_of he) h
     · intro memo' k h
       simp only [bev] at h
@@ -1524,10 +1601,11 @@ theorem arms_ok (hS : StoreOk S) (hV : ViewOk S V) (m c : Nat) (I : Interp) :
       simp only [this, Bool.false_eq_true, ite_false]
       exact (ite_self _).symm
 
-/-- An equation node read through its arguments: `=` is `Arg.beq`, `iff`
-too (its arguments are Boolean). -/
+/-- An equation node read through its arguments: `=` is `Arg.beq`, ptr-eq
+too (its arguments are bit-vectors of one width), and `iff` (its arguments
+are Boolean). -/
 theorem eqnode_ok (hS : StoreOk S) (hV : ViewOk S V) {n : Nat} {e : Node} (he : S[n]? = some e)
-    (hop : (e.term.op == .eq || e.term.op == .iff) = true) {x0 y0 : Nat} (hargs : e.args.toList = [x0, y0]) :
+    (hop : isEqI e.term.op = true) {x0 y0 : Nat} (hargs : e.args.toList = [x0, y0]) :
     e.term.srt = .bool ∧ ∀ I, Arg.bool (val I e.term) = Arg.beq (val I (tm S (rd V x0))) (val I (tm S (rd V y0))) := by
   have ha := hS.args he
   have hwf := wf_of hS he
@@ -1539,13 +1617,24 @@ theorem eqnode_ok (hS : StoreOk S) (hV : ViewOk S V) {n : Nat} {e : Node} (he : 
   cases ha with | @cons _ ty _ _ hy hnil =>
   cases hnil
   have hok := opOk_of_wf hwf
-  simp only [Term.op, Bool.or_eq_true, beq_iff_eq] at hop
-  rcases hop with rfl | rfl
-  · simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hok
-    obtain ⟨-, rfl, -⟩ := hok
-    refine ⟨rfl, fun I => ?_⟩
-    rw [val_node, ← arg_val hV hx I, ← arg_val hV hy I]
-    simp [Sem.evalOp, Sem.boolOp]
+  simp only [Term.op, isEqI, Bool.or_eq_true, beq_iff_eq] at hop
+  rcases hop with hop | rfl
+  · unfold isEqOp at hop
+    split at hop
+    · simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hok
+      obtain ⟨-, rfl, -⟩ := hok
+      refine ⟨rfl, fun I => ?_⟩
+      rw [val_node, ← arg_val hV hx I, ← arg_val hV hy I]
+      simp [Sem.evalOp, Sem.boolOp]
+    · next ints =>
+      have hs : s = .bool := by
+        simp only [opOk, ptrOk, Bool.and_eq_true, beq_iff_eq] at hok
+        exact hok.2.1.1
+      subst hs
+      refine ⟨rfl, fun I => ?_⟩
+      rw [val_node, ← arg_val hV hx I, ← arg_val hV hy I]
+      simp only [List.map, ptrEq_beq I ints hok, Arg.bool_mk]
+    · simp at hop
   · simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map, List.cons.injEq] at hok
     obtain ⟨-, rfl, h1, h2, -⟩ := hok
     refine ⟨rfl, fun I => ?_⟩
@@ -1570,8 +1659,8 @@ theorem isEq_ok (hS : StoreOk S) (hV : ViewOk S V) {l r n : Nat} (h : isEq S V l
     · simp at h
   · simp at h
 
-theorem pdec_ok (hS : StoreOk S) {dec : Dec} (hd : ∀ I, DecOk S I dec) {l r : Nat} {d : Bool}
-    (h : pdec S dec l r = some d) (I : Interp) : Arg.beq (val I (tm S l)) (val I (tm S r)) = d := by
+theorem pdec_ok (hS : StoreOk S) (hV : ViewOk S V) {dec : Dec} (hd : ∀ I, DecOk S I dec) {l r : Nat} {d : Bool}
+    (h : pdec S V dec l r = some d) (I : Interp) : Arg.beq (val I (tm S l)) (val I (tm S r)) = d := by
   unfold pdec at h
   split at h
   · next hlr =>
@@ -1589,9 +1678,24 @@ theorem pdec_ok (hS : StoreOk S) {dec : Dec} (hd : ∀ I, DecOk S I dec) {l r : 
       · apply Arg.beq_of_iff
         simp only [beq_iff_eq, hxy, iff_false]
         exact mean_lit_ne okx oky lx ly hxy
-    · apply Arg.beq_of_iff
-      rw [← valOf_mean hS, ← valOf_mean hS]
-      exact decGet_ok (hd I) h
+    · split at h
+      · next d' hg =>
+        simp only [Option.some.injEq] at h; subst h
+        apply Arg.beq_of_iff
+        rw [← valOf_mean hS, ← valOf_mean hS]
+        exact decGet_ok (hd I) hg
+      · obtain ⟨tx, ty, htx, hty, -, hv⟩ := linDecideV_sound hS hV h
+        apply Arg.beq_of_iff
+        rw [tm_of htx, tm_of hty]
+        exact hv I
+
+theorem pdecK_ok (hS : StoreOk S) (hV : ViewOk S V) {dec : Dec} (hd : ∀ I, DecOk S I dec) {k : Option Bool}
+    {l r : Nat} {d : Bool} (h : pdecK S V dec k l r = some d) (I : Interp) :
+    Arg.beq (val I (tm S l)) (val I (tm S r)) = d := by
+  unfold pdecK at h
+  split at h
+  · exact pdec_ok hS hV hd h I
+  · simp at h
 
 theorem boolLitN_ok (hS : StoreOk S) {n : Nat} {x : Bool} (h : boolLit? S n = some x) (I : Interp) :
     Arg.bool (val I (tm S n)) = x := by
@@ -1647,7 +1751,7 @@ theorem pgo_ok (hS : StoreOk S) (hV : ViewOk S V) {dec : Dec} (hd : ∀ I, DecOk
                 | none => rw [hk] at he; simp at he
                 | some y => rw [hk] at he; simp only [beq_iff_eq, Option.some.injEq] at he; rw [he]
               intro I
-              rw [boolLitN_ok hS hk I, pdec_ok hS hd hdv I]
+              rw [boolLitN_ok hS hk I, pdecK_ok hS hV hd hdv I]
             · exact isEq_ok hS hV he
           exact ⟨hm1.insert (fun _ => hg), fun _ => hg⟩
         · split at h

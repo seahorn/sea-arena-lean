@@ -141,7 +141,7 @@ def surveyProcs : V.Procs :=
   { V.Procs.unverified with
     ac := fun o x => tr (V.EClass.ac o).name (V.acProc o x) x.a x.b x.rule
     slice := fun x => tr "slice" (V.sliceProc x) x.a x.b x.rule
-    lin := fun x => tr "lin" (V.linProc x) x.a x.b x.rule
+    lin := fun x => tr "lin" (V.linOrBool V.boolDepth x) x.a x.b x.rule
     bool := fun x => tr "bool" (V.boolProc x) x.a x.b x.rule
     subst := fun x => tr "subst" (V.substProc x) x.a x.b x.rule
     cmp := fun x => tr "cmp" (V.cmpProc x) x.a x.b x.rule

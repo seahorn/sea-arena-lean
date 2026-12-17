@@ -18,6 +18,7 @@ import ArenaReplay
 #print axioms ArenaReplay.V.lin_sound
 #print axioms ArenaReplay.V.linF_sound
 #print axioms ArenaReplay.V.bool_sound
+#print axioms ArenaReplay.V.linOrBool_sound
 #print axioms ArenaReplay.V.subst_sound
 #print axioms ArenaReplay.V.cmp_sound
 #print axioms ArenaReplay.V.crun_final

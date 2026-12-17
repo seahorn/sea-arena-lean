@@ -36,7 +36,13 @@ bad-index-sort: d.sort - | -
 bad-ptr-const: elaborated | e.class 14
 bad-ptr-diff: elaborated | e.class 9
 bad-ptr-eq: elaborated | e.class 9
+bad-ptr-eq-cancel: elaborated | e.class 16
+bad-ptr-eq-in-and: elaborated | e.class 16
+bad-ptr-eq-order: elaborated | e.class 10
 bad-ptr-hexneg: elaborated | e.class 13
+bad-ptr-ite-push-deep: elaborated | e.class 54
+bad-ptr-ite-push-lin: elaborated | e.class 21
+bad-ptr-lin-by-bool: elaborated | e.class 18
 bad-ptr-malformed-app: d.sort 12 | -
 bad-ptr-malformed-arity: d.sort 12 | -
 bad-ptr-malformed-hex: d.sort 12 | -
@@ -110,7 +116,13 @@ nofb-bad-hit: - | e.class 10
 nofb-bad-ptr-const: - | e.class 14
 nofb-bad-ptr-diff: - | e.class 9
 nofb-bad-ptr-eq: - | e.class 9
+nofb-bad-ptr-eq-cancel: - | e.class 16
+nofb-bad-ptr-eq-in-and: - | e.class 16
+nofb-bad-ptr-eq-order: - | e.class 10
 nofb-bad-ptr-hexneg: - | e.class 13
+nofb-bad-ptr-ite-push-deep: - | e.class 54
+nofb-bad-ptr-ite-push-lin: - | e.class 21
+nofb-bad-ptr-lin-by-bool: - | e.class 18
 nofb-bad-ptr-nusw: - | e.class 11
 nofb-bad-ptr-overlap: - | e.class 11
 nofb-bad-ptr-overlap-swap: - | e.class 14
@@ -147,10 +159,16 @@ nofb-ite-same: - | e.class 9
 nofb-ite-wrongarm: - | e.class 10
 nofb-overwrite: - | checked
 nofb-ptr-diff: - | unbound
-nofb-ptr-eq: - | e.class 9
+nofb-ptr-eq: - | unbound
+nofb-ptr-eq-cancel: - | unbound
+nofb-ptr-eq-in-and: - | unbound
+nofb-ptr-eq-order: - | unbound
 nofb-ptr-hexneg: - | unbound
 nofb-ptr-index-lin: - | unbound
 nofb-ptr-index-negstride: - | unbound
+nofb-ptr-ite-push-deep: - | unbound
+nofb-ptr-ite-push-lin: - | unbound
+nofb-ptr-lin-by-bool: - | unbound
 nofb-ptr-marker: - | unbound
 nofb-ptr-negstride-wide: - | unbound
 nofb-ptr-offset-wrap: - | unbound
@@ -177,9 +195,15 @@ overwrite: elaborated | checked
 ptr-cong-refused: e.rule-unknown 14 | -
 ptr-diff: elaborated | unbound
 ptr-eq: elaborated | unbound
+ptr-eq-cancel: elaborated | unbound
+ptr-eq-in-and: elaborated | unbound
+ptr-eq-order: elaborated | unbound
 ptr-hexneg: elaborated | unbound
 ptr-index-lin: elaborated | unbound
 ptr-index-negstride: elaborated | unbound
+ptr-ite-push-deep: elaborated | unbound
+ptr-ite-push-lin: elaborated | unbound
+ptr-lin-by-bool: elaborated | unbound
 ptr-marker: elaborated | unbound
 ptr-negstride-wide: elaborated | unbound
 ptr-offset-wrap: elaborated | unbound

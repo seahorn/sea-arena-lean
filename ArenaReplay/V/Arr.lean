@@ -57,13 +57,6 @@ def selAt (S : Store) (V : View) (b m j : Nat) : Bool :=
   | some (.select, _, [m', j']) => sameV V m' m && sameV V j' j
   | _ => false
 
-/-- The equations: `=` and, of the layer ptr-erasure, `ptr-eq` (an
-equation of two bit-vectors). -/
-def isEqOp : Op → Bool
-  | .eq => true
-  | .ptr .eq _ => true
-  | _ => false
-
 /-- Node n itself (not read through the view): its operator, its sort
 and its arguments as read. -/
 def lookSelf (S : Store) (V : View) (n : Nat) : Option (Op × Srt × List Nat) :=
