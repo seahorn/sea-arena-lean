@@ -23,8 +23,9 @@ Two checks, either suffices:
   (of any sort), =, ptr-eq and distinct are interpreted within depth D of
   the sides (D = 1..6), every other Boolean node is an atom (by identity)
   and so is a compare of two node values that is not decided (by the
-  values, a cited fact or linear forms: an atom keyed by the pair of
-  values). Each depth first runs with the nodes within depth D + 1 of
+  values, a cited fact or linear forms): an atom keyed by the linear form
+  of their difference up to sign, or by the pair of values when they have
+  no form. Each depth first runs with the nodes within depth D + 1 of
   both a and b left closed (a subterm both sides share is an atom, not
   expanded), then, if that fails, with them opened. At most 4096
   assignments per try. The work is shared along
@@ -55,11 +56,29 @@ inductive BVal where
   | c (m : Nat)
   deriving DecidableEq, Inhabited, Hashable
 
-/-- An atom: a Boolean node (by identity), or the compare of two values. -/
+/-- An atom: a Boolean node (by identity), the compare of two values, or
+the compare of two bit-vectors of width w by the linear form of their
+difference (`keyForm`: its terms and constant as numbers below 2^w), so
+that x + k = y + k and x = y are one atom. -/
 inductive BKey where
   | n (m : Nat)
   | eq (x y : BVal)
+  | lin (w : Nat) (ts : List (Nat × Nat)) (c : Nat)
   deriving DecidableEq, Inhabited, Hashable
+
+/-- The form of a `lin` atom. -/
+def keyForm (w : Nat) (ts : List (Nat × Nat)) (c : Nat) : LForm w :=
+  ⟨ts.map fun p => (p.1, BitVec.ofNat w p.2), BitVec.ofNat w c⟩
+
+/-- The atom of the compare whose difference has the form d: d or -d,
+the one whose first coefficient is the smaller number (d = 0 and
+-d = 0 hold together). -/
+def linKey {w : Nat} (d : LForm w) : BKey :=
+  let K := Wd.of w
+  let e := match d.terms with
+    | (_, c) :: _ => if c.toNat ≤ (cneg K c).toNat then d else d.neg K
+    | [] => d
+  .lin w (e.terms.map fun p => (p.1, p.2.toNat)) e.const.toNat
 
 /-- A partial assignment of the atoms. -/
 abbrev Asg := HashMap BKey Bool
@@ -174,14 +193,21 @@ def vnode : BVal → Nat → Nat
   | _, n => n
 
 /-- The compare of the values x and y of the (read) arguments n1 and n2:
-`eqv`, and when it needs an atom, the linear decision of the two nodes
-(`linDecideV`: their linear forms differ by 0, or by a constant the
-terms' low zero bits refute). -/
+`eqv`, and when it needs an atom, the linear form d of the difference of
+the two nodes (`cmpForm`): decided when d is 0 or a constant the terms'
+low zero bits refute (`linDecideF`, as `linDecideV`), else the atom of d
+(`linKey`). -/
 def cmpv (X : BCtx) (x y : BVal) (n1 n2 : Nat) : BR :=
   match eqv X x y with
   | .need k =>
-    match linDecideV X.S X.V (vnode x n1) (vnode y n2) with
-    | some r => .val r
+    match cmpForm X.S X.V (vnode x n1) (vnode y n2) with
+    | some ⟨_, d⟩ =>
+      match linDecideF d with
+      | some r => .val r
+      | none =>
+        match asgGet X.asg (linKey d) with
+        | some r => .val r
+        | none => .need (linKey d)
     | none => .need k
   | r => r
 
@@ -550,6 +576,7 @@ def BVal.ok : BVal → Prop
 def KeyOk (S : Store) (I : Interp) : BKey → Bool → Prop
   | .n m, b => Arg.bool (val I (tm S m)) = b
   | .eq x y, b => (mean S I x = mean S I y ↔ b = true)
+  | .lin w ts c, b => ((keyForm w ts c).eval S I = 0 ↔ b = true)
 
 /-- The assignment holds under I. -/
 def Cons (S : Store) (I : Interp) (asg : Asg) : Prop := ∀ k b, asg[k]? = some b → KeyOk S I k b
@@ -774,6 +801,24 @@ theorem eqv_ok (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec) {x y : BVal} (hx
       rw [eq_comm]; exact this
     · simp at h
 
+/-- The atom of d holds when d = 0. -/
+theorem linKey_ok {w : Nat} (d : LForm w) (I : Interp) {b : Bool} :
+    KeyOk X.S I (linKey d) b ↔ (d.eval X.S I = 0 ↔ b = true) := by
+  have back : ∀ e : LForm w, keyForm w (e.terms.map fun p => (p.1, p.2.toNat)) e.const.toNat = e := by
+    intro e
+    rcases e with ⟨ts, c⟩
+    simp only [keyForm, List.map_map, Function.comp_def, BitVec.ofNat_toNat, BitVec.setWidth_eq, List.map_id']
+  have hneg : ((d.neg (Wd.of w)).eval X.S I = 0) ↔ d.eval X.S I = 0 := by
+    rw [LForm.eval_neg]
+    constructor <;> intro h0 <;> grind
+  unfold linKey
+  simp only [KeyOk]
+  split
+  · split
+    · rw [back]
+    · rw [back, hneg]
+  · rw [back]
+
 theorem vnode_ok {x : BVal} {n : Nat} (hx : EvOk X.S I n x) : val I (tm X.S (vnode x n)) = mean X.S I x := by
   cases x
   · exact hx.1
@@ -787,11 +832,18 @@ theorem cmpv_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg)
   unfold cmpv at h
   split at h
   · split at h
-    · next r' hl =>
-      simp only [BR.val.injEq] at h; subst h
-      obtain ⟨tx, ty, htx, hty, -, hv⟩ := linDecideV_sound hS hV hl
-      rw [← vnode_ok hx, ← vnode_ok hy, tm_of htx, tm_of hty]
-      exact hv I
+    · next w d hf =>
+      obtain ⟨tx, ty, htx, hty, -, -, hv⟩ := cmpForm_ok hS hV hf
+      rw [← vnode_ok hx, ← vnode_ok hy, tm_of htx, tm_of hty, hv I]
+      split at h
+      · next r' hl =>
+        simp only [BR.val.injEq] at h; subst h
+        exact linDecideF_ok hl I
+      · split at h
+        · next r' ha =>
+          simp only [BR.val.injEq] at h; subst h
+          exact (linKey_ok d I).mp (asgGet_ok hc ha)
+        · simp at h
     · simp at h
   · exact eqv_ok hc hd hx.2 hy.2 h
 
@@ -1468,6 +1520,10 @@ theorem explore_ok {X : BCtx} (hS : StoreOk X.S) (hV : ViewOk X.S X.V) {fuel a b
           by_cases hxy : mean X.S I x = mean X.S I y
           · exact ih _ _ _ _ h I hd (ext true (by simp [KeyOk, hxy])) hm1
           · exact ih _ _ _ _ h1 I hd (ext false (by simp [KeyOk, hxy])) hm1
+        | lin w ts c =>
+          by_cases hz : (keyForm w ts c).eval X.S I = 0
+          · exact ih _ _ _ _ h I hd (ext true ⟨fun _ => rfl, fun _ => hz⟩) hm1
+          · exact ih _ _ _ _ h1 I hd (ext false ⟨fun h0 => absurd h0 hz, fun h0 => by simp at h0⟩) hm1
       · simp at h
     all_goals simp at h
 

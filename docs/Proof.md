@@ -505,11 +505,16 @@ a leaf: a Boolean node is the atom of the node (`BKey.n`), another node
 itself. `=` on two Booleans is `==`; on two other values (ptr-eq too)
 true when they are one value, false on two numerals, else decided by a
 cited fact, else by the atom of the pair of values when the assignment
-has it (`BKey.eq`, looked up either way round), else by the linear forms
-of the two values' nodes (`cmpv`, `linDecideV`; a node value is its
-node, a numeral the argument node it was read from, `vnode`), else the
-atom of the pair is needed. So ptr-eq(x, y) and ptr-eq(y, x) are one
-atom, and a compare of x + 1 and 1 + x is true without an atom. An
+has it (`BKey.eq`, looked up either way round), else by the linear form
+d of the difference of the two values' nodes (`cmpv`, `cmpForm`; a node
+value is its node, a numeral the argument node it was read from,
+`vnode`): decided when d is 0 or refuted by low zero bits
+(`linDecideF`, as `linDecideV`), else the atom of d (`BKey.lin`, `linKey`:
+d or -d, the one whose first coefficient is the smaller number). When
+the two nodes have no form of one width, the atom of the pair is needed.
+So ptr-eq(x, y) and ptr-eq(y, x) are one atom, a compare of x + 1 and
+1 + x is true without an atom, and x + k = y + k, x = y and y = x are
+one atom. An
 atom not in the assignment stops the leaf (`need`); the tree splits on
 it, false then true, and every leaf must give a and b one value; at
 most 4096 leaves per try. Each depth has up to two tries (`boolTree`):
@@ -528,7 +533,9 @@ assignment is the value under every extension, so the tree, its splits
 and its leaves are those of an evaluation from scratch at every node.
 
 Proof: an interpretation I gives every atom a value (`KeyOk`: a node
-its Boolean value, a pair whether the values' meanings are equal), and
+its Boolean value, a pair whether the values' meanings are equal, a
+linear atom whether its form evaluates to 0; `linKey_ok`: the atom of d
+holds iff d evaluates to 0), and
 an assignment that agrees with it is `Cons`. `bev_ok`: under a `Cons`
 assignment and true decided compares, the value of a node is its
 meaning (`EvOk`: `val I t = mean v`, a numeral below 2^w, from the
@@ -1244,11 +1251,12 @@ false, and what M5 does:
 On the development corpus every class step is decided by its class
 procedure. On 80 logs with the layers arrays and ptr-erasure (sea-mlir's
 arena rewriter with the Ackermann reduction of arrays), the fallback
-decides 84 class steps, about 11 s of SAT and LRAT time in all: 60 lin
+decides 70 class steps, about 9 s of SAT and LRAT time in all: 46 lin
 steps (ptr.eq.cancel-num with an ite under a pointer index) and 24 slice
 steps (ptr.load-resolve). Before ptr-eq was read as an equation and bool
-decided compares by linear forms, 945 steps went to the fallback (583
-lin, 338 bool, 24 slice; about 71 s). With a class procedure turned off (`--fast-off`), its steps
+decided compares by linear forms (and keyed undecided ones by them),
+945 steps went to the fallback (583 lin, 338 bool, 24 slice; about
+71 s). With a class procedure turned off (`--fast-off`), its steps
 go to the fallback: most formulas are small (tens of clauses for a
 Boolean ac step) and cost the solver's process start; the steps over
 64-bit `bvmul` (ac(bvmul), lin with products) bit-blast to CNFs of
@@ -1652,8 +1660,10 @@ ptr-eq(p, q)), ptr-eq-order and ptr-eq (bool: ptr-eq as a compare),
 ptr-eq-in-and (bool's tree: a compare decided by linear forms),
 ptr-ite-push-lin and ptr-ite-push-deep (ite-push with compares decided
 by linear forms; the deep one nests its ites below the tree's depth),
-ptr-lin-by-bool (a lin step over an ite that bool decides), each with a
-false twin `bad-...` that both the classes and the fallback reject.
+ptr-lin-by-bool (a lin step over an ite that bool decides),
+ptr-eq-shift-bool and ptr-eq-shift-ite (compares equal up to a constant
+shift and sign as one linear atom), each with a false twin `bad-...`
+that both the classes and the fallback reject.
 
 ## Open
 

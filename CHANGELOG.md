@@ -8,9 +8,11 @@
   value by their definitions. bool interprets ptr-eq as `=` in ite-push
   and in its tree, and decides a compare the cited facts and the
   assignment leave open by linear forms (`linDecideV`, moved to
-  `V/Lin.lean`; `cmpv`, `pdec`). The class lin as run is lin, else bool
-  (`linOrBool`). On 80 logs with the layers arrays and ptr-erasure the
-  class steps left to the fallback go from 945 to 84.
+  `V/Lin.lean`; `cmpv`, `pdec`); a compare they leave open is the atom of
+  its normalized linear form (`BKey.lin`), so x + k = y + k and y = x are
+  one atom. The class lin as run is lin, else bool (`linOrBool`). On 80
+  logs with the layers arrays and ptr-erasure the class steps left to
+  the fallback go from 945 to 70.
 - Class `array` has a decision procedure of its own (`V/Arr.lean`,
   `arrProc`, `arrProc_sound`): read over write (`row.store-hit`,
   `row.store-skip`, `row.store`, `row.ite`, a read of a const-array) and
