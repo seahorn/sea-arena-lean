@@ -33,6 +33,68 @@ differently ("Kinds of the certified checker").
 The manual's chapter "The formats" introduces the three formats with
 examples; this document is the precise statement.
 
+### Versions and layers
+
+Format version 2 (the sea-mlir arena rewriter's, as its checker
+`utils/arena-check.py` reads it) adds layers to
+the bit-vector core: a term file's header is `sea-terms 2` followed by
+its layers, an arena or elaborated log's header has
+`"version":2,"layers":[...]`, a list of distinct strings with `bv`.
+Version 1 is version 2 with the layer `bv` alone; a version 1 header
+with layers is `log.format` (a term file's, `terms.format`), another
+version `log.version` (`terms.format`). These tools read the layers
+`bv`, `ptr-erasure` and `arrays`; another layer is `log.layer`
+(`terms.layer`). A term file's layers are among its log's
+(`terms.layer`); it may list fewer, and its claim is read with the layers
+it lists, not with its log's. The direct path (`sea-arena-vcheck --arena`) and
+`sea-arena-solve` read the layer `bv` alone.
+
+The layer `arrays` adds the sort `array<bvI,bvE>` (I, E > 0) and the
+operators `select : array<I,E> x bvI -> bvE`, `store : array<I,E> x bvI
+x bvE -> array<I,E>` and `const-array : bvE -> array<I,E>` with their
+SMT-LIB meaning (an array is a function from bvI to bvE,
+`Sem/Denote.lean`), and the class `array` of e steps. Without the
+layer, the sort is `d.sort` (`terms.format` in a term file), the
+operators `d.arity` (`d.op` in an elaborated log) and the class
+`e.rule-unknown` (`el.class`). M0 counts the class `array` and does not
+check it; `sea-arena-vcheck` decides it with the fallback, read-over-write
+instances and extensionality included (docs/Proof.md, "Arrays").
+
+The layer `ptr-erasure` gives the pointer operators of sea-mlir, foreign
+operators in the files (`app` in a term file, `opaque` in a log), the
+meaning of their bit-vector erasure (arena-check.py `PTR_DEFS`;
+`Sem/Denote.lean`, `ptrOp`):
+
+| operator | arguments | value |
+|---|---|---|
+| `ptr-index`, `ptr-index-nusw`, `ptr-index-nuw` | p, x1, s1, ..., xk, sk, c, K | p + x1*s1 + ... + xk*sk + (c + K) mod 2^w |
+| `offset` | x1, s1, ..., xk, sk, c, K (k >= 1) | x1*s1 + ... + xk*sk + (c + K) mod 2^w |
+| `ptr-diff` | p, q | p - q |
+| `ptr-eq` | p, q | p = q |
+| `overlap` | p, n, q, m (n, m >= 1) | p = q when n = m = 1; true when n or m >= 2^w; else (q - p) <u n or (p - q) <u m |
+| `addr`, `ptr-to-int`, `ptr-from-int`, `ptr-to-bits`, `ptr-from-bits` | p | p |
+
+The pointers p, q, the indices xi and the results of sort bv are of one
+width w; the strides si, c, K, n and m are atoms of sort `other` named
+by integers (decimal, or `0x` and lowercase hexadecimal; a sign after
+the `0x`), read mod 2^w where added. The -nusw / -nuw promises and the
+provenance are not part of the value. The layer reserves the names of
+the table: a node of one of them that does not fit it (another sort
+pattern or number of arguments, an argument of sort `other` that is not
+an integer atom, a width n or m below 1) is `d.sort`, in a log and in a
+term file. `ptr-segment` is not in the table and stays a foreign
+operator. A term file with an `app` of one of these names or
+`ptr-segment` lists the layer in its header (`sea-terms 2 bv ptr-erasure
+...`; `terms.layer` otherwise), and its pointer operators have the
+meaning of the table; sea-mlir's writers list the log's layers in its
+term files. The class `ptr(c)` of e steps names a class c (not
+`cong`) that decides the step with the pointer operators read
+by their definitions; M0 counts it as class c, the elaborated log writes
+c, and `sea-arena-vcheck` runs c's procedure, then the fallback, which
+encodes each pointer operator by its definition (`V/BVEnc.lean`,
+`ptrBvDef`, `ptrBoolDef`). Without the layer the class is
+`e.rule-unknown`.
+
 ## 1. The term format, `sea-terms 1`
 
 A term file holds one query: a DAG of nodes and the list of its asserted
@@ -275,6 +337,7 @@ log (section 3); `sea-arena-replay` replays it directly.
 | `x` | `id` | `into` |
 | `f` | `id atom args ints rule hints class` (must be `lin`) | `rid bind adv assume oblige` |
 | `w` | `a b` and either `e var` or `defs` | `rule` |
+| `ack` | `a b body arrays reads lemmas` (layer `arrays`) | `rule` |
 | `q` | `in out` | `assume oblige` |
 
 `args`, `hints`, `in`, `out` and `bind` are lists of natural numbers;
@@ -382,6 +445,37 @@ model extension sets each `var` to the value of its t).
 - Effect: a weak edge class(a) -> class(b) labelled with the symbol of
   `var`; no union, no patch.
 
+`ack`: the Ackermann reduction of base arrays (layer `arrays`; sea-mlir
+docs/design/ArrayAckermann.md). It states no equality and has no fact
+id. `arrays` lists array atom nodes M; `reads` lists triples `[S, V, J]`:
+S a node `select(M, i)` of a listed array, V an atom of the cell sort, J
+a node of the index sort; `lemmas` lists Boolean nodes. body is a with
+every listed read S replaced by its V (J is i with the reads below it
+replaced), and b is `and(body, lemmas...)`, or body itself without
+lemmas. Reads with one V are one cell. The output then holds b where the
+input held a: the arrays are hidden on the input side, the cell values on
+the output side.
+
+- Final phase only, as `w` (`w.phase`); without the layer `arrays` the
+  step is `ack.layer`.
+- Checks: every array an array atom, listed once; every read a `select`
+  of a listed array, V an atom of the cell sort, J of the index sort, a
+  read listed once, a cell of one array (`ack.def`); two reads of one cell
+  have J decided equal (`ack.pair`); body is a with the reads replaced: a
+  parallel walk that fails on an array atom outside a listed read or a
+  cell value on the input side (`ack.shape`, `ack.occurs`); b is
+  `and(body, lemmas)` (`ack.shape`); every lemma is `not(E) or F` or
+  `E => F`, E `= p q` or `ptr-eq p q` with p, q the J of two distinct
+  cells of one array (the same node or decided equal), F `= V_c V_d`
+  (`ack.lemma`); every other pair of cells of one array has J decided
+  distinct (`ack.pair`); a has no users (`ack.used`).
+- Index decisions: by linear forms (`lin`, pointer index operators read
+  by their definitions): equal when J_c - J_d is 0, distinct when its
+  constant has a one in the low t bits, t the least trailing-zero count of
+  its coefficients.
+- Effect: a weak edge a -> b hiding the arrays on the input side and the
+  cell values on the output side.
+
 `q`: the claim; the last step.
 
 - Checks: `in` and `out` of one length, every input root defined
@@ -400,6 +494,13 @@ model extension sets each `var` to the value of its t).
   that satisfies the output agrees, outside the hidden atoms, with one
   that satisfies the input (output <=> exists hidden . input). The tools
   print the hidden atoms as `hidden: name:sort ...`.
+- With `ack` steps, the cell values Y_i of root i's walk are hidden on
+  the output side: the Y_i are pairwise disjoint, no symbol of Y_i occurs
+  in another root's output, and none occurs in an input root
+  (`q.hidden`). The claim: under every interpretation, the output holds
+  for some cell values iff the input holds for some arrays (exists
+  hidden-out . output <=> exists hidden . input). The tools print the
+  cell values as `hidden-out: name:sort ...`.
 - The claim of the log: the input term file is equivalent to the output
   term file (section 1, "Semantics"), where the input file's roots are,
   in order and as trees, the `d` structure of the roots `in`, and the
@@ -535,6 +636,7 @@ before the step:
 - `q`: each output root is its input root or reached from it through
   forward edges and the weak edges of `w` steps (a weak edge leaves a
   node the forward edges reach; `fast.q` otherwise);
+- an `ack` step: `log.layer` (the elaborated path checks it);
 - a `w` step: checked by the certified checker's walk over the current
   structure (section 3, "Drops"): the kinds are `w.def`,
   `w.occurs` and `w.walk` (where the arena checkers distinguish
@@ -594,6 +696,7 @@ cites only earlier facts and names only earlier nodes.
 | `e` | `a b class`, optional `rule rid adv hints view` | a and b have one sort; the class is one of "Classes"; each view entry is proved; the class decides a = b over the view | fact `a = b` |
 | `f` | `atom args ints class`, optional `rule hints view` | the class is `lin`; the atom and its nodes and integers as in the arena log; the arguments are bit-vectors of one width; the class decides the atom over the view | the atom |
 | `w` | `a b e var`, or `a b defs` with `defs` a list of `[e, var]`; optional `rule` | below ("Drops") | a weak fact a -> b hiding the atoms |
+| `ack` | `a b body arrays reads lemmas` | as the arena `ack` step (section 2) on the `d` / `v` structure | a weak fact a -> b hiding the arrays (input side) and the cell values (output side) |
 | `q` | `in out by` | `in[i]` and `out[i]` have one sort; `by[i]` proves `in[i] = out[i]`, or is a weak fact from `in[i]` to `out[i]`; the binding ("The binding"); with weak facts the checks of "Drops" | the claim |
 
 The head of a node is its operator, its sort and its parameters: an
@@ -639,8 +742,17 @@ hidden atom occurs in an output root (`q.hidden`). The claim is then
 the one of a log with drops (section 2, `q`). The elaborated log has no
 premises.
 
+An `ack` fact is a weak fact with hidden atoms on both sides; at `q` the
+output-side atoms of each root are disjoint from the other roots' and
+occur in no other output root and no input root (`q.hidden`), and the
+claim is exists hidden-out . output <=> exists hidden . input.
+`sea-arena-vcheck` checks an `ack` step with the kinds `ack.def`,
+`ack.shape` (the walk: an array outside a listed read, a cell value on
+the input side, or body not a with the reads replaced), `ack.lemma` and
+`ack.pair`; the index decision is lin's (section 2, `ack`).
+
 `sea-arena-vcheck` does not check the final phase (`w.phase`), that a
-has no users (`w.used`) or that one weak edge leaves a class: the arena
+has no users (`w.used`, `ack.used`) or that one weak edge leaves a class: the arena
 checkers (`sea-arena-replay`, `sea-arena-elab`) check them, and the
 proof of the claim does not need them.
 
@@ -652,7 +764,7 @@ for), `el.refl` (-1 cited for two different nodes), `el.cong` (a `c` or
 chain that is empty or does not lead from a to b), `el.view`, `el.sort`,
 `el.class`, `el.cycle`, the classes' kinds (`e.eval`, ...), `e.class` (sea-arena-vcheck), `q.shape`,
 `q.bind-in`, `q.bind-out`, `q.hidden`, `w.def`, `w.occurs`, `w.walk`, `log.format`, `log.order`, `log.input-hash`,
-`terms.format`, and the kinds of the `d` checks.
+`terms.format`, `ack.def`, `ack.shape`, `ack.lemma`, `ack.pair`, and the kinds of the `d` checks.
 
 ### Sorts
 
@@ -766,6 +878,16 @@ None of the tools replays the rewriter's rule programs (`rules`, `rid`,
 
 - `sea-arena-echeck` counts `w` steps without checking them and does not
   run the checks of "Drops" at `q` (verdict `partial`).
+- `sea-arena-echeck` counts `ack` steps without checking them (verdict
+  `partial`), and does not read array sorts in term files: a bound
+  arrays log is `d.sort` at `q` (`--unbound` reads it).
+- `sea-arena-replay` and `sea-arena-elab` decide the index pairs of an
+  `ack` step by the classes and the linear difference (`lin`), the
+  pointer operators of bit-vector value read by their definitions as in
+  `sea-arena-vcheck`; they do not erase pointer operators below other
+  nodes (arena-check.py does): with the layer ptr-erasure a pair they
+  leave undecided is counted as `unchecked.m0: ack.pair` instead of
+  rejected (`sea-arena-vcheck` decides it or rejects the log).
 - The elaborator's `elab.kept` line does not count `w` steps.
 - `sea-arena-echeck` checks only `eval`; it counts ac/lin/slice/bool/subst/cmp
   `e` steps and `f` steps without checking them (verdict `partial`).

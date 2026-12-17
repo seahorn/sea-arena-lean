@@ -35,6 +35,10 @@ def v : UInt8 := 6
 /-- a drop (w): `a` -> `b`, `view` the definitions and atoms (E, x)
 alternating (node refs); states the weak fact. -/
 def w : UInt8 := 7
+/-- the Ackermann reduction (ack): `a` -> `b`, `view` the node refs of
+body, the arrays, the reads (S, V, J) and the lemmas, in that order;
+states the weak fact. -/
+def ack : UInt8 := 8
 end OK
 
 /-- One step of the elaborated log (before ids are assigned).
@@ -601,6 +605,48 @@ def walkCmp (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
     else w := w.markL n
   return w
 
+/-- array (the sea-mlir arena checker's class array; the checker's fallback with
+read-over-write instances): select, store, const-array and the ites of
+arrays read as structures, and the Boolean and bit-vector structure
+above them (the store-ite conditions, the ites of selects); every other
+node is a leaf, compared by class; the indices are read by lin (their
+structure as lin reads it), so that the fallback decides index
+equalities and differences. -/
+def walkArray (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
+  let mut w := w
+  let mut stack := #[a, b]
+  let mut idx : Array UInt32 := #[]
+  let structural (n : UInt32) : Bool :=
+    let o := opOf s n
+    isArrOp o || o == Op.ite || ((o == Op.eq || o == Op.not || o == Op.and || o == Op.or) && s.sort[n.toNat]! == sBool)
+  while h : stack.size > 0 do
+    let n := stack[stack.size - 1]
+    stack := stack.pop
+    if hasConst s n then w := w.markL n
+    else if structural n then
+      let (nw, w') := w.mark n RI
+      w := w'
+      if nw then
+        let o := opOf s n
+        for j in [0:arityOf s n] do
+          let y := cargOf s n j
+          -- the index of a select or store
+          if (o == Op.select || o == Op.store) && j == 1 then
+            w := w.markL y
+            idx := idx.push y
+          else stack := stack.push y
+    else
+      w := w.markL n
+      if isBv s.sort[n.toNat]! then idx := idx.push n
+  -- the indices (and the other bit-vector leaves) as lin reads them, per width
+  let mut widths : Array Nat := #[]
+  for n in idx do
+    if let some wd := widthOf s n then
+      if !widths.contains wd then widths := widths.push wd
+  for wd in widths do
+    w := walkLin s (idx.filter fun n => widthOf s n == some wd) wd w
+  return w
+
 /-- The view triples of a class step from its walk: each node's handle and
 the fact node = handle, where they differ. A node whose class has a
 constant reads as the class's literal node (unless N); a node whose
@@ -655,11 +701,12 @@ def viewOf (s : St) (el : El) (w : Walk) (cur keys : Bool) : Array UInt32 × El 
   return (view, { el with nViews := el.nViews + 1, nViewEntries := el.nViewEntries + view.size / 3 })
 
 /-- The class label of an e step (its class field, else its rule's first
-component) and the parameter of ac(op). -/
+component; `ptr(c)`: c, the class that decides the step, the verifier
+reading the pointer operators by their erasure) and the parameter of
+ac(op). -/
 def classLabel (st : Step) : String :=
-  match st.cls with
-  | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
-  | none => (st.rule.splitOn ".").head!
+  let raw := St.classLabelRaw st
+  (St.ptrInner? raw).getD raw
 
 def acParam (label : String) : String :=
   match label.splitOn "(" with
@@ -670,7 +717,7 @@ def acParam (label : String) : String :=
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 /-- The class an e step has in the elaborated log: `ac(op)`, `lin`,
-`slice`, `bool`, `subst`, `cmp` or `eval` (a closed list, docs/ElaboratedLog.md). -/
+`slice`, `bool`, `subst`, `cmp`, `eval` or `array` (a closed list, docs/ElaboratedLog.md). -/
 def classOut (st : Step) : String :=
   match St.ruleClass st with
   | some "ac" => s!"ac({acParam (classLabel st)})"
@@ -715,6 +762,8 @@ def viewE (s : St) (el : El) (st : Step) (cls : String) : Array UInt32 × El := 
     w := walkSubst s a b st.adv w
   else if cls == "cmp" then
     w := walkCmp s a b w
+  else if cls == "array" then
+    w := walkArray s a b w
   else return (#[], el)
   viewOf s el w (cls != "eval") (cls != "eval")
 
@@ -734,7 +783,7 @@ def mapHints (el : El) (hs : Array Nat) : Array UInt32 := hs.map fun h => el.fac
 def step (p : St × El) (st : Step) : R (St × El) := do
   let (s, el) := p
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w || st.kind == Kind.ack then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -804,6 +853,19 @@ def step (p : St × El) (st : Step) : R (St × El) := do
     let el := { el with orig := el.orig.push st }
     let (i, el) := el.push { kind := OK.w, a := ha, b := hb, view := dv, src }
     return (s', { el with weak := el.weak.push (st.a.toUInt32, st.b.toUInt32, fa, i, fb) })
+  | .ack =>
+    let s' ← s.doAck st
+    let mut refsN : Array Nat := #[st.body] ++ st.arrays
+    for (x, v, j) in st.reads do refsN := ((refsN.push x).push v).push j
+    refsN := refsN ++ st.lemmas
+    let (memo, el) := deep s el ((#[st.a, st.b] ++ refsN).map Nat.toUInt32)
+    let (ha, fa) := memo.get! st.a.toUInt32
+    let (hb, fb) := memo.get! st.b.toUInt32
+    let dv := refsN.map fun n => (memo.getD n.toUInt32 (n.toUInt32, REFL)).1
+    let src := el.orig.size
+    let el := { el with orig := el.orig.push st }
+    let (i, el) := el.push { kind := OK.ack, a := ha, b := hb, view := dv, src }
+    return (s', { el with weak := el.weak.push (st.a.toUInt32, st.b.toUInt32, fa, i, fb) })
   | .q =>
     let s ← s.doQ st
     let outs := st.outs.map Nat.toUInt32
@@ -866,7 +928,7 @@ def trim (s : St) (el : El) : ByteArray := Id.run do
       deps := deps.push (nodeDep o.a)
       for j in [0:arityOf s o.a] do deps := deps.push (nodeDep el.verArgs[(vb + j.toUInt32).toNat]!)
       deps := deps ++ o.refs
-    else if o.kind == OK.w then
+    else if o.kind == OK.w || o.kind == OK.ack then
       deps := (deps.push (nodeDep o.a)).push (nodeDep o.b)
       for x in o.view do deps := deps.push (nodeDep x)
     else if o.kind == OK.q then

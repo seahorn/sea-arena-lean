@@ -228,7 +228,7 @@ literals: the check that the view is the information the classes need.
 | `scripts/check-view.py` | arena-check.py's classes run on the views of an elaborated log |
 | `scripts/elab-sweep.py`, `elab-report.py` | corpus elaboration and its summary |
 | `scripts/mutate-elab.py` | planted faults in elaborated logs |
-| `scripts/run-tests.py`, `run-elab-tests.py`, `run-solve-tests.py` | the unit tests: tests/logs, tests/elab, tests/solve |
+| `scripts/run-tests.py`, `run-elab-tests.py`, `run-solve-tests.py`, `run-array-tests.py` | the unit tests: tests/logs, tests/elab, tests/solve, tests/arrays |
 | `scripts/py-ref.py` | the Python checker without binding, at M0 scope or full, with the same agreement keys |
 | `scripts/sweep.py`, `compare.py` | corpus runs (Lean, Python) and their comparison |
 | `scripts/mutate.py` | planted faults: wrong merge, use after kill, wrong eval fold, wrong q root, cycle |

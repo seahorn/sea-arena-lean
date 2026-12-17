@@ -26,6 +26,7 @@ import ArenaReplay.V.Check
 import ArenaReplay.V.Log
 import ArenaReplay.V.Sound
 import ArenaReplay.V.Drop
+import ArenaReplay.V.Ack
 import ArenaReplay.V.Div
 import ArenaReplay.V.Checked
 import ArenaReplay.V.AC
@@ -37,6 +38,7 @@ import ArenaReplay.V.Subst
 import ArenaReplay.V.Cmp
 import ArenaReplay.V.BVEnc
 import ArenaReplay.V.Fallback
+import ArenaReplay.V.Arr
 import ArenaReplay.V.Solve
 import ArenaReplay.V.Complete
 import ArenaReplay.V.Direct

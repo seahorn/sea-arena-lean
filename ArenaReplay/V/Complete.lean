@@ -33,24 +33,77 @@ theorem catE_fst (l : List (Σ n, BVExpr n)) : (catE l).1 = (l.map (·.1)).sum :
     | nil => simp
     | cons y ys ih => simp only [List.foldl_cons, List.map_cons, List.sum_cons]; rw [ih]; simp only; omega
 
+/-- A store without arrays: every node has a sort with a variable. The
+fallback is complete on such stores; with arrays it reads array nodes as
+nothing and the bit-vector results of array operators as free variables,
+which is sound but not complete. The readers refuse array sorts in a
+version 1 log or term file (without the layer arrays), so the hypothesis
+holds for every version 1 log; that is not proved here. -/
+def ArrayFree (S : Store) : Prop := ∀ n t, S.term? n = some t → t.srt.hasVar = true
+
+theorem ptrOk_other (p : PtrOp) (ints : List Int) (as : List Srt) : ptrOk p ints .other as = false := by
+  cases p <;> simp [ptrOk]
+
+theorem ptrBvDef_some (ax : Ax) (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt))
+    (hok : ptrOk p ints (.bv w) (ks.map (·.2)) = true) : ∃ C, ptrBvDef ax n w p ints ks = some C := by
+  cases p <;> simp only [ptrOk, Bool.and_eq_true, beq_iff_eq] at hok
+  case offset => exact ⟨_, rfl⟩
+  all_goals first
+    | (rcases ks with _ | ⟨k, rest⟩ <;> simp at hok; exact ⟨_, rfl⟩)
+    | (rcases ks with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp at hok <;> exact ⟨_, rfl⟩)
+    | (simp at hok)
+
+theorem ptrBoolDef_some (ax : Ax) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt))
+    (hok : ptrOk p ints .bool (ks.map (·.2)) = true) : ∃ E, ptrBoolDef ax p ints ks = some E := by
+  cases p
+  case eq =>
+    rcases ks with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp [ptrOk] at hok
+    exact ⟨_, rfl⟩
+  case overlap =>
+    rcases ks with _ | ⟨x, _ | ⟨a, _ | ⟨y, _ | ⟨b, _ | _⟩⟩⟩⟩ <;> simp only [ptrOk, List.map] at hok <;>
+      try simp at hok
+    rcases ints with _ | ⟨n, _ | ⟨m, _ | _⟩⟩ <;> try simp at hok
+    simp only [ptrBoolDef]
+    by_cases h1 : n = 1 ∧ m = 1
+    · simp only [h1, and_self, ↓reduceIte]; exact ⟨_, rfl⟩
+    by_cases h2 : n ≥ 2 ^ x.snd.width ∨ m ≥ 2 ^ x.snd.width
+    · simp only [h1, h2, ↓reduceIte]; exact ⟨_, rfl⟩
+    · simp only [h1, h2, ↓reduceIte]; exact ⟨_, rfl⟩
+  all_goals simp [ptrOk] at hok
+
+set_option maxHeartbeats 1000000 in
 /-- An operator that is not an atom or a foreign operator, over
-well-sorted arguments, has a constraint. -/
+well-sorted arguments, has a constraint (no array among its sorts). -/
 theorem opDef_some (K : Nat) (ax : Ax) (n : Nat) (o : Op) (s : Srt) (ks : List (Nat × Srt))
     (hok : opOk o s (ks.map (·.2)) = true)
-    (hna : ∀ name, o ≠ .atom name) (hnp : ∀ name, o ≠ .app name) : ∃ C, opDef K ax n o s ks = some C := by
+    (hna : ∀ name, o ≠ .atom name) (hnp : ∀ name, o ≠ .app name)
+    (hs : s.hasVar = true) (hks : ∀ k ∈ ks, k.2.hasVar = true) : ∃ C, opDef K ax n o s ks = some C := by
+  by_cases hp : ∃ p ints, o = .ptr p ints
+  · obtain ⟨p, ints, rfl⟩ := hp
+    simp only [opOk, Bool.and_eq_true] at hok
+    cases s with
+    | other => simp [ptrOk_other] at hok
+    | bool =>
+      obtain ⟨E, hE⟩ := ptrBoolDef_some ax p ints ks hok.2
+      exact ⟨_, by simp only [opDef, boolDef, hE]; rfl⟩
+    | bv w =>
+      exact ptrBvDef_some ax n w p ints ks hok.2
+    | array => simp [Srt.hasVar] at hs
   cases s with
   | other =>
     simp only [opDef]
+    revert hks
     cases o <;> simp [opOk] at hok hna hnp <;>
       rcases ks with _ | ⟨⟨c, sc⟩, _ | ⟨⟨d, sd⟩, _ | ⟨⟨e, se⟩, _ | ⟨_, _⟩⟩⟩⟩ <;>
-      simp_all [otherDef] <;> (try cases sc) <;> (try cases sd) <;> simp_all
+      simp_all [otherDef] <;> (try cases sc) <;> (try cases sd) <;> simp_all [Srt.hasVar]
   | bool =>
     simp only [opDef, Option.map_eq_some_iff]
     suffices ∃ E, boolDef K ax o ks = some E by obtain ⟨E, h⟩ := this; exact ⟨_, E, h, rfl⟩
+    revert hks
     cases o <;> simp [opOk] at hok hna hnp <;>
       rcases ks with _ | ⟨⟨c, sc⟩, _ | ⟨⟨d, sd⟩, _ | ⟨⟨e, se⟩, _ | ⟨_, _⟩⟩⟩⟩ <;>
       simp_all [boolDef, eqVal, cmpVal] <;> (try cases sc) <;> (try cases sd) <;>
-      simp_all [Srt.ok]
+      simp_all [Srt.ok, Srt.hasVar]
   | bv w =>
     simp only [opDef]
     by_cases hc : o = .concat
@@ -61,10 +114,12 @@ theorem opDef_some (K : Nat) (ax : Ax) (n : Nat) (o : Op) (s : Srt) (ks : List (
         simp only [opOk, Bool.and_eq_true, beq_iff_eq] at hok
         rw [← hok.2.2]; simp [Function.comp_def]
       exact ⟨_, dif_pos this⟩
+    revert hks
     cases o <;> simp [opOk] at hok hna hnp hc <;>
       rcases ks with _ | ⟨⟨c, sc⟩, _ | ⟨⟨d, sd⟩, _ | ⟨⟨e, se⟩, _ | ⟨_, _⟩⟩⟩⟩ <;>
       simp_all [bvDef] <;> (try cases sc) <;> (try cases sd) <;> (try cases se) <;>
-      simp_all [Srt.ok]
+      simp_all [Srt.ok, Srt.hasVar]
+  | array => simp [Srt.hasVar] at hs
 
 /-! ## What the collection leaves behind -/
 
@@ -197,10 +252,8 @@ theorem viewStep_spec (K : Nat) (V : View) (m : Nat) (e : Node) (g : GS) (st : L
     have ha := GS.add_atoms g (sameE K m h e.term.srt)
     refine ⟨⟨fun c hc => (GLe.add g _).1 c hc, fun k hk => q1 k hk, fun k r hk => ?_, fun m hm => ?_⟩,
       ha, q3, q4, q5⟩
-    · show (g.add (sameE K m h e.term.srt)).atoms[k]? = some r
-      rw [ha]; exact hk
-    · show m ∈ (g.add (sameE K m h e.term.srt)).apps.toList
-      rw [GS.add_apps]; exact hm
+    · dsimp only; rw [ha]; exact hk
+    · dsimp only; rw [GS.add_apps]; exact hm
   · exact ⟨GLe.refl g, rfl, fun _ h => h, fun _ h => .inl h, fun _ h => .inl h⟩
 
 theorem atom_args {S : Store} (hS : StoreOk S) {m : Nat} {e : Node} (he : S[m]? = some e) {name : String}
@@ -319,13 +372,24 @@ theorem gather_done {S : Store} {V : View} (hS : StoreOk S) (full : Bool) :
               rw [← nodeC_empty, hc] at hC; cases hC
               exact ⟨by simp, q2⟩
           · next hc =>
-            refine fin _ _ (GLe.refl _) ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_,
-                fun o' s' ts' ht hna' hnp' C hC => ?_⟩
-              hA1 (fun _ h => h) (fun k hk => .inl hk) (fun k hk => .inl hk) h
-            · rw [het] at ht; cases ht; exact absurd rfl (hna name')
-            · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
-            · rw [het] at ht; cases ht
-              rw [← nodeC_empty, hc] at hC; cases hC
+            split at h
+            · -- an array operator: its arguments are visited, the node recorded
+              obtain ⟨q1, q2, q3, q4, q5⟩ := pushNew_spec p.1.seen p.2 (kidsOf V full e)
+              refine fin { p.1 with seen := (pushNew p.1.seen p.2 (kidsOf V full e)).1, apps := p.1.apps.push m } _
+                ⟨fun d hd => hd, q1, fun _ _ h => h, fun d hd => by simp [hd]⟩
+                ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_, fun o' s' ts' ht hna' hnp' C hC => ?_⟩
+                hA1 q3 q4 q5 h
+              · rw [het] at ht; cases ht; exact absurd rfl (hna name')
+              · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
+              · rw [het] at ht; cases ht
+                rw [← nodeC_empty, hc] at hC; cases hC
+            · refine fin _ _ (GLe.refl _) ⟨e, he, fun name' s' ts' ht => ?_, fun name' s' ts' ht => ?_,
+                  fun o' s' ts' ht hna' hnp' C hC => ?_⟩
+                hA1 (fun _ h => h) (fun k hk => .inl hk) (fun k hk => .inl hk) h
+              · rw [het] at ht; cases ht; exact absurd rfl (hna name')
+              · rw [het] at ht; cases ht; exact absurd rfl (hnp name')
+              · rw [het] at ht; cases ht
+                rw [← nodeC_empty, hc] at hC; cases hC
 
 /-! ## An assignment that satisfies the constraints is an interpretation -/
 
@@ -334,6 +398,7 @@ def valAt (K : Nat) (A : BVExpr.Assignment) (r : Nat) : (s : Srt) → s.Val (Bit
   | .bool => bitOf A r
   | .bv w => bvOf A r w
   | .other => bvOf A r K
+  | .array _ _ => fun _ => 0
 
 /-- An argument (node, sort) as the value of its variable. -/
 def argOf (K : Nat) (A : BVExpr.Assignment) (k : Nat × Srt) : Arg (BitVec K) := ⟨k.2, valAt K A k.1 k.2⟩
@@ -361,26 +426,28 @@ function is `fnOf` over the foreign nodes collected. -/
 
 theorem agree_valAt (K : Nat) (A : BVExpr.Assignment) (r : Nat) (s : Srt) :
     Agree (id : BitVec K → BitVec K) A r (⟨s, valAt K A r s⟩ : Arg (BitVec K)) := by
-  cases s <;> rfl
+  cases s <;> first | rfl | trivial
 
 theorem agree_eq {K : Nat} {A : BVExpr.Assignment} {k : Nat} {v : Arg (BitVec K)}
-    (h : Agree (id : BitVec K → BitVec K) A k v) : v = argOf K A (k, v.1) := by
+    (h : Agree (id : BitVec K → BitVec K) A k v) (hv : v.1.hasVar = true) : v = argOf K A (k, v.1) := by
   rcases v with ⟨s, x⟩
-  cases s <;> simp only [Agree] at h <;> simp [argOf, valAt, h] <;> rfl
+  cases s <;> simp only [Agree] at h <;> simp [argOf, valAt, h] <;> first | rfl | simp [Srt.hasVar] at hv
 
 theorem sameT_valAt (K : Nat) (A : BVExpr.Assignment) (m h : Nat) (s : Srt) :
     (sameT K m h s).eval A = true ↔ valAt K A m s = valAt K A h s := by
-  cases s <;> simp [sameT, valAt] <;> exact Iff.rfl
+  cases s <;> simp [sameT, valAt] <;> first | exact Iff.rfl | rfl
 
 theorem map_argOf {K : Nat} {A : BVExpr.Assignment} {ks : List (Nat × Srt)} {vs : List (Arg (BitVec K))}
-    (hag : All2 (fun k v => Agree (id : BitVec K → BitVec K) A k.1 v) ks vs) (hs : ks.map (·.2) = vs.map (·.1)) :
+    (hag : All2 (fun k v => Agree (id : BitVec K → BitVec K) A k.1 v) ks vs) (hs : ks.map (·.2) = vs.map (·.1))
+    (hvar : ∀ k ∈ ks, k.2.hasVar = true) :
     vs = ks.map (argOf K A) := by
   induction hag with
   | nil => rfl
   | @cons k v ks vs h _ ih =>
     simp only [List.map_cons, List.cons.injEq] at hs ⊢
-    refine ⟨?_, ih hs.2⟩
-    rw [agree_eq h, ← hs.1]
+    simp only [List.mem_cons, forall_eq_or_imp] at hvar
+    refine ⟨?_, ih hs.2 hvar.2⟩
+    rw [agree_eq h (by rw [← hs.1]; exact hvar.1), ← hs.1]
 
 theorem ack_premise (K : Nat) (A : BVExpr.Assignment) :
     ∀ (ks ls : List (Nat × Srt)), ks.map (argOf K A) = ls.map (argOf K A) →
@@ -400,14 +467,17 @@ theorem ack_premise (K : Nat) (A : BVExpr.Assignment) :
     rw [sameT_valAt]; exact eq_of_heq h1
 
 theorem ackOne_some {K : Nat} {A : BVExpr.Assignment} {p q : AppR} (hn : p.2.1 = q.2.1) (hs : p.2.2.1 = q.2.2.1)
-    (ha : p.2.2.2.map (argOf K A) = q.2.2.2.map (argOf K A)) : ∃ C, ackOne K p q = some C := by
+    (ha : p.2.2.2.map (argOf K A) = q.2.2.2.map (argOf K A))
+    (hv1 : p.2.2.1.hasVar = true) (hv2 : p.2.2.2.all (·.2.hasVar) = true) : ∃ C, ackOne K p q = some C := by
   have hk : p.2.2.2.map (·.2) = q.2.2.2.map (·.2) := by
     have := congrArg (List.map Sigma.fst) ha
     simpa [List.map_map, Function.comp_def, argOf] using this
   unfold ackOne
   split
   · exact ⟨_, rfl⟩
-  · next h => exfalso; simp [hn, hs, hk] at h
+  · next h =>
+    exfalso; apply h
+    simp only [Bool.and_eq_true, beq_iff_eq]; exact ⟨⟨⟨⟨hn, hs⟩, hk⟩, hv1⟩, hv2⟩
 
 theorem ackOne_eval {K : Nat} {A : BVExpr.Assignment} {p q : AppR} {C : LE} (hC : ackOne K p q = some C)
     (hev : C.eval A = true) (ha : p.2.2.2.map (argOf K A) = q.2.2.2.map (argOf K A)) :
@@ -459,10 +529,22 @@ theorem all2_argOk {S : Store} {A : BVExpr.Assignment} {I : Interp} {K : Nat} {e
     cases hag with
     | cons h1 h2 => exact .cons ⟨h1, axOf_ok hkt h1⟩ (ih h2)
 
+/-- The sorts of a list of arguments, read off their `argOf` values. -/
+theorem all_hasVar_of_argOf {K : Nat} {A : BVExpr.Assignment} {ks ls : List (Nat × Srt)}
+    (h : ks.map (argOf K A) = ls.map (argOf K A)) (hl : ∀ k ∈ ls, k.2.hasVar = true) :
+    ks.all (·.2.hasVar) = true := by
+  have hk : ks.map (·.2) = ls.map (·.2) := by
+    have := congrArg (List.map Sigma.fst) h
+    simpa [List.map_map, Function.comp_def, argOf] using this
+  refine List.all_eq_true.mpr fun k hk' => ?_
+  have hm : k.2 ∈ ls.map (·.2) := by rw [← hk]; exact List.mem_map_of_mem hk'
+  obtain ⟨l, hl', hlk⟩ := List.mem_map.mp hm
+  rw [← hlk]; exact hl l hl'
+
 /-- Under an assignment that satisfies every constraint collected (and
 Ackermann's constraints of the foreign nodes), every node seen holds its
 value under `interpOf`. -/
-theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.Assignment}
+theorem node_agree {S : Store} {V : View} (hS : StoreOk S) (hAF : ArrayFree S) {g : GS} {A : BVExpr.Assignment}
     (hdone : ∀ m, g.seen.contains m = true → Done S V true g m)
     (hcs : ∀ c ∈ g.cs.toList ++ ackC S V true g.apps.toList, c.eval A = true) :
     ∀ (n : Nat) (t : Term) (m : Nat), sizeOf t < n → g.seen.contains m = true → S.term? m = some t →
@@ -481,6 +563,13 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.
     have hlen := hargs.length
     have hsnd : ((e.args.toList).zip (ts.map Term.srt)).map (·.2) = ts.map Term.srt := by
       rw [List.map_snd_zip]; simp [hlen]
+    have hsm : s.hasVar = true := hAF m _ ht
+    have hvar : ∀ k ∈ (e.args.toList).zip (ts.map Term.srt), k.2.hasVar = true := by
+      intro k hk
+      have hm : k.2 ∈ ts.map Term.srt := by rw [← hsnd]; exact List.mem_map_of_mem hk
+      obtain ⟨t', ht', hkt⟩ := List.mem_map.mp hm
+      obtain ⟨k', -, hk'⟩ := hargs.mem_right ht'
+      rw [← hkt]; exact hAF k' t' hk'
     -- the arguments hold their values (induction), when they are seen
     have hag : (∀ k ∈ e.args.toList, g.seen.contains k = true) →
         All2 (fun k v => Agree (id : BitVec (kOf S) → BitVec (kOf S)) A k.1 v)
@@ -499,7 +588,7 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.
       have hv : val (interpOf S V g A) (.node (.atom name) s ts) = ⟨s, valAt (kOf S) A r s⟩ := by
         simp only [val, Term.srt, denote_node, Sem.evalOp, interpOf, hr]
       rw [hv]
-      rcases hc (sameT (kOf S) m r s) rfl with rfl | hCin
+      rcases hc (sameT (kOf S) m r s) (by simp [sameE, hsm]) with rfl | hCin
       · exact agree_valAt _ A _ s
       · have := (sameT_valAt (kOf S) A m r s).mp (hcs _ (List.mem_append_left _ hCin))
         rw [← this]; exact agree_valAt _ A m s
@@ -507,7 +596,7 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.
     · obtain ⟨name, rfl⟩ := hop'
       obtain ⟨hmapp, hkids⟩ := happ name s ts het
       have hag' := hag (by simpa [kidsOf] using hkids)
-      have hvs := map_argOf hag' (by rw [hsnd]; simp [List.map_map, Function.comp_def])
+      have hvs := map_argOf hag' (by rw [hsnd]; simp [List.map_map, Function.comp_def]) hvar
       have hrm : ((m, name, s, (e.args.toList).zip (ts.map Term.srt)) : AppR) ∈
           g.apps.toList.filterMap (appOf S V true) := by
         refine List.mem_filterMap.mpr ⟨m, hmapp, ?_⟩
@@ -528,12 +617,14 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.
         suffices h : valAt (kOf S) A p.1 s = valAt (kOf S) A m s by rw [h]; exact agree_valAt _ A m s
         rcases pairs_cases hpm hrm with h | h | h
         · rw [h]
-        · obtain ⟨C, hC⟩ := ackOne_some (p := p) (q := (m, name, s, _)) hn hs ha
-          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_filterMap.mpr ⟨_, h, hC⟩))
+        · obtain ⟨C, hC⟩ := ackOne_some (p := p) (q := (m, name, s, _)) hn hs ha (by rw [hs]; exact hsm)
+            (all_hasVar_of_argOf ha hvar)
+          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, h, hC⟩)))
           have := ackOne_eval hC hev ha
           rw [hs] at this; exact this
-        · obtain ⟨C, hC⟩ := ackOne_some (q := p) (p := (m, name, s, _)) hn.symm hs.symm ha.symm
-          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_filterMap.mpr ⟨_, h, hC⟩))
+        · obtain ⟨C, hC⟩ := ackOne_some (q := p) (p := (m, name, s, _)) hn.symm hs.symm ha.symm hsm
+            (List.all_eq_true.mpr hvar)
+          have hev := hcs C (List.mem_append_right _ (by unfold ackC; exact List.mem_append_left _ (List.mem_filterMap.mpr ⟨_, h, hC⟩)))
           exact (ackOne_eval hC hev ha.symm).symm
       · next hn =>
         exfalso
@@ -545,7 +636,7 @@ theorem node_agree {S : Store} {V : View} (hS : StoreOk S) {g : GS} {A : BVExpr.
       have hok : opOk o s (ts.map Term.srt) = true := by
         simp only [Term.wf, Bool.and_eq_true] at hwf; exact hwf.1
       obtain ⟨C, hC⟩ := opDef_some (kOf S) (axOf S {}) m o s ((e.args.toList).zip (ts.map Term.srt))
-        (by rw [hsnd]; exact hok) hna hnp
+        (by rw [hsnd]; exact hok) hna hnp hsm hvar
       obtain ⟨hCin, hkids⟩ := hop o s ts het hna hnp C (by simpa [kidsOf] using hC)
       have hag' := all2_argOk (I := interpOf S V g A) (enc := (id : BitVec (kOf S) → BitVec (kOf S))) hargs (hag (by simpa [kidsOf] using hkids))
       have hiff := opDef_iff A (interpOf S V g A).atom (interpOf S V g A).fn m o s _
@@ -711,7 +802,17 @@ theorem gather_some {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) :
           rcases d4 k hk with h | h
           · exact c4 k h
           · exact hkd k h
-        · exact ih _ _ c4 c3 c2 hlt'
+        · split
+          · have hkd : ∀ k ∈ kidsOf V true e, Defd S k := by
+              intro k hk
+              obtain ⟨t, -, ht⟩ := (StoreOk.args hS he).mem_left (by simpa [kidsOf] using hk)
+              simp [Defd, ht]
+            obtain ⟨d1, d2, d3, d4⟩ := pushNew_count (S := S) p.1.seen p.2 (kidsOf V true e) hkd c2 c3
+            refine ih _ _ (fun k hk => ?_) d3 d2 (by simp only at d1 ⊢; omega)
+            rcases d4 k hk with h | h
+            · exact c4 k h
+            · exact hkd k h
+          · exact ih _ _ c4 c3 c2 hlt'
 
 theorem factC_nodes {S : Store} {f : Fact} (hf : FactOk S f) : ∀ k ∈ (factC S f).2, Defd S k := by
   have hall : ∀ {args : Array Nat} {ts : List Term}, termsOf S args.toList = some ts → ∀ k ∈ args.toList, Defd S k := by
@@ -719,7 +820,7 @@ theorem factC_nodes {S : Store} {f : Fact} (hf : FactOk S f) : ∀ k ∈ (factC 
     obtain ⟨t, -, ht⟩ := (termsOf_all2 h).mem_left hk
     simp [Defd, ht]
   cases f with
-  | weak _ _ _ => simp [factC]
+  | weak _ _ _ _ => simp [factC]
   | eq p q =>
     obtain ⟨tp, tq, hp, hq, -⟩ := hf
     intro k hk
@@ -736,13 +837,14 @@ theorem factC_nodes {S : Store} {f : Fact} (hf : FactOk S f) : ∀ k ∈ (factC 
 
 /-- The third try always builds its formula on a well-formed state:
 sides defined, of one sort that is not `other`. -/
-theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hF : FactsOk x.store x.facts)
+theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x.store) (hF : FactsOk x.store x.facts)
     (hV : ViewOk x.store x.view)
     (hab : ∃ ea eb, x.store[x.a]? = some ea ∧ x.store[x.b]? = some eb ∧ ea.term.srt = eb.term.srt) :
     (formula x true {}).isSome = true := by
   obtain ⟨ea, eb, ha, hb, -⟩ := hab
   have hsa : srtOf x.store x.a = some ea.term.srt := by simp [srtOf, term?_of ha]
-  obtain ⟨goal, hgoal⟩ : ∃ C, sameE (kOf x.store) x.a x.b ea.term.srt = some C := ⟨_, rfl⟩
+  obtain ⟨goal, hgoal⟩ : ∃ C, sameE (kOf x.store) x.a x.b ea.term.srt = some C :=
+    ⟨sameT (kOf x.store) x.a x.b ea.term.srt, by simp [sameE, hAF _ _ (term?_of ha)]⟩
   have hroots : ∀ k ∈ x.a :: x.b :: ((x.hints.toList.filterMap fun h => x.facts[h]?).map (factC x.store)).flatMap (·.2),
       Defd x.store k := by
     intro k hk
@@ -761,8 +863,13 @@ theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hF : FactsOk x.store 
       cs := (((x.hints.toList.filterMap fun h => x.facts[h]?).map (factC x.store)).filterMap (·.1)).toArray }
     (fun k hk => (d4 k hk).elim (fun h => absurd h (by simp)) (hroots k)) d3 d2
     (by simp only at d1 ⊢; rw [hun] at d1; simp at d1; omega)
-  unfold formula
-  simp only [↓reduceIte, hsa, hgoal]
+  have hv := hAF _ _ (term?_of ha)
+  have hga : goalOf x.store x.a x.b ea.term.srt = some goal := by
+    revert hv hgoal; cases ea.term.srt <;> simp [goalOf, Srt.hasVar]
+  have hG0 : goalG x.a x.b ea.term.srt = [] := by
+    revert hv; cases ea.term.srt <;> simp [goalG, Srt.hasVar]
+  unfold formula formulaAB
+  simp only [↓reduceIte, hsa, hga, hG0, List.all_nil, Bool.not_true, Bool.false_eq_true]
   split
   · rfl
   · next h => rw [h] at hsome; cases hsome
@@ -770,11 +877,12 @@ theorem formula_some (x : ClassIn) (hS : StoreOk x.store) (hF : FactsOk x.store 
 /-! ## Completeness -/
 
 /-- A true step: the formula of the third try is unsatisfiable. -/
-theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (heq : EqN x.store x.a x.b)
+theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (hAF : ArrayFree x.store) (heq : EqN x.store x.a x.b)
     {φ : LE} (hφ : formula x true {} = some φ) : φ.Unsat := by
   obtain ⟨ta, tb, hta, htb, hab⟩ := heq
   unfold formula at hφ
   simp only [↓reduceIte] at hφ
+  unfold formulaAB at hφ
   split at hφ
   · simp at hφ
   · next s hsa =>
@@ -782,7 +890,13 @@ theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (heq : EqN x.store
     rw [hta] at hta'; cases hta'
     split at hφ
     · simp at hφ
-    · next goal hgoal =>
+    · next goal hgoal' =>
+      have hv := hAF _ _ hta
+      have hgoal : sameE (kOf x.store) x.a x.b s = some goal := by
+        rw [← hts]; rw [← hts] at hgoal'; revert hv hgoal'; cases ta.srt <;> simp [goalOf, Srt.hasVar]
+      dsimp only at hφ
+      split at hφ
+      · simp at hφ
       split at hφ
       · next g hgat =>
         simp only [Option.some.injEq] at hφ; subst hφ
@@ -805,14 +919,18 @@ theorem formula_complete (x : ClassIn) (hS : StoreOk x.store) (heq : EqN x.store
         have hb : g.seen.contains x.b = true := hle.2.1 _ (q2 _ (by simp))
         intro A
         simp only [eval_andE, BVLogicalExpr.eval_not]
-        by_cases hc : (conjE (g.cs.toList ++ ackC x.store x.view true g.apps.toList)).eval A = true
-        · have hcs := (eval_conjE A _).mp hc
-          have aa := node_agree hS hdone hcs _ ta x.a (Nat.lt_succ_self _) ha hta
-          have ab := node_agree hS hdone hcs _ tb x.b (Nat.lt_succ_self _) hb htb
+        by_cases hc : (conjE (g.cs.toList ++ ackC x.store x.view true g.apps.toList ++
+            extOf x.store x.view true (goalG x.a x.b s) g.apps.toList)).eval A = true
+        · have hcs' := (eval_conjE A _).mp hc
+          have hcs : ∀ c ∈ g.cs.toList ++ ackC x.store x.view true g.apps.toList, c.eval A = true :=
+            fun c h => hcs' c (List.mem_append_left _ h)
+          have aa := node_agree hS hAF hdone hcs _ ta x.a (Nat.lt_succ_self _) ha hta
+          have ab := node_agree hS hAF hdone hcs _ tb x.b (Nat.lt_succ_self _) hb htb
           have hsb : tb.srt = s := by rw [← hts]; exact (EqT.srt hab).symm
           have := (sameE_iff A aa ab hts hsb (injOn_id _ _) hgoal).mpr (hab _)
+          simp only [List.append_assoc] at hc
           simp [hc, this]
-        · simp only [Bool.not_eq_true] at hc
+        · simp only [Bool.not_eq_true, List.append_assoc] at hc
           simp [hc]
       · simp at hφ
 
@@ -824,19 +942,19 @@ def OracleComplete (sat : SatOracle) : Prop := ∀ φ : LE, φ.Unsat → refutes
 oracle, a true step is
 accepted. -/
 theorem fallback_complete (sat : SatOracle) (hO : OracleComplete sat) (x : ClassIn)
-    (hS : StoreOk x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
+    (hS : StoreOk x.store) (hAF : ArrayFree x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
     (heq : EqN x.store x.a x.b) : fallback sat x = true := by
   have hb : (formula x true {}).isSome = true := by
     obtain ⟨ta, tb, hta, htb, e⟩ := heq
     simp only [Store.term?, Option.map_eq_some_iff] at hta htb
     obtain ⟨ea, ha, rfl⟩ := hta
     obtain ⟨eb, hb, rfl⟩ := htb
-    exact formula_some x hS hF hV ⟨ea, eb, ha, hb, EqT.srt e⟩
+    exact formula_some x hS hAF hF hV ⟨ea, eb, ha, hb, EqT.srt e⟩
   obtain ⟨φ, hφ⟩ := Option.isSome_iff_exists.mp hb
   simp only [fallback, Bool.or_eq_true]
   refine .inr ?_
   simp only [tryF, hφ]
-  exact hO φ (formula_complete x hS heq hφ)
+  exact hO φ (formula_complete x hS hAF heq hφ)
 
 /-! ## Completeness of the fallback of f steps -/
 
@@ -964,11 +1082,11 @@ theorem factC_atom_some {S : Store} {k : AtomK} {args : Array Nat} {ints : Array
     simp only [factC, srtOf] <;>
     generalize Option.map Term.srt (S.term? p) = sp at hw ⊢ <;>
     (try generalize Option.map Term.srt (S.term? q) = sq at hw ⊢) <;>
-    rcases sp with _ | ⟨_ | w | _⟩ <;> simp at hw <;> (try rcases sq with _ | ⟨_ | w' | _⟩) <;>
-    simp_all [sameE]
+    rcases sp with _ | ⟨_ | w | _ | _⟩ <;> simp at hw <;> (try rcases sq with _ | ⟨_ | w' | _ | _⟩) <;>
+    simp_all [sameE, Srt.hasVar]
 
 /-- A true f step: the formula of the second try is unsatisfiable. -/
-theorem factFormula_complete (x : FactIn) (hS : StoreOk x.store) (hh : AtomHolds x.store x.k x.args x.ints)
+theorem factFormula_complete (x : FactIn) (hS : StoreOk x.store) (hAF : ArrayFree x.store) (hh : AtomHolds x.store x.k x.args x.ints)
     {φ : LE} (hφ : factFormula x true = some φ) : φ.Unsat := by
   obtain ⟨ts, hts, hm⟩ := hh
   unfold factFormula at hφ
@@ -1000,7 +1118,7 @@ theorem factFormula_complete (x : FactIn) (hS : StoreOk x.store) (hh : AtomHolds
       · have hcs := (eval_conjE A _).mp hc
         have hA : ∀ n ∈ x.args.toList, ∀ t, x.store.term? n = some t →
             Agree (id : BitVec (kOf x.store) → BitVec (kOf x.store)) A n (val (interpOf x.store x.view g A) t) :=
-          fun n hn t ht => node_agree hS hdone hcs _ t n (Nat.lt_succ_self _)
+          fun n hn t ht => node_agree hS hAF hdone hcs _ t n (Nat.lt_succ_self _)
             (hle.2.1 _ (q2 _ (by simp [hn]))) ht
         have := factC_eval hgoal hts (interpOf x.store x.view g A) (hm _) A id injOn_id hA
         simp [hc, this]
@@ -1043,7 +1161,7 @@ theorem factFormula_some (x : FactIn) (hS : StoreOk x.store) (hF : FactsOk x.sto
 complete oracle, a true atom of the right shape over bit-vectors of one
 width is accepted (by the second try). -/
 theorem fallbackF_complete (sat : SatOracle) (hO : OracleComplete sat) (x : FactIn)
-    (hS : StoreOk x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
+    (hS : StoreOk x.store) (hAF : ArrayFree x.store) (hF : FactsOk x.store x.facts) (hV : ViewOk x.store x.view)
     (hsh : (x.args.size, x.ints.size) = atomShape x.k) (hw : bvOneWidth x.store x.args.toList = true)
     (hh : AtomHolds x.store x.k x.args x.ints) : fallbackF sat x = true := by
   have hb : (factFormula x true).isSome = true := by
@@ -1055,7 +1173,7 @@ theorem fallbackF_complete (sat : SatOracle) (hO : OracleComplete sat) (x : Fact
   simp only [fallbackF, Bool.or_eq_true]
   refine .inr ?_
   simp only [tryF, hφ]
-  exact hO φ (factFormula_complete x hS hh hφ)
+  exact hO φ (factFormula_complete x hS hAF hh hφ)
 
 /-! ## The procedures of `sea-arena-vcheck` -/
 
@@ -1067,18 +1185,20 @@ bit-vectors of one width. The class procedures in front and their
 configuration (`fast`, `boolDepth`) do not matter. -/
 theorem vcheckWith_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete (sat k)) (cfg : FbCfg)
     (hfb : cfg.fallback = true) :
-    (∀ x : ClassIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view → EqN x.store x.a x.b →
+    (∀ x : ClassIn, StoreOk x.store → ArrayFree x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
+      EqN x.store x.a x.b →
       (∀ o, (Procs.vcheckWith sat cfg).ac o x = true) ∧ (Procs.vcheckWith sat cfg).lin x = true ∧
       (Procs.vcheckWith sat cfg).slice x = true ∧ (Procs.vcheckWith sat cfg).bool x = true ∧
       (Procs.vcheckWith sat cfg).eval x = true ∧ (Procs.vcheckWith sat cfg).subst x = true ∧
-      (Procs.vcheckWith sat cfg).cmp x = true) ∧
-    (∀ x : FactIn, StoreOk x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
+      (Procs.vcheckWith sat cfg).cmp x = true ∧ ((Procs.vcheckWith sat cfg).array x).isSome = true) ∧
+    (∀ x : FactIn, StoreOk x.store → ArrayFree x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
       (x.args.size, x.ints.size) = atomShape x.k → bvOneWidth x.store x.args.toList = true →
       AtomHolds x.store x.k x.args x.ints → (Procs.vcheckWith sat cfg).linF x = true) := by
-  refine ⟨fun x hS hF hV heq => ?_, fun x hS hF hV hsh hw hh => ?_⟩
-  · have h := fun k => fallback_complete (sat k) (hO k) x hS hF hV heq
+  refine ⟨fun x hS hAF hF hV heq => ?_, fun x hS hAF hF hV hsh hw hh => ?_⟩
+  · have h := fun k => fallback_complete (sat k) (hO k) x hS hAF hF hV heq
     simp [Procs.vcheckWith, hfb, h]
-  · have h := fallbackF_complete (sat "fact") (hO _) x hS hF hV hsh hw hh
+    split <;> rfl
+  · have h := fallbackF_complete (sat "fact") (hO _) x hS hAF hF hV hsh hw hh
     simp [Procs.vcheckWith, hfb, h]
 
 /-- The checker's e steps are complete (with the fallback on and complete
@@ -1086,15 +1206,15 @@ oracles): a true e step of any class (eval too) whose certificate is
 well-formed (sides defined and of one sort, hints earlier facts, a view
 that `readView` accepts) is accepted. -/
 theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete (sat k)) (cfg : FbCfg)
-    (hfb : cfg.fallback = true) {c : CS} (hc : Inv c) (hq : c.query = false)
+    (hfb : cfg.fallback = true) {c : CS} (hc : Inv c) (hAF : ArrayFree c.store) (hq : c.query = false)
     {line a b : Nat} {cls : EClass} {rule : String} {hints adv : Array Int} {view : Array (Nat × Nat × Int)}
     {ea eb : Node} {V : View} (ha : c.store[a]? = some ea) (hb : c.store[b]? = some eb)
     (hs : ea.term.srt = eb.term.srt) (hh : hintsOk c.facts hints = true)
     (hV : readView c.store c.facts line view.toList {} = .ok V) (heq : EqN c.store a b) :
     ∃ c', step (Procs.vcheckWith sat cfg) c (line, .e a b cls rule hints adv view) = .ok c' := by
   have hVok := readView_ok hc.facts (ViewOk.empty _) hV
-  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7⟩ := (vcheckWith_complete sat hO cfg hfb).1
-    ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok heq
+  obtain ⟨hc1, hc2, hc3, hc4, hc5, hc6, hc7, hc8⟩ := (vcheckWith_complete sat hO cfg hfb).1
+    ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hAF hc.facts hVok heq
   unfold step
   simp only [hq, Bool.false_eq_true, ↓reduceIte, CS.node, ha, hb, hs, bne_self_eq_false, hh,
     Bool.not_true, hV]
@@ -1108,5 +1228,6 @@ theorem step_e_complete (sat : String → SatOracle) (hO : ∀ k, OracleComplete
   | bool => simp [hc4]
   | subst => simp [hc6]
   | cmp => simp [hc7]
+  | array => simp [hc8]
 
 end ArenaReplay.V

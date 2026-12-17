@@ -145,6 +145,8 @@ def surveyProcs : V.Procs :=
     bool := fun x => tr "bool" (V.boolProc x) x.a x.b x.rule
     subst := fun x => tr "subst" (V.substProc x) x.a x.b x.rule
     cmp := fun x => tr "cmp" (V.cmpProc x) x.a x.b x.rule
+    array := fun x => if V.arrProc x then some true else if tr "array" false x.a x.b x.rule then some false else none
+    decide := V.linDecide
     linF := fun x => tr "fact.lin" (V.linFProc x) (x.args[0]?.getD 0) (x.args[1]?.getD 0) x.rule }
 
 /-- The class name of `--fast-off` (ac for every ac(op)). -/
@@ -165,7 +167,7 @@ def printRej (r : Rej) : IO Unit := do
 limit, the most conflicts of one call, time, calls per class. -/
 def printFb : IO Unit := do
   let m ← fbByClass.get
-  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "cmp", "eval", "fact"].map fun k => s!" {k}={m.getD k 0}")
+  let bc := String.join (["ac", "lin", "slice", "bool", "subst", "cmp", "eval", "array", "fact"].map fun k => s!" {k}={m.getD k 0}")
   IO.println s!"fallback: sat-calls={← fbCalls.get} unsat={← fbUnsat.get} limit-hit={← fbLimitHits.get} max-conflicts={← fbMaxConflicts.get} time={secs 0 (← fbNanos.get)} by-class:{bc}"
   if let some l ← cadicalLine then IO.println l
 
@@ -175,7 +177,7 @@ def procsOf (survey : Bool) (cfg : V.FbCfg) : V.Procs :=
 def runAll (survey : Bool) (cfg : V.FbCfg) (bytes inData outData : ByteArray) (inName outName : String) :
     Except Rej V.Result := do
   let lg ← V.readLog bytes
-  let t ← Terms.readFiles inData outData inName outName
+  let t ← Terms.readFiles inData outData inName outName lg.hdr.layers
   if lg.hdr.input.isSome then Terms.checkHash inName inData lg.hdr
   let P := procsOf survey cfg
   V.check P t lg.hdr.input.isSome lg.steps
@@ -187,7 +189,7 @@ def runUnbound (survey : Bool) (cfg : V.FbCfg) (bytes : ByteArray) : Except Rej 
   if let some i := lg.hdr.input then
     throw { kind := "log.input-hash", msg := s!"the log refers to the input term file {i}: give it as --input" }
   let P := procsOf survey cfg
-  let c ← V.steps P {} lg.steps.toList
+  let c ← V.steps P { ptr := lg.hdr.layers.contains "ptr-erasure" } lg.steps.toList
   if !c.query then throw { kind := "log.order", msg := "the log has no q step: it claims nothing" }
   return c
 
@@ -197,7 +199,10 @@ def runArena (cfg : V.FbCfg) (cycle : Bool) (bytes inData outData : ByteArray) (
     Except Rej V.DResult := do
   let m := JsonLog.readMeta bytes
   let steps ← JsonLog.fold bytes (#[] : Array Step) fun a s => .ok (a.push s)
-  let t ← Terms.readFiles inData outData inName outName
+  if m.layers.contains "arrays" || m.layers.contains "ptr-erasure" then
+    throw { kind := "log.layer",
+            msg := "the direct path (--arena) does not read the layers arrays and ptr-erasure: elaborate the log (sea-arena-elab) and check the elaborated log" }
+  let t ← Terms.readFiles inData outData inName outName m.layers
   if m.input.isSome then Terms.checkHash inName inData m
   V.checkD (procsOf false cfg) t inName outName m.input.isSome steps.toList cycle
 
@@ -230,7 +235,7 @@ def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := 
       IO.println s!"direct:{kv res.c.dn}"
       IO.println s!"binding: {res.c.qs.length} roots; input {i}, output {o}"
       -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
-      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other" | .array i e => s!"array<bv{i},bv{e}>"
       let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
       let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
         else s!"{o} is equivalent to exists hidden . {i}"
@@ -249,7 +254,7 @@ def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := 
 
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-vcheck"); return 0
-  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)\n       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)\n"
+  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)\n       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, array, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)\n"
   let (survey, argv) := match argv with
     | "--survey" :: r => (true, r)
     | r => (false, r)
@@ -261,7 +266,7 @@ def main (argv : List String) : IO UInt32 := do
     | "--sat-conflicts" :: "unlimited" :: r => flags cfg none r
     | "--sat-conflicts" :: n :: r => n.toNat?.bind fun n => flags cfg (if n == 0 then none else some n) r
     | "--fast-off" :: c :: r =>
-      if !["ac", "lin", "slice", "bool", "subst", "cmp", "fact.lin", "all"].contains c then none else
+      if !["ac", "lin", "slice", "bool", "subst", "cmp", "array", "fact.lin", "all"].contains c then none else
       let f := cfg.fast
       flags { cfg with fast := fun k => f k && (c != "all" && clsKey k != c),
                        fastF := cfg.fastF && c != "all" && c != "fact.lin" } lim r
@@ -306,16 +311,21 @@ def main (argv : List String) : IO UInt32 := do
       IO.println s!"steps:{kv st.n}"
       IO.println s!"classes:{kv st.byClass}"
       IO.println s!"unchecked:{kv st.unchecked}"
+      if !st.paths.isEmpty then IO.println s!"paths:{kv st.paths}"
       let un := (st.unchecked.toList.map (·.1)).toArray.qsort (· < ·)
       IO.println s!"binding: {res.cs.qs.length} roots; input {i}, output {o}"
       -- `checked` exactly when the hypothesis of `V.check_sound_vcheck`
       -- holds; a plain run always gives it (`V.check_sound_vcheckWith`)
       -- with drops (w steps) the claim is ClaimUpTo: output <=> exists hidden . input
-      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other"
+      let srtWord : Sem.Srt → String := fun | .bool => "bool" | .bv w => s!"bv{w}" | .other => "other" | .array i e => s!"array<bv{i},bv{e}>"
       let hid := ((res.hidden.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
-      let rel := if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
+      let hidO := ((res.hiddenOut.map fun (n, s) => s!"{hiddenName n}:{srtWord s}").eraseDups).toArray.qsort (· < ·)
+      -- with ack steps: exists hidden-out . output <=> exists hidden . input (ClaimUpTo2)
+      let rel := if !res.hiddenOut.isEmpty then s!"exists hidden-out . {o} is equivalent to exists hidden . {i}"
+        else if res.hidden.isEmpty then s!"{i} is equivalent to {o}"
         else s!"{o} is equivalent to exists hidden . {i}"
-      if !res.hidden.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
+      if !res.hidden.isEmpty || !res.hiddenOut.isEmpty then IO.println s!"hidden: {" ".intercalate hid.toList}"
+      if !res.hiddenOut.isEmpty then IO.println s!"hidden-out: {" ".intercalate hidO.toList}"
       if st.unchecked.isEmpty then
         IO.println s!"claim: {rel} (V.check_sound_vcheckWith: every step checked, no hypothesis)"
         IO.println "verdict: checked"

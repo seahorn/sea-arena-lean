@@ -57,6 +57,7 @@ def eClassOf (label : String) : Option EClass :=
   else if label == "eval" then some .eval
   else if label == "subst" then some .subst
   else if label == "cmp" then some .cmp
+  else if label == "array" then some .array
   else if label.startsWith "ac(" && label.endsWith ")" then
     let o := ((label.drop 3).dropEnd 1).toString
     if acOps.contains o then (Op.byWord.lookup o).map .ac else none
@@ -89,7 +90,7 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
     let b ← nodeF f Key.b line "b"
     let some label := JsonLog.strOf? f Key.class_ | throw (rej line "el.class" "e without class")
     let some cls := eClassOf label
-      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval)")
+      | throw (rej line "el.class" s!"class '{label}' is not a class of elaborated logs (ac(op), lin, slice, bool, subst, cmp, eval, array)")
     let rule := (JsonLog.strOf? f Key.rule).getD ""
     let adv ← intsF f Key.adv line "adv" true
     return .e a b cls rule (← intsF f Key.hints line "hints" true) adv (← viewF f line)
@@ -132,6 +133,17 @@ def stepOfFields (f : Fields) (line : Nat) : RL EStep := do
       | _ => throw (fmt line "w: defs is not a list of [E, x] pairs")
     else
       return .w a b #[(← nodeF f Key.e line "e", ← nodeF f Key.var line "var")]
+  | some "ack" =>
+    let reads ← match f[Key.reads]! with
+      | some (.arr rs) => rs.mapM fun r => match r with
+        | .ints #[x, v, j] =>
+          if x < 0 || v < 0 || j < 0 then throw (rej line "el.node" "ack: a negative node id")
+          else pure (x.toNat, v.toNat, j.toNat)
+        | _ => throw (fmt line "ack: reads is not a list of [S, V, J] triples")
+      | some (.ints #[]) => pure #[]
+      | _ => throw (fmt line "ack: reads is not a list of [S, V, J] triples")
+    return .ack (← nodeF f Key.a line "a") (← nodeF f Key.b line "b") (← nodeF f Key.body line "body")
+      (← nodesF f Key.arrays line "arrays") reads (← nodesF f Key.lemmas line "lemmas")
   | t => throw (fmt line s!"unknown step {repr t}")
 
 /-- An elaborated log, read: its header's input by reference and its
@@ -155,12 +167,25 @@ def readLog (b : ByteArray) : RL ELog := do
         | .error m => throw (fmt line s!"not JSON: {m}")
       match header with
       | none =>
-        match JsonLog.strOf? f Key.t, f[Key.version]! with
-        | some "arena-elab", some (.int 1) => pure ()
-        | _, _ => throw (fmt line "no header {\"t\":\"arena-elab\",\"version\":1}")
+        if JsonLog.strOf? f Key.t != some "arena-elab" then
+          throw (fmt line "no header {\"t\":\"arena-elab\",\"version\":<n>}")
+        let (version, layers) ← JsonLog.headerLayers f line "{\"t\":\"arena-elab\",\"version\":<n>}"
         if !JsonLog.headerRefOk f then throw (fmt line "input and input-hash are a pair of strings")
-        header := some { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash }
-      | some _ => out := out.push (line, ← stepOfFields f line)
+        header := some { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash,
+                         version, layers }
+      | some m =>
+        let st ← stepOfFields f line
+        -- without the layer arrays, its sorts and operators are not read
+        if let .d id o s _ := st then
+          if !m.layers.contains "arrays" then
+            if o == .select || o == .store || o == .constArray then
+              throw (rej line "d.op" s!"d {id}: unknown operator (the operators of arrays need the layer arrays)")
+            if s matches .array _ _ then
+              throw (rej line "d.sort" s!"d {id}: an array sort needs the layer arrays")
+        if let .e _ _ .array _ _ _ _ := st then
+          if !m.layers.contains "arrays" then
+            throw (rej line "el.class" "e: the class array needs the layer arrays")
+        out := out.push (line, st)
     i := e + 1
     line := line + 1
   let some m := header | throw { kind := "log.format", msg := "empty log" }

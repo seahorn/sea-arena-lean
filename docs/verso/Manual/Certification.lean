@@ -90,10 +90,30 @@ is accepted when the classes accept the arena's rule steps.
 
 A log that relies on an equality it never logs (exit status 5,
 `outside-fast-path`) goes through the elaborator, and `sea-arena-vcheck`
-runs the Lean function `V.check` on the elaborated log. Its theorem has
-the same claim:
+runs the Lean function `V.check` on the elaborated log. Its theorem
+concludes `ClaimUpTo2 tin tout r.hidden r.hiddenOut`:
 
 {docstring ArenaReplay.V.check_sound_vcheckWith}
+
+An elaborated log may also have Ackermann steps (`ack`), which
+hide atoms on both sides: the arrays they reduce on the input side
+(`r.hidden`, with the atoms of the drops) and the cell values that
+replace the arrays' reads on the output side (`r.hiddenOut`). The
+output holds under some interpretation that agrees with `I` outside the
+output-side atoms iff the input holds under one that agrees with `I`
+outside the input-side atoms. With no output-side atom it is
+`ClaimUpTo`, and with none hidden at all it is `Claim`.
+
+```lean
+example (input output : TermFile) (X Y : List (String × Srt)) :
+    ClaimUpTo2 input output X Y ↔
+      ∀ I : Interp,
+        (∃ atom, (∀ n s, (n, s) ∉ Y → atom n s = I.atom n s) ∧
+          meaning { I with atom := atom } output = true) ↔
+        ∃ atom, (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧
+          meaning { I with atom := atom } input = true :=
+  Iff.rfl
+```
 
 The elaborator is not trusted: the theorem quantifies over every
 elaborated log.
@@ -102,14 +122,14 @@ elaborated log.
 
 Proved, with no hypothesis: every step kind of the arena log ({stepKind}`d`,
 {stepKind}`e`, {stepKind}`x`, {stepKind}`f`, {stepKind}`q`) on the direct path and of the elaborated log
-({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`, {stepKind}`q`) on the general path, every
+({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`, `w`, `ack`, {stepKind}`q`) on the general path, every
 certificate class, the fallback, and the binding of the log's roots to
 the term files.
 
 Trusted:
 
 * The statement. That is the semantics of the term format (`Sem`: terms,
-  their meaning, `Claim`), the reader of term files, and the conversion of
+  their meaning, `Claim`, `ClaimUpTo`, `ClaimUpTo2`), the reader of term files, and the conversion of
   a file to terms. These are the definitions a reader must agree with.
 * Lean's kernel and its three standard axioms (below, "The axiom check").
 * Lean's compiler and runtime. The executable runs the compiled code of
@@ -363,7 +383,7 @@ unchecked:
 binding: 1 roots; input q.in.terms, output q.out.terms
 claim: q.in.terms is equivalent to q.out.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
 verdict: checked
-fallback: sat-calls=4 unsat=3 limit-hit=0 max-conflicts=16 time=0.036 by-class: ac=1 lin=1 slice=0 bool=0 subst=2 cmp=0 eval=0 fact=0
+fallback: sat-calls=4 unsat=3 limit-hit=0 max-conflicts=16 time=0.036 by-class: ac=1 lin=1 slice=0 bool=0 subst=2 cmp=0 eval=0 array=0 fact=0
 ```
 
 _Theorem._ Soundness holds for every oracle, whatever it answers:

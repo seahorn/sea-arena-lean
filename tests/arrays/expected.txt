@@ -1,0 +1,219 @@
+ack-lin: elaborated | checked
+ack-ok: elaborated | checked
+ack-ok-fewer-layers: elaborated | checked
+ack-ptr: elaborated | checked
+ack-ptr-diff: elaborated | checked
+ack-ptr-hex-stride: elaborated | checked
+ack-ptr-neg-stride: elaborated | checked
+ack-ptr-noerasure: ack.pair 19 | -
+ack-ptr-offset: elaborated | checked
+ack-two-roots: elaborated | checked
+bad-ack-array-eq: ack.occurs 12 | -
+bad-ack-cell-in-other-input: q.hidden 9 | -
+bad-ack-cell-in-two-roots: q.hidden 14 | -
+bad-ack-e-after: w.phase 33 | -
+bad-ack-lemma: ack.lemma 34 | -
+bad-ack-missing-lemma: ack.pair 31 | -
+bad-ack-mul-const: ack.pair 13 | -
+bad-ack-not-fresh: ack.occurs 30 | -
+bad-ack-ptr-hex-k: ack.pair 22 | -
+bad-ack-ptr-missing-lemma: ack.pair 25 | -
+bad-ack-ptr-share: ack.pair 24 | -
+bad-ack-share: ack.pair 23 | -
+bad-ack-unreplaced: ack.occurs 23 | -
+bad-ack-used: ack.used 32 | -
+bad-ack-value-sort: ack.def 17 | -
+bad-ext-atoms: elaborated | e.class 7
+bad-ext-const: elaborated | e.class 10
+bad-ext-eq-false: elaborated | e.class 9
+bad-ext-eq-true: elaborated | e.class 11
+bad-ext-eq-two: elaborated | e.class 9
+bad-ext-ite: elaborated | e.class 9
+bad-ext-self-other: elaborated | e.class 10
+bad-ext-squash-val: elaborated | e.class 12
+bad-hit: elaborated | e.class 10
+bad-index-sort: d.sort - | -
+bad-ptr-const: elaborated | e.class 14
+bad-ptr-diff: elaborated | e.class 9
+bad-ptr-eq: elaborated | e.class 9
+bad-ptr-hexneg: elaborated | e.class 13
+bad-ptr-malformed-app: d.sort 12 | -
+bad-ptr-malformed-arity: d.sort 12 | -
+bad-ptr-malformed-hex: d.sort 12 | -
+bad-ptr-malformed-int: d.sort 12 | -
+bad-ptr-malformed-overlap: d.sort 12 | -
+bad-ptr-malformed-sort: d.sort 12 | -
+bad-ptr-malformed-terms: d.sort - | -
+bad-ptr-nolayer: e.rule-unknown 20 | -
+bad-ptr-nusw: elaborated | e.class 11
+bad-ptr-overlap: elaborated | e.class 11
+bad-ptr-overlap-swap: elaborated | e.class 14
+bad-ptr-overlap-wide: elaborated | e.class 8
+bad-ptr-segment: elaborated | e.class 7
+bad-ptr-stride: elaborated | e.class 15
+bad-skip: elaborated | e.class 10
+bad-value-width: d.sort - | -
+cited-diff: f.rule-unknown 10 | -
+cited-skip: f.rule-unknown 10 | -
+class-noext: e.rule-unknown 9 | -
+const-eq: elaborated | checked
+consteq-true: elaborated | e.class 8
+direct-ptr-skip: - | log.layer -
+echeck-ack-ok: elaborated | unbound
+el-ack-cell-in-other-input: - | q.hidden 9
+el-ack-cell-in-two-roots: - | q.hidden 14
+el-ack-noarray: - | ack.def 31
+el-ack-nolemma: - | ack.pair 31
+el-ack-notfresh: - | ack.shape 31
+el-ack-share: - | ack.pair 31
+el-ack-unreplaced: - | ack.shape 31
+el-ack-wronglemma: - | ack.pair 31
+el-hit-badsort: - | d.sort 6
+el-hit-nolayer: - | d.sort 2
+el-hit-wrongidx: - | e.class 9
+el-hit-wrongval: - | e.class 9
+el-ptr-malformed-int: - | d.sort 7
+el-ptr-malformed-sort: - | d.sort 7
+el-ptr-malformed-terms: - | d.sort 9
+el-terms-ptr-nolayer: - | terms.layer -
+ext-eq-comm: elaborated | e.class 9
+ext-eq-self: elaborated | unbound
+ext-squash3: elaborated | unbound
+file-layer: terms.layer - | -
+hit: elaborated | checked
+hit-lin: elaborated | checked
+hit-ptrlayer: - | checked
+hit-wrongval: elaborated | e.class 9
+ite-same: elaborated | checked
+ite-wrongarm: elaborated | e.class 10
+layer-nobv: log.format 1 | -
+layer-unknown: log.layer 1 | -
+noext: terms.format - | -
+nofb-ack-lin: - | checked
+nofb-ack-ok: - | checked
+nofb-ack-ok-fewer-layers: - | checked
+nofb-ack-ptr: - | checked
+nofb-ack-ptr-diff: - | checked
+nofb-ack-ptr-hex-stride: - | checked
+nofb-ack-ptr-neg-stride: - | checked
+nofb-ack-ptr-offset: - | checked
+nofb-ack-two-roots: - | checked
+nofb-bad-ext-atoms: - | e.class 7
+nofb-bad-ext-const: - | e.class 10
+nofb-bad-ext-eq-false: - | e.class 9
+nofb-bad-ext-eq-true: - | e.class 11
+nofb-bad-ext-eq-two: - | e.class 9
+nofb-bad-ext-ite: - | e.class 9
+nofb-bad-ext-self-other: - | e.class 10
+nofb-bad-ext-squash-val: - | e.class 12
+nofb-bad-hit: - | e.class 10
+nofb-bad-ptr-const: - | e.class 14
+nofb-bad-ptr-diff: - | e.class 9
+nofb-bad-ptr-eq: - | e.class 9
+nofb-bad-ptr-hexneg: - | e.class 13
+nofb-bad-ptr-nusw: - | e.class 11
+nofb-bad-ptr-overlap: - | e.class 11
+nofb-bad-ptr-overlap-swap: - | e.class 14
+nofb-bad-ptr-overlap-wide: - | e.class 8
+nofb-bad-ptr-segment: - | e.class 7
+nofb-bad-ptr-stride: - | e.class 15
+nofb-bad-skip: - | e.class 10
+nofb-const-eq: - | e.class 8
+nofb-consteq-true: - | e.class 8
+nofb-el-ack-cell-in-other-input: - | q.hidden 9
+nofb-el-ack-cell-in-two-roots: - | q.hidden 14
+nofb-el-ack-noarray: - | ack.def 31
+nofb-el-ack-nolemma: - | ack.pair 31
+nofb-el-ack-notfresh: - | ack.shape 31
+nofb-el-ack-share: - | ack.pair 31
+nofb-el-ack-unreplaced: - | ack.shape 31
+nofb-el-ack-wronglemma: - | ack.pair 31
+nofb-el-hit-badsort: - | d.sort 6
+nofb-el-hit-nolayer: - | d.sort 2
+nofb-el-hit-wrongidx: - | e.class 9
+nofb-el-hit-wrongval: - | e.class 9
+nofb-el-ptr-malformed-int: - | d.sort 7
+nofb-el-ptr-malformed-sort: - | d.sort 7
+nofb-el-ptr-malformed-terms: - | d.sort 9
+nofb-el-terms-ptr-nolayer: - | terms.layer -
+nofb-ext-eq-comm: - | e.class 9
+nofb-ext-eq-self: - | e.class 11
+nofb-ext-squash3: - | unbound
+nofb-hit: - | checked
+nofb-hit-lin: - | checked
+nofb-hit-ptrlayer: - | checked
+nofb-hit-wrongval: - | e.class 9
+nofb-ite-same: - | e.class 9
+nofb-ite-wrongarm: - | e.class 10
+nofb-overwrite: - | checked
+nofb-ptr-diff: - | unbound
+nofb-ptr-eq: - | e.class 9
+nofb-ptr-hexneg: - | unbound
+nofb-ptr-index-lin: - | unbound
+nofb-ptr-index-negstride: - | unbound
+nofb-ptr-marker: - | unbound
+nofb-ptr-negstride-wide: - | unbound
+nofb-ptr-offset-wrap: - | unbound
+nofb-ptr-overlap: - | e.class 10
+nofb-ptr-overlap-gen: - | e.class 14
+nofb-ptr-overlap-wide: - | e.class 8
+nofb-ptr-plain-lin: - | unbound
+nofb-ptr-skip: - | checked
+nofb-ptr-skip-ptrclass: - | checked
+nofb-row-store-constcond: - | unbound
+nofb-select-const: - | checked
+nofb-select-ite: - | checked
+nofb-self-other: - | e.class 11
+nofb-skip: - | checked
+nofb-skip-chain: - | checked
+nofb-skip-wrongval: - | e.class 10
+nofb-squash: - | checked
+nofb-squash-overwritten: - | checked
+nofb-squash-reorder: - | e.class 19
+nofb-store-const: - | e.class 9
+nofb-store-ite: - | checked
+nofb-store-self: - | e.class 10
+overwrite: elaborated | checked
+ptr-cong-refused: e.rule-unknown 14 | -
+ptr-diff: elaborated | unbound
+ptr-eq: elaborated | unbound
+ptr-hexneg: elaborated | unbound
+ptr-index-lin: elaborated | unbound
+ptr-index-negstride: elaborated | unbound
+ptr-marker: elaborated | unbound
+ptr-negstride-wide: elaborated | unbound
+ptr-offset-wrap: elaborated | unbound
+ptr-overlap: elaborated | unbound
+ptr-overlap-gen: elaborated | unbound
+ptr-overlap-wide: elaborated | unbound
+ptr-plain-lin: elaborated | unbound
+ptr-skip: elaborated | checked
+ptr-skip-noptr: terms.layer - | -
+ptr-skip-ptrclass: elaborated | checked
+replay-ack-ptr: partial | unchecked.m0: none
+replay-ack-ptr-diff: partial | unchecked.m0: none
+replay-ack-ptr-hex-stride: partial | unchecked.m0: none
+replay-ack-ptr-neg-stride: partial | unchecked.m0: none
+replay-ack-ptr-noerasure: ack.pair 19 | unchecked.m0: none
+replay-ack-ptr-offset: partial | unchecked.m0: none
+replay-bad-ack-mul-const: ack.pair 13 | unchecked.m0: none
+replay-bad-ack-ptr-hex-k: ack.pair 22 | unchecked.m0: none
+row-store-constcond: - | unbound
+select-const: elaborated | checked
+select-ite: elaborated | checked
+self-other: elaborated | e.class 11
+skip: elaborated | checked
+skip-chain: elaborated | checked
+skip-wrongval: elaborated | e.class 10
+squash: elaborated | checked
+squash-overwritten: elaborated | checked
+squash-reorder: elaborated | q.bind-out 22
+store-const: elaborated | checked
+store-ite: elaborated | checked
+store-self: elaborated | checked
+terms-lists: terms.layer - | -
+terms-ptr-nolayer: terms.layer - | -
+terms-v3: terms.format - | -
+uncited-skip: f.rule-unknown 10 | -
+v1-ext: log.format 1 | -
+v3: log.version 1 | -

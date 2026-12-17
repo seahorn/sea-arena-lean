@@ -8,6 +8,7 @@ lin class of f steps) are recognised and counted, not checked (M0).
 -/
 import ArenaReplay.State
 import ArenaReplay.Eval
+import ArenaReplay.Sem.OfFile
 namespace ArenaReplay
 namespace St
 
@@ -61,6 +62,17 @@ def internNum (s : St) (v : Nat) : UInt32 × St :=
 
 /-! ## d -/
 
+/-- A known sort as a `Sem.Srt` (the sort rules of the pointer operators,
+`Sem.ptrOk`). -/
+def semSrt (x : UInt32) : Sem.Srt :=
+  if x == sBool then .bool else if isBv x then .bv x.toNat
+  else if x == sOther then .other else .array 0 0
+
+/-- The value of an integer argument of a pointer operator: an atom named by
+an integer (`Sem.intOfName?`). -/
+def intArg? (s : St) (a : UInt32) : Option Int :=
+  if s.op[a.toNat]! == Op.atom then Sem.intOfName? s.atomText[(g s.p1 a).toNat]! else none
+
 /-- arena-check.py `check_sort`: the node's sort fits its operator and the
 argument sorts (an argument of unknown sort passes). -/
 def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt32) : R Unit := do
@@ -69,10 +81,23 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
   let bad (why : String) : R Unit :=
     throw (s.fail "d.sort"
       s!"{opn} of sort {st.sort}: {why} (arguments: {if as.isEmpty then "none" else " ".intercalate (as.toList.map sortName)})")
-  if srt == sInvalid then return ← bad "not a sort"
+  if srt == sInvalid || (isArr srt && !s.arrays) then return ← bad "not a sort"
   if s.strictSort && srt == sUnk then
     return ← bad "the sort ? is not allowed: every node's sort must be known"
-  if o == Op.opaque_ then return
+  if o == Op.opaque_ then
+    if s.ptr then
+      if let some p := Sem.PtrOp.byName.lookup st.op then
+        -- the layer ptr-erasure reserves the names of the pointer operators
+        -- (`Sem.ptrConv`): a malformed node is d.sort (sorts known)
+        if known srt && as.all known then
+          let mut ints : List Int := []
+          for a in args do
+            if g s.sort a == sOther then
+              let some v := s.intArg? a | return ← bad s!"argument {a} of the pointer operator is not an integer atom"
+              ints := ints ++ [v]
+          if !Sem.ptrOk p ints (semSrt srt) (as.toList.map semSrt) then
+            return ← bad "breaks the sort rules of the pointer operator"
+    return
   if srt == sUnk && o != Op.atom then
     return ← bad "only atoms and foreign operators may have the unknown sort ?"
   let shape := opShape o
@@ -110,6 +135,22 @@ def checkSort (s : St) (st : Step) (o : UInt8) (srt : UInt32) (args : Array UInt
     let a := as[0]!
     if (known a && !isBv a) || !isBv srt || (isBv a && srt < a) then
       return ← bad "needs an argument width at most the result width"
+  else if o == Op.select then
+    -- the sort rules of the layer arrays (the sea-mlir arena checker's)
+    let a := as[0]!
+    if known a && !isArr a then return ← bad "the first argument must be an array"
+    if !isBv srt then return ← bad "the result must be a bit-vector"
+    if known as[1]! && !isBv as[1]! then return ← bad "the index must be a bit-vector"
+    if isArr a && ((known as[1]! && as[1]! != arrIdx a) || srt != arrElem a) then
+      return ← bad "index and result must be the array's index and element sorts"
+  else if o == Op.store then
+    if !isArr srt then return ← bad "the sort is an array"
+    if known as[0]! && as[0]! != srt then return ← bad "the array argument must have the result sort"
+    if known as[1]! && as[1]! != arrIdx srt then return ← bad "the index must have the array's index sort"
+    if known as[2]! && as[2]! != arrElem srt then return ← bad "the value must have the array's element sort"
+  else if o == Op.constArray then
+    if !isArr srt then return ← bad "the sort is an array"
+    if known as[0]! && as[0]! != arrElem srt then return ← bad "the value must have the array's element sort"
 
 /-- The tree key of node n (arena-check.py `tree_key`), its arguments'
 tree ids given. -/
@@ -212,7 +253,7 @@ def doD (s : St) (st : Step) : R St := do
     throw (s.fail "d.redefined" s!"node {n} is already defined at line {s.dline[n]!}")
   let o ← if st.isOpaque then pure Op.opaque_ else
     match opCodes.get? st.op with
-    | some o => pure o
+    | some o => if isArrOp o && !s.arrays then throw (s.fail "d.arity" s!"unknown operator '{st.op}'") else pure o
     | none => throw (s.fail "d.arity" s!"unknown operator '{st.op}'")
   if o != Op.opaque_ then
     let (_, lo, hi, _) := opTable[o.toNat]!
@@ -345,18 +386,35 @@ def value (s : St) (n : UInt32) : Option Nat × St := Id.run do
 
 /-! ## e and f -/
 
+/-- `ptr(<c>)` (the layer ptr-erasure): the class label c. -/
+def ptrInner? (label : String) : Option String :=
+  if label.startsWith "ptr(" && label.endsWith ")" && label.length > 5 then
+    some ((label.drop 4).dropEnd 1).toString
+  else none
+
+/-- The label of an e step's class as written: its class field, else the
+label's first dot-separated component. -/
+def classLabelRaw (st : Step) : String :=
+  match st.cls with
+  | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
+  | none => (st.rule.splitOn ".").head!
+
+/-- The e step's class is `ptr(<c>)`. -/
+def isPtrClass (st : Step) : Bool := (ptrInner? (classLabelRaw st)).isSome
+
 /-- The class named by an e step: its class field, else the label's first
-dot-separated component; `ac(op)` gives ac. -/
+dot-separated component; `ac(op)` gives ac; `ptr(c)` gives c's class (the
+layer ptr-erasure: class c decides the sides, the pointer operators read
+by their erasure; `doE` checks the layer). -/
 def ruleClass (st : Step) : Option String :=
-  let label := match st.cls with
-    | some c => if c.isEmpty then (st.rule.splitOn ".").head! else c
-    | none => (st.rule.splitOn ".").head!
+  let raw := classLabelRaw st
+  let label := (ptrInner? raw).getD raw
   let name := (label.takeWhile Char.isLower).toString
   let rest := (label.drop name.length).toString
   let okRest := rest.isEmpty ||
     (rest.startsWith "(" && rest.endsWith ")" && rest.length >= 2 &&
       !(((rest.drop 1).dropEnd 1).toString.any fun c => c == '(' || c == ')'))
-  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst", "cmp"].contains name then
+  if !name.isEmpty && okRest && ["cong", "eval", "ac", "lin", "slice", "bool", "subst", "cmp", "array"].contains name then
     some name
   else none
 
@@ -380,7 +438,7 @@ def addFact (s : St) (st : Step) : R St := do
 
 /-- After the first w step only d, w and x steps may follow, then q. -/
 def phase (s : St) : R Unit := do
-  if !s.weak.isEmpty then throw (s.fail "w.phase" "a step after a w step (drops are the final phase)")
+  if !s.weak.isEmpty then throw (s.fail "w.phase" "a step after a w or ack step (the final phase)")
 
 def doE (s : St) (st : Step) : R St := do
   s.phase
@@ -396,7 +454,14 @@ def doE (s : St) (st : Step) : R St := do
   s := { s with premises := st.premises.foldl (·.insert ·) s.premises }
   let a := st.a.toUInt32
   let b := st.b.toUInt32
-  match ruleClass st with
+  -- the class array is a class of the layer arrays only
+  -- the class ptr(c) is a class of the layer ptr-erasure only; ptr(cong)
+  -- is not read (cong is the replay's union-find, which does not erase)
+  let rc := match ruleClass st with
+    | some "array" => if s.arrays then some "array" else none
+    | c => c
+  let rc := if isPtrClass st && (!s.ptr || rc == some "cong") then none else rc
+  match rc with
   | none =>
     if !s.allow.contains st.rule then
       throw (s.fail "e.rule-unknown"
@@ -570,6 +635,275 @@ def doW (s : St) (st : Step) : R St := do
   return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32,
                                         xs := st.defs.map (·.2.toUInt32), es := st.defs.map (·.1.toUInt32) } }
 
+/-- A linear form mod 2^w: coefficients by class (nonzero) and a constant. -/
+abbrev LinF := Std.HashMap UInt32 Nat × Nat
+
+/-- Pointer operator node x of width w as a linear combination of its
+bit-vector arguments (pairs (argument, coefficient) and a constant, mod
+2^w), by its definition under the layer ptr-erasure (`Sem.ptrOp`): a
+pointer index is its base plus its indices times their strides plus the
+constant and K; offset the same without a base; ptr-diff p - q; a marker
+its argument. None: no such node, ptr-eq or overlap (of sort bool), or the
+node breaks the sort rules of its operator (`Sem.ptrOk`). -/
+def ptrLin (s : St) (w : Nat) (x : Nat) : Option (Array (Nat × Nat) × Nat) := Id.run do
+  if !s.ptr || s.op[x]! != Op.opaque_ then return none
+  let some p := Sem.PtrOp.byName.lookup s.names[(s.p1[x]!).toNat]! | return none
+  let args := s.curArgs x
+  let mut ints : List Int := []
+  let mut bvs : Array Nat := #[]
+  for a in args do
+    if s.sort[a]! == sOther then
+      let some v := s.intArg? a.toUInt32 | return none
+      ints := ints ++ [v]
+    else bvs := bvs.push a
+  if s.nodeWidth x != some w ||
+      !Sem.ptrOk p ints (semSrt s.sort[x]!) (args.toList.map fun a => semSrt s.sort[a]!) then
+    return none
+  let md : Nat := 2 ^ w
+  let co (i : Int) : Nat := (i % (md : Int)).toNat
+  -- Sem.ptrOp: the strides, then the constant and K
+  let k := ints.length - 2
+  let ss := (ints.take k).toArray.map co
+  let ck := co (ints.drop k).sum
+  match p with
+  | .index | .indexNusw | .indexNuw => return some (#[(bvs[0]!, 1)] ++ (bvs.extract 1 bvs.size).zip ss, ck)
+  | .offset => return some (bvs.zip ss, ck)
+  | .diff => return some (#[(bvs[0]!, 1), (bvs[1]!, md - 1)], 0)
+  | .addr | .toInt | .fromInt | .toBits | .fromBits => return some (#[(bvs[0]!, 1)], 0)
+  | .eq | .overlap => return none
+
+/-- Node x of width w as a linear combination of its arguments (pairs
+(argument, coefficient) and a constant, mod 2^w): bvadd, bvsub, bvneg,
+bvnot (-x - 1), bvmul with at most one argument that is not a class
+constant, and under the layer ptr-erasure the pointer operators of
+bit-vector value (`ptrLin`). None: a leaf. -/
+def linParts (s : St) (w : Nat) (x : Nat) : Option (Array (Nat × Nat) × Nat) :=
+  let md := 2 ^ w
+  let o := s.op[x]!
+  let args := s.curArgs x
+  if s.nodeWidth x != some w then none
+  else if o == Op.bvadd then some (args.map (·, 1), 0)
+  else if o == Op.bvsub && args.size == 2 then some (#[(args[0]!, 1), (args[1]!, md - 1)], 0)
+  else if o == Op.bvneg && args.size == 1 then some (#[(args[0]!, md - 1)], 0)
+  else if o == Op.bvnot && args.size == 1 then some (#[(args[0]!, md - 1)], md - 1)
+  else if o == Op.bvmul then
+    let ys := args.filter fun y => (s.classConst y.toUInt32).isNone
+    if ys.size > 1 then none
+    else
+      let k := args.foldl (fun k y => match s.classConst y.toUInt32 with
+        | some c => (k * c) % md
+        | none => k) 1
+      some (ys.map (·, k), if ys.isEmpty then k else 0)
+  else s.ptrLin w x
+
+/-- n as a linear form mod 2^w over the classes (arena-check.py
+`lin_form`, with the erasure of arena_arrays.py `decide`): read through
+the nodes of `linParts`; a class constant is its numeral, any other node a
+leaf by class. None on a cycle of the current structure. -/
+def linForm (s : St) (w : Nat) (root : Nat) : Option LinF := Id.run do
+  let md := 2 ^ w
+  let mut memo : Std.HashMap Nat LinF := {}
+  let mut opened : Std.HashSet Nat := {}
+  let mut stack : Array (Nat × Bool) := #[(root, false)]
+  while h : stack.size > 0 do
+    let (x, done) := stack[stack.size - 1]
+    stack := stack.pop
+    if memo.contains x then continue
+    if let some c := s.classConst x.toUInt32 then
+      memo := memo.insert x ({}, c % md)
+      continue
+    let some (parts, c0) := s.linParts w x
+      | memo := memo.insert x (({} : Std.HashMap UInt32 Nat).insert (s.find x.toUInt32) 1, 0)
+        continue
+    if !done then
+      if opened.contains x then return none
+      opened := opened.insert x
+      stack := stack.push (x, true)
+      for (y, _) in parts do
+        if !memo.contains y then stack := stack.push (y, false)
+      continue
+    let mut terms : Std.HashMap UInt32 Nat := {}
+    let mut const := c0 % md
+    for (y, k) in parts do
+      let (t, c) := memo[y]!
+      const := (const + k * c) % md
+      for (cl, co) in t.toList do
+        terms := terms.insert cl ((terms.getD cl 0 + k * co) % md)
+    memo := memo.insert x (terms, const)
+  return memo[root]?
+
+/-- The trailing zeros of c (below w; w for 0 mod 2^w). -/
+def tzW (w c : Nat) : Nat := Id.run do
+  let mut t := 0
+  let mut c := c % 2 ^ w
+  if c == 0 then return w
+  while c % 2 == 0 do
+    c := c / 2
+    t := t + 1
+  return t
+
+/-- An index pair (arena_arrays.py `decide` without hints; under the layer
+ptr-erasure the pointer operators read by their definitions, `linParts`):
+some true (one class, or lin(i) - lin(j) = 0 mod 2^w), some false
+(lin(i) - lin(j) = c, c not 0 mod 2^t, t the least trailing-zero count of
+the coefficients), none (undecided). -/
+def decideIdx (s : St) (i j : Nat) : Option Bool := Id.run do
+  if s.find i.toUInt32 == s.find j.toUInt32 then return some true
+  let some w := s.nodeWidth i | return none
+  if s.nodeWidth j != some w then return none
+  let md := 2 ^ w
+  let (some (ti, ci), some (tj, cj)) := (s.linForm w i, s.linForm w j) | return none
+  let mut terms := ti
+  for (cl, co) in tj.toList do
+    terms := terms.insert cl ((terms.getD cl 0 + md - co) % md)
+  let c := (ci + md - cj) % md
+  let t := terms.fold (fun t _ co => if co == 0 then t else min t (tzW w co)) w
+  if t == w && c == 0 then return some true
+  if c % 2 ^ t != 0 then return some false
+  return none
+
+/-- The Ackermann reduction of base arrays (docs/Format.md, the `ack`
+step; arena-check.py `do_ack`, arena_arrays.py `check_ack`): the arrays M
+occur in a only as the array of the listed reads S; body is a with each S
+replaced by its cell value V, J is S's index with the reads below
+replaced; b is and(body, lemmas) (body without lemmas); each lemma
+not(E) or F (or E => F), F an equation of the values of two cells of one
+array, E an equation (or ptr-eq) of their indices (up to the classes); no
+V in a, no M in b; a without users; one weak edge out of a class. Index
+pairs (reads sharing a cell: equal; cells of one array without a lemma:
+distinct) are decided by `decideIdx`; a pair decided wrong is rejected;
+with the layer ptr-erasure an undecided pair is counted as skipped
+`ack.pair` (`decideIdx` reads the pointer operators only through linear
+nodes, the reference erases below any node), else it is rejected. -/
+def doAck (s : St) (st : Step) : R St := do
+  if !s.arrays then throw (s.fail "ack.layer" "an ack step in a log without the layer arrays")
+  let a := st.a
+  let b := st.b
+  if s.weak.any (fun w => s.find w.a == s.find a.toUInt32) then
+    throw (s.fail "ack.shape" s!"a second weak step out of the class of node {a}")
+  let mut nodes : Array Nat := #[a, b, st.body] ++ st.arrays ++ st.lemmas
+  for (x, v, j) in st.reads do nodes := ((nodes.push x).push v).push j
+  for n in nodes do s.live n "ack.shape" "node"
+  -- the arrays: atoms of an array sort, listed once
+  let mut arrs : Std.HashMap (UInt32 × UInt32) UInt32 := {}
+  for m in st.arrays do
+    if s.op[m]! != Op.atom || !isArr s.sort[m]! then throw (s.fail "ack.def" s!"node {m} is not an array atom")
+    if arrs.contains (s.atomSym m) then throw (s.fail "ack.def" s!"array {m} is listed twice")
+    arrs := arrs.insert (s.atomSym m) s.sort[m]!
+  -- the reads and their cells (by the value's symbol)
+  let mut sel : Std.HashMap Nat ((UInt32 × UInt32) × Nat) := {}
+  let mut cells : Std.HashMap (UInt32 × UInt32) ((UInt32 × UInt32) × Nat × Nat) := {}
+  let mut cellOrder : Array (UInt32 × UInt32) := #[]
+  let mut skippedPairs := 0
+  for (x, v, j) in st.reads do
+    let ca := s.curArgs x
+    if s.op[x]! != Op.select || ca.size != 2 || s.op[ca[0]!]! != Op.atom || !arrs.contains (s.atomSym ca[0]!) then
+      throw (s.fail "ack.def" s!"node {x} is not a read of a listed array")
+    if sel.contains x then throw (s.fail "ack.def" s!"read {x} is listed twice")
+    let ah := s.atomSym ca[0]!
+    let srt := arrs[ah]!
+    if s.op[v]! != Op.atom || s.sort[v]! != arrElem srt then
+      throw (s.fail "ack.def" s!"the value {v} is not an atom of the cell sort")
+    if s.sort[j]! != arrIdx srt then
+      throw (s.fail "ack.def" s!"the index {j} is not of the array's index sort")
+    let vh := s.atomSym v
+    match cells[vh]? with
+    | some (ca', cj, _) =>
+      if ca' != ah then throw (s.fail "ack.def" s!"the value {v} is a cell of two arrays")
+      match s.decideIdx cj j with
+      | some true => pure ()
+      | none =>
+        if s.ptr then skippedPairs := skippedPairs + 1
+        else throw (s.fail "ack.pair" s!"reads {x} share the cell {v} but their indices {cj}, {j} are not decided equal")
+      | some false =>
+        throw (s.fail "ack.pair" s!"reads {x} share the cell {v} but their indices {cj}, {j} are decided distinct")
+    | none =>
+      cells := cells.insert vh (ah, j, v)
+      cellOrder := cellOrder.push vh
+    sel := sel.insert x (vh, j)
+  -- body = a with each read replaced by its value; J = its index with the
+  -- reads below replaced
+  let mut seen : Std.HashSet (Nat × Nat) := {}
+  let mut stack : Array (Nat × Nat) := #[(a, st.body)]
+  for (x, _, j) in st.reads do stack := stack.push ((s.curArgs x)[1]!, j)
+  while h : stack.size > 0 do
+    let (u, v) := stack[stack.size - 1]
+    stack := stack.pop
+    if seen.contains (u, v) then continue
+    seen := seen.insert (u, v)
+    if let some (vh, _) := sel[u]? then
+      if s.op[v]! != Op.atom || s.atomSym v != vh then
+        throw (s.fail "ack.shape" s!"read {u} is not replaced by its value")
+      continue
+    if s.op[u]! == Op.atom && arrs.contains (s.atomSym u) then
+      throw (s.fail "ack.occurs" s!"array {u} occurs outside a listed read")
+    let cu := s.curArgs u
+    let cv := s.curArgs v
+    let su := s.sort[u]!
+    let sv := s.sort[v]!
+    if sigOp s.op[u]! != sigOp s.op[v]! || s.p1[u]! != s.p1[v]! || s.p2[u]! != s.p2[v]! ||
+        (known su && known sv && su != sv) || cu.size != cv.size then
+      throw (s.fail "ack.shape" s!"node {v} is not node {u} with the reads replaced")
+    stack := stack ++ cu.zip cv
+  if st.lemmas.isEmpty then
+    if b != st.body then throw (s.fail "ack.shape" "b is not the body (no lemmas)")
+  else if s.op[b]! != Op.and || s.curArgs b != #[st.body] ++ st.lemmas then
+    throw (s.fail "ack.shape" "b is not and(body, lemmas)")
+  let aSyms := s.symbols #[a] true
+  if cellOrder.any aSyms.contains then throw (s.fail "ack.occurs" "a cell value occurs in a (not fresh)")
+  let bSyms := s.symbols #[b] true
+  if arrs.toList.any (fun (m, _) => bSyms.contains m) then throw (s.fail "ack.occurs" "a reduced array occurs in b")
+  -- the lemmas: one per covered pair of cells
+  let isEqOp (n : Nat) : Bool :=
+    s.op[n]! == Op.eq || (s.ptr && s.op[n]! == Op.opaque_ && s.names[(s.p1[n]!).toNat]! == "ptr-eq")
+  let mut covered : Std.HashSet ((UInt32 × UInt32) × (UInt32 × UInt32)) := {}
+  for n in st.lemmas do
+    let cn := s.curArgs n
+    let ef : Option (Nat × Nat) :=
+      if s.op[n]! == Op.or && cn.size == 2 && s.op[cn[0]!]! == Op.not then some ((s.curArgs cn[0]!)[0]!, cn[1]!)
+      else if s.op[n]! == Op.implies && cn.size == 2 then some (cn[0]!, cn[1]!)
+      else none
+    let bad := s.fail "ack.lemma" s!"lemma {n} is not not(i = j) or v = w"
+    let some (e, f) := ef | throw bad
+    let ce := s.curArgs e
+    let cf := s.curArgs f
+    if !isEqOp e || ce.size != 2 || s.op[f]! != Op.eq || cf.size != 2 then throw bad
+    let atomH (x : Nat) : Option (UInt32 × UInt32) := if s.op[x]! == Op.atom then some (s.atomSym x) else none
+    let (some vc, some vd) := (atomH cf[0]!, atomH cf[1]!)
+      | throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    let (some (ac, jc, _), some (ad, jd, _)) := (cells[vc]?, cells[vd]?)
+      | throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    if vc == vd then throw (s.fail "ack.lemma" s!"lemma {n} does not equate two cells")
+    if ac != ad then throw (s.fail "ack.lemma" s!"lemma {n} relates cells of two arrays")
+    let (fc, fd) := (s.find jc.toUInt32, s.find jd.toUInt32)
+    let (f0, f1) := (s.find ce[0]!.toUInt32, s.find ce[1]!.toUInt32)
+    if !((f0 == fc && f1 == fd) || (f0 == fd && f1 == fc)) then
+      throw (s.fail "ack.lemma" s!"lemma {n}: its equation is not of the cells' indices")
+    covered := (covered.insert (vc, vd)).insert (vd, vc)
+  let mut pairs := 0
+  for i in [0:cellOrder.size] do
+    for k in [i+1:cellOrder.size] do
+      let (ai, ji, _) := cells[cellOrder[i]!]!
+      let (ak, jk, _) := cells[cellOrder[k]!]!
+      if ai != ak then continue
+      pairs := pairs + 1
+      if covered.contains (cellOrder[i]!, cellOrder[k]!) then continue
+      match s.decideIdx ji jk with
+      | some false => pure ()
+      | none =>
+        if s.ptr then skippedPairs := skippedPairs + 1
+        else throw (s.fail "ack.pair" s!"cells {cellOrder[i]!.1} and {cellOrder[k]!.1}: no lemma and the indices {ji}, {jk} are not decided distinct")
+      | some true =>
+        throw (s.fail "ack.pair" s!"cells {cellOrder[i]!.1} and {cellOrder[k]!.1}: no lemma and the indices {ji}, {jk} are decided equal")
+  if s.firstUse[a]! != NIL then throw (s.fail "ack.used" s!"node {a} has users")
+  let (n1, n2, n3, n4) := s.ackStats
+  let ys := cellOrder.map fun vh => (cells[vh]!).2.2.toUInt32
+  let s := if skippedPairs == 0 then s else
+    { s with skipped := (List.range skippedPairs).foldl (fun m _ => bump m "ack.pair") s.skipped }
+  return { s with weak := s.weak.push { a := a.toUInt32, b := b.toUInt32, xs := st.arrays.map (·.toUInt32),
+                                        es := #[], ys },
+                  ackStats := (n1 + 1, n2 + cellOrder.size, n3 + pairs, n4 + st.lemmas.size) }
+
 /-! ## x and q -/
 
 def doX (s : St) (st : Step) : R St := do
@@ -603,19 +937,23 @@ def doQ (s : St) (st : Step) : R St := do
   let mut weakOf : Std.HashMap UInt32 WEdge := {}
   for w in s.weak do weakOf := weakOf.insert (s.find w.a) w
   let mut hid : Array (Std.HashSet (UInt32 × UInt32)) := #[]
+  let mut hout : Array (Std.HashSet (UInt32 × UInt32)) := #[]
   for i in [0:st.ins.size] do
     let target := s.find st.outs[i]!.toUInt32
     let mut c := s.find st.ins[i]!.toUInt32
     let mut xs : Std.HashSet (UInt32 × UInt32) := {}
+    let mut ys : Std.HashSet (UInt32 × UInt32) := {}
     let mut seenC : Std.HashSet UInt32 := {}
     while c != target && weakOf.contains c && !seenC.contains c do
       seenC := seenC.insert c
       let w := weakOf[c]!
       for x in w.xs do xs := xs.insert (s.atomSym x.toNat)
+      for y in w.ys do ys := ys.insert (s.atomSym y.toNat)
       c := s.find w.b
     if c != target then
       throw (s.fail "q.class" s!"root {i}: input {st.ins[i]!} and output {st.outs[i]!} are not equal by the log")
     hid := hid.push xs
+    hout := hout.push ys
   let mut s := s
   if !s.weak.isEmpty then
     for i in [0:hid.size] do
@@ -631,6 +969,20 @@ def doQ (s : St) (st : Step) : R St := do
       throw (s.fail "q.hidden" "a hidden atom in the output or a premise")
     if !all.isEmpty then
       s := { s with hidden := some (all.toArray.qsort (fun p q => p.1 < q.1 || (p.1 == q.1 && p.2 < q.2))) }
+    -- output-side atoms (ack): fresh (in no input root and no premise),
+    -- one root's own (in no other root's hidden-out or output)
+    let inSyms := s.symbols st.ins false
+    for i in [0:hout.size] do
+      if hout[i]!.toList.any (fun y => inSyms.contains y || premSyms.contains y) then
+        throw (s.fail "q.hidden" s!"an output-side hidden atom of root {i} in an input root or a premise")
+      for j in [0:st.outs.size] do
+        if j != i then
+          let other := s.symbols #[st.outs[j]!] true
+          if hout[i]!.toList.any (fun y => hout[j]!.contains y || other.contains y) then
+            throw (s.fail "q.hidden" s!"an output-side hidden atom of root {i} in root {j}")
+    let allOut : Std.HashSet (UInt32 × UInt32) := hout.foldl (fun m h => h.fold (·.insert ·) m) {}
+    if !allOut.isEmpty then
+      s := { s with hiddenOut := some (allOut.toArray.qsort (fun p q => p.1 < q.1 || (p.1 == q.1 && p.2 < q.2))) }
   let listed : Std.HashSet String := st.premises.foldl (·.insert ·) {}
   let missing := s.premises.toList.filter (!listed.contains ·)
   if !missing.isEmpty then
@@ -640,7 +992,7 @@ def doQ (s : St) (st : Step) : R St := do
 /-- One step. -/
 def step (s : St) (st : Step) : R St := do
   let s := { s with curLine := st.line, curSrc := st.src,
-                    curName := if st.kind == Kind.q || st.kind == Kind.w then st.kind.name else s!"{st.kind.name} {st.id}" }
+                    curName := if st.kind == Kind.q || st.kind == Kind.w || st.kind == Kind.ack then st.kind.name else s!"{st.kind.name} {st.id}" }
   if let some q := s.query then
     throw (s.fail "log.order" s!"a step after q (line {q.line})")
   match st.kind with
@@ -650,6 +1002,7 @@ def step (s : St) (st : Step) : R St := do
   | .f => s.doF st
   | .q => s.doQ st
   | .w => s.doW st
+  | .ack => s.doAck st
 
 /-- After the last step: the log must claim something. -/
 def finish (s : St) : R St := do

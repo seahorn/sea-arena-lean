@@ -1,0 +1,14 @@
+{"t":"arena","version":2,"layers":["bv","arrays"]}
+{"t":"d","id":0,"op":"atom","sort":"array<bv8,bv8>","text":"m","args":[]}
+{"t":"d","id":1,"op":"num","sort":"bv8","val":"3","args":[]}
+{"t":"d","id":2,"op":"num","sort":"bv8","val":"5","args":[]}
+{"t":"d","id":3,"op":"num","sort":"bv8","val":"15","args":[]}
+{"t":"d","id":4,"op":"bvmul","sort":"bv8","args":[1,2]}
+{"t":"d","id":7,"op":"select","sort":"bv8","args":[0,4]}
+{"t":"d","id":8,"op":"select","sort":"bv8","args":[0,3]}
+{"t":"d","id":10,"op":"bvult","sort":"bool","args":[7,8]}
+{"t":"d","id":13,"op":"atom","sort":"bv8","text":"v0","args":[]}
+{"t":"d","id":14,"op":"atom","sort":"bv8","text":"v1","args":[]}
+{"t":"d","id":15,"op":"bvult","sort":"bool","args":[13,14]}
+{"t":"ack","a":10,"b":15,"body":15,"arrays":[0],"reads":[[7,13,4],[8,14,3]],"lemmas":[],"rule":"ackermann"}
+{"t":"q","in":[10],"out":[15]}

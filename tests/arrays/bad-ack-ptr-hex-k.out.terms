@@ -1,0 +1,4 @@
+sea-terms 2 bv ptr-erasure arrays
+56 atom bv8 "v0"
+60 bvult bool 56 56
+assert 60

@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+- Class `array` has a decision procedure of its own (`V/Arr.lean`,
+  `arrProc`, `arrProc_sound`): read over write (`row.store-hit`,
+  `row.store-skip`, `row.store`, `row.ite`, a read of a const-array) and
+  write over write (`wow.collapse`, `wow.squash`) on the nodes read
+  through the view, the indices decided by linear forms (`linDecideV`).
+  A step it rejects goes to the fallback, as before. `sea-arena-vcheck`
+  prints `paths: array.fast=N array.fallback=M`; `--fast-off array` and
+  `--survey` cover the class.
+- Layers `arrays` and `ptr-erasure` in arena logs (header `layers`).
+  Arrays are part of the trusted semantics (`select`, `store`,
+  `const-array`, `=` on arrays). Pointer operations are defined as their
+  BV erasure (`Sem.PtrOp`: `ptr-index`, `offset`, `overlap` and the other
+  PTR_DEFS operators) and need no rewrite rules; a class `ptr(c)` is read
+  as class `c`, except `ptr(cong)`, which is refused (`e.rule-unknown`).
+  The layer reserves the operator names: a malformed pointer node (sort
+  pattern, arity, an integer argument that is not an integer atom) is
+  `d.sort`, in a log and in a term file; `ptr-segment` stays foreign.
+  The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
+  refuse logs with either layer (`log.layer`); they go through the
+  elaborator and `sea-arena-vcheck`.
+- Term files declare the layer ptr-erasure (`sea-terms 2 bv ptr-erasure
+  ...`, as sea-mlir's writers now do): a term file with a pointer
+  operator (an `app` of a PTR_DEFS name or `ptr-segment`) and without the
+  layer in its header is `terms.layer`, and a file's pointer operators
+  are read by their definitions when its own header lists the layer, not
+  its log's. A file may list fewer layers than its log.
+- The ack step (the Ackermann reduction of base arrays, sea-mlir
+  `--simplify-ackermann`): `sea-arena-elab` checks it as sea-mlir's
+  `arena-check.py` does (index pairs by the classes and the linear
+  difference, with ptr-erasure the pointer operators of bit-vector value
+  read by their definitions, `Sem.ptrOp`, as `linDecide` reads them; a
+  pair still undecided under ptr-erasure is counted `unchecked.m0:
+  ack.pair`) and writes it to the elaborated log;
+  `sea-arena-replay` prints `hidden-out:` and the claim with it;
+  `sea-arena-echeck` counts the step without checking it;
+  `sea-arena-vcheck` checks it (`ackCheck`, index pairs decided by linear
+  forms, `linDecide`) and proves it (`ack_sound`). The theorem's claim is
+  now `ClaimUpTo2 tin tout r.hidden r.hiddenOut`: exists hidden-out .
+  output <=> exists hidden . input, the cell values hidden on the output
+  side (`hidden-out:`); `check_sound_upTo` gives `ClaimUpTo` without ack
+  steps. `check_sound` moved from `V/Drop.lean` to `V/Ack.lean`. The
+  direct path refuses the step (`log.layer`).
+- Array extensionality in the fallback: an equality of arrays is read
+  through a read at a fresh index (`extC`); `formula_sound` covers it.
+- Class `array` of e steps, decided by the fallback: sea-mlir's array
+  steps `const-eq`, `ite-same`, `overwrite`, `squash`, `store-const` and
+  `store-self` are now checked, with the read-over-write steps `hit` and
+  `skip`. Tests in tests/arrays (`scripts/run-array-tests.py`).
+
 - Class `lin` reads `bvnot` as `-x - 1` (two's complement), so
   `bvnot (bvnot x) = x` and other linear identities with `bvnot` are
   decided by the class without the fallback (`LForm.eval_not`, part of

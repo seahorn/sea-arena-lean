@@ -121,6 +121,7 @@ def upVal {U : Type} [Inhabited U] : (s : Srt) → s.Val Unit → s.Val U
   | .bool, b => b
   | .bv _, x => x
   | .other, _ => default
+  | .array _ _, f => f
 
 def up {U : Type} [Inhabited U] (a : Arg Unit) : Arg U := ⟨a.1, upVal a.1 a.2⟩
 
@@ -167,6 +168,14 @@ theorem beq_up (a b : Arg Unit) (ha : a.1 ≠ .other) : Arg.beq (up a : Arg U) (
   cases s with
   | other => exact absurd rfl ha
   | bool => cases t <;> rfl
+  | array i e =>
+    cases t with
+    | array i' e' =>
+      by_cases h : i = i' ∧ e = e'
+      · obtain ⟨rfl, rfl⟩ := h; rfl
+      · have h' : ¬ (Srt.array i e = Srt.array i' e') := fun hh => h (by cases hh; exact ⟨rfl, rfl⟩)
+        simp only [up, upVal, Arg.beq, h', dite_false]; exact dif_neg h'
+    | _ => rfl
   | bv w =>
     cases t with
     | bv w' =>
@@ -190,7 +199,7 @@ variable {U : Type} [Inhabited U] [DecidableEq U]
 /-- Not a foreign operator and not ite: `evalOp` reads its arguments
 through `boolOp` / `bvOp` only. -/
 def plainOp (o : Op) : Bool := match o with
-  | .atom _ | .app _ | .ite => false
+  | .atom _ | .app _ | .ite | .select | .store | .constArray | .ptr _ _ => false
   | _ => true
 
 theorem evalOp_up_bool (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) → List (Arg U) → r.Val U)
@@ -216,6 +225,7 @@ theorem evalOp_up (atom : String → (s : Srt) → s.Val U) (fn : String → (r 
   | bool => simp only [up, upVal]; rw [evalOp_up_bool _ _ atom' fn' o ho vs hl]
   | bv w => simp only [up, upVal]; rw [evalOp_up_bv _ _ atom' fn' o ho w vs]
   | other => exact absurd rfl hs
+  | array i e => cases o <;> simp_all [plainOp, evalOp, up, upVal] <;> rfl
 
 theorem evalOp_ite (atom : String → (s : Srt) → s.Val U) (fn : String → (r : Srt) → List (Arg U) → r.Val U)
     (s : Srt) (c a b : Arg U) :
@@ -415,5 +425,140 @@ theorem claim_of_claimUpTo {tin tout : TermFile} (h : ClaimUpTo tin tout []) : C
   have e : atom = I.atom := funext fun n => funext fun s => hag n s (by simp)
   subst e
   exact hm
+
+/-! ## Hidden atoms on both sides (ack steps) -/
+
+/-- t and u are related with hidden atoms on both sides: every
+interpretation of t extends, outside Y, to one of u, and every
+interpretation of u extends, outside X, to one of t. -/
+def Weak2 (t u : Term) (X Y : List (String × Srt)) : Prop :=
+  ∀ I : Interp, (holds I t = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ Y → atom n s = I.atom n s) ∧ holds { I with atom := atom } u = true) ∧
+    (holds I u = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ holds { I with atom := atom } t = true)
+
+theorem Weak2.ofWeakT {t u : Term} {X : List (String × Srt)} (h : WeakT t u X) : Weak2 t u X [] := by
+  intro I
+  exact ⟨fun ht => ⟨I.atom, fun _ _ _ => rfl, (h I).1 ht⟩, (h I).2⟩
+
+theorem Weak2.trans {t u v : Term} {X Y X' Y' : List (String × Srt)} (h1 : Weak2 t u X Y) (h2 : Weak2 u v X' Y') :
+    Weak2 t v (X ++ X') (Y ++ Y') := by
+  intro I
+  refine ⟨fun ht => ?_, fun hv => ?_⟩
+  · obtain ⟨a1, hag1, hu⟩ := (h1 I).1 ht
+    obtain ⟨a2, hag2, hv⟩ := (h2 { I with atom := a1 }).1 hu
+    refine ⟨a2, fun n s hn => ?_, hv⟩
+    simp only [List.mem_append, not_or] at hn
+    exact (hag2 n s hn.2).trans (hag1 n s hn.1)
+  · obtain ⟨a1, hag1, hu⟩ := (h2 I).2 hv
+    obtain ⟨a2, hag2, ht⟩ := (h1 { I with atom := a1 }).2 hu
+    refine ⟨a2, fun n s hn => ?_, ht⟩
+    simp only [List.mem_append, not_or] at hn
+    exact (hag2 n s hn.1).trans (hag1 n s hn.2)
+
+/-- The relation the checker composes root by root with hidden atoms on
+both sides. -/
+def ClaimW2 (input output : TermFile) (X Y : List (String × Srt)) : Prop :=
+  ∀ I : Interp, (meaning I input = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ Y → atom n s = I.atom n s) ∧ meaning { I with atom := atom } output = true) ∧
+    (meaning I output = true → ∃ atom : String → (s : Srt) → s.Val I.U,
+      (∀ n s, (n, s) ∉ X → atom n s = I.atom n s) ∧ meaning { I with atom := atom } input = true)
+
+theorem claimW2_nil : ClaimW2 [] [] [] [] := by
+  intro I
+  exact ⟨fun _ => ⟨I.atom, fun _ _ _ => rfl, rfl⟩, fun _ => ⟨I.atom, fun _ _ _ => rfl, rfl⟩⟩
+
+/-- One more root (`claimW_cons` with hidden atoms on the output side too):
+the other roots' input-side atoms are not in its output and its own not
+in their inputs; the other roots' output-side atoms are not in its input
+and its own not in their outputs. -/
+theorem claimW2_cons {ti to : Term} {tin tout : TermFile} {X Y Xr Yr : List (String × Srt)}
+    (hw : Weak2 ti to X Y) (hr : ClaimW2 tin tout Xr Yr)
+    (h1 : Indep (· ∈ Xr) to) (h2 : ∀ t ∈ tin, Indep (· ∈ X) t)
+    (h3 : Indep (· ∈ Yr) ti) (h4 : ∀ t ∈ tout, Indep (· ∈ Y) t) :
+    ClaimW2 (ti :: tin) (to :: tout) (X ++ Xr) (Y ++ Yr) := by
+  intro I
+  refine ⟨fun h => ?_, fun h => ?_⟩
+  · simp only [meaning, List.all_cons, Bool.and_eq_true] at h
+    obtain ⟨atom1, hag1, hout1⟩ := (hr I).1 h.2
+    have hti : holds { I with atom := atom1 } ti = true := by
+      rw [h3.holds I atom1 hag1]; exact h.1
+    obtain ⟨atom2, hag2, hto⟩ := (hw { I with atom := atom1 }).1 hti
+    refine ⟨atom2, fun n s hn => ?_, ?_⟩
+    · simp only [List.mem_append, not_or] at hn
+      exact (hag2 n s hn.1).trans (hag1 n s hn.2)
+    · simp only [meaning, List.all_cons, Bool.and_eq_true]
+      refine ⟨hto, List.all_eq_true.mpr fun t ht => ?_⟩
+      rw [(h4 t ht).holds { I with atom := atom1 } atom2 hag2]
+      exact List.all_eq_true.mp hout1 t ht
+  · simp only [meaning, List.all_cons, Bool.and_eq_true] at h
+    obtain ⟨atom1, hag1, hin1⟩ := (hr I).2 h.2
+    have hto : holds { I with atom := atom1 } to = true := by
+      rw [h1.holds I atom1 hag1]; exact h.1
+    obtain ⟨atom2, hag2, hti⟩ := (hw { I with atom := atom1 }).2 hto
+    refine ⟨atom2, fun n s hn => ?_, ?_⟩
+    · simp only [List.mem_append, not_or] at hn
+      exact (hag2 n s hn.1).trans (hag1 n s hn.2)
+    · simp only [meaning, List.all_cons, Bool.and_eq_true]
+      refine ⟨hti, List.all_eq_true.mpr fun t ht => ?_⟩
+      rw [(h2 t ht).holds { I with atom := atom1 } atom2 hag2]
+      exact List.all_eq_true.mp hin1 t ht
+
+theorem meaning_atoms {mem : String × Srt → Prop} {f : TermFile} (h : ∀ t ∈ f, Indep mem t) (I : Interp)
+    (atom : String → (s : Srt) → s.Val I.U) (hag : ∀ n s, ¬ mem (n, s) → atom n s = I.atom n s) :
+    meaning { I with atom := atom } f = meaning I f := by
+  simp only [meaning]
+  induction f with
+  | nil => rfl
+  | cons t f ih =>
+    simp only [List.all_cons]
+    rw [(h t (by simp)).holds I atom hag, ih fun u hu => h u (by simp [hu])]
+
+/-- The claim with hidden atoms on both sides: the composed relation, no
+input-side atom in the output and no output-side atom in the input. -/
+theorem claimUpTo2_of_claimW2 {tin tout : TermFile} {X Y : List (String × Srt)} (h : ClaimW2 tin tout X Y)
+    (hfree : ∀ t ∈ tout, Indep (· ∈ X) t) (hfreeIn : ∀ t ∈ tin, Indep (· ∈ Y) t) : ClaimUpTo2 tin tout X Y := by
+  classical
+  intro I
+  constructor
+  · rintro ⟨aY, hagY, hout⟩
+    obtain ⟨aX, hagX, hin⟩ := (h { I with atom := aY }).2 hout
+    refine ⟨fun n s => if (n, s) ∈ X then aX n s else I.atom n s, fun n s hn => by simp [hn], ?_⟩
+    have e := meaning_atoms hfreeIn { I with atom := fun n s => if (n, s) ∈ X then aX n s else I.atom n s } aX
+      (fun n s hn => by
+        by_cases hx : (n, s) ∈ X
+        · simp [hx]
+        · simp only [hx, ite_false]; exact (hagX n s hx).trans (hagY n s hn))
+    exact e.symm ▸ hin
+  · rintro ⟨aX, hagX, hin⟩
+    obtain ⟨aY, hagY, hout⟩ := (h { I with atom := aX }).1 hin
+    refine ⟨fun n s => if (n, s) ∈ Y then aY n s else I.atom n s, fun n s hn => by simp [hn], ?_⟩
+    have e := meaning_atoms hfree { I with atom := fun n s => if (n, s) ∈ Y then aY n s else I.atom n s } aY
+      (fun n s hn => by
+        by_cases hy : (n, s) ∈ Y
+        · simp [hy]
+        · simp only [hy, ite_false]; exact (hagY n s hy).trans (hagX n s hn))
+    exact e.symm ▸ hout
+
+theorem claimUpTo_of_claimUpTo2 {tin tout : TermFile} {X : List (String × Srt)} (h : ClaimUpTo2 tin tout X []) :
+    ClaimUpTo tin tout X := by
+  intro I
+  constructor
+  · intro ho; exact (h I).1 ⟨I.atom, fun _ _ _ => rfl, ho⟩
+  · intro hi
+    obtain ⟨atom, hag, hm⟩ := (h I).2 hi
+    have e : atom = I.atom := funext fun n => funext fun s => hag n s (by simp)
+    subst e
+    exact hm
+
+theorem claimUpTo2_of_claimUpTo {tin tout : TermFile} {X : List (String × Srt)} (h : ClaimUpTo tin tout X) :
+    ClaimUpTo2 tin tout X [] := by
+  intro I
+  constructor
+  · rintro ⟨atom, hag, hm⟩
+    have e : atom = I.atom := funext fun n => funext fun s => hag n s (by simp)
+    subst e
+    exact (h I).1 hm
+  · intro hi; exact ⟨I.atom, fun _ _ _ => rfl, (h I).2 hi⟩
 
 end ArenaReplay.V

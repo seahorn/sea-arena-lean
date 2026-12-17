@@ -25,7 +25,9 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
 | `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
-| `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound`; the theorem `check_sound` |
+| `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound` |
+| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide` (`linDecideV` through a view), `linDecide_sound`, `linDecideV_sound`; the theorem `check_sound` |
+| `V/Arr.lean` | the class array (read over write, write over write), `arrProc_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
@@ -44,9 +46,16 @@ theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool)
     (log : Array (Nat × EStep)) (r : Result) (h : check P F byRef log = .ok r)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
+`ClaimUpTo2 tin tout X Y` (`Sem/Denote.lean`) is the claim of a log with
+drops and ack steps, exists Y . output <=> exists X . input: under every
+interpretation I, the output holds under an interpretation that agrees
+with I outside Y iff the input holds under one that agrees with I outside
+X. `r.hiddenOut` is the list of the ack steps' cell values (empty
+without ack steps); with Y empty the claim is `ClaimUpTo tin tout X`
+(`claimUpTo_of_claimUpTo2`; `check_sound_upTo` states it).
 `ClaimUpTo tin tout X` (`Sem/Denote.lean`) is the claim of a log with
 drops, output <=> exists X . input: under every interpretation I, the
 output holds iff the input holds under an interpretation that agrees
@@ -56,8 +65,8 @@ functions).
 empty for a log without `w` steps, and `ClaimUpTo tin tout []` is `Claim
 tin tout` (`claim_of_claimUpTo`; `check_sound_claim` states it).
 `check_sound` is `check_sound_of` (`V/Sound.lean`, with the soundness of
-the w step's check, `DropSound`, as a hypothesis) applied to
-`drop_sound`.
+the w step's check, `DropSound`, and of the ack step's check, `AckSound`,
+as hypotheses) applied to `drop_sound` and `ack_sound`.
 
 `F` is the claim's two term files as `Terms.read` reads them (node lines
 as d steps, asserted roots), `ofFile` the trusted conversion to terms,
@@ -104,7 +113,8 @@ as unchecked now.
 
 `#print axioms` of `check_sound`, `check_sound_none`,
 `check_sound_checked`, `SmtLib.bvOp_div`, `ac_sound`, `slice_sound`,
-`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `cmp_sound`, `crun_final`,
+`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `cmp_sound`, `arrProc_sound`,
+`linDecideV_sound`, `crun_final`,
 `cexplore_covers`, `cAtom_ok`, `eqh_ok`, `hyp_ok`,
 `pushTop_ok` (ite-push), `explore_ok` (the decision tree),
 `Procs.vcheck_restrict_sound`, `check_sound_vcheck`, `Procs.vcheck_sound`,
@@ -694,6 +704,58 @@ output root is part of the proof of the printed claim. With no hidden
 atom (`hiddenOk` by `qx.all isEmpty`) the owner map is empty and the
 claim is `Claim`.
 
+## Ackermann (`V/Ack.lean`, `ack_sound : DecideSound dec → AckSound dec`)
+
+An ack step (`EStep.ack a b body arrays reads lemmas`, docs/Format.md
+section 2, `ack`) states the weak fact a -> b hiding the arrays M on the
+input side and the cell values V on the output side (`WeakN2`, `Weak2`:
+a implies b under some cell values, and b implies a under some arrays,
+each agreeing with I elsewhere). `ackCheck` is split into recursive
+parts with one lemma each: `ackReads` (the read table R and the cells,
+`ReadsInv`: one cell per value, every entry a `select` of a listed array
+at a J the cell's J is one with, every cell the value of an entry at its
+J), the walk `ackWalk` from (a, body) and from each read to its value
+(`WClosed`: every pair of the visited set is a read and its value with
+(index, J) visited, or one operator and sort over visited arguments and
+no atom of M or V on the input side), `ackTop` (b is and(body, lemmas)),
+`ackLemmas` (`LemmaOk`: each lemma not(E) or F, E => F, E over the J of
+two distinct cells of one array, F their values equal) and `ackPairs`
+(every other pair of cells of one array decided distinct). The index
+decision `dec` is a parameter with the contract `DecideSound`: some true
+only for nodes of one value under every interpretation, some false only
+for nodes of two values under every one. `Procs.vcheck` uses
+`linDecide` (the difference's linear form `fdiff`: zero, or a constant
+with a one in the low t bits), proved by `linDecide_sound`.
+A lemma's E is matched to the cells' J by `sameIdx` (the same node, or
+`dec` some true), not by the classes of the log as the reference matches
+it: a lemma whose E sides are equal to the J only by e steps is rejected
+(`ack.lemma`), a known completeness gap.
+
+`arel_closed`: every pair (u, v) of a closed set relates u's value under
+the input-side atoms to v's under the output-side atoms, by strong
+induction on the size of u's term, given the read case. Input to output
+(`fwd_rel`): set each cell value to the value of the read of its cell of
+least term size (`fwdAtoms`). A read's value is M at its index; the index
+is related to its J (a smaller term), the J is one with the cell's J
+(`sameIdx_val`), and so is the least read's J, whose index is smaller
+still; so the read and the cell's value agree. The lemmas hold under the
+cell values: two cells of one array with equal J have values M(J), equal.
+Output to input (`bwd_rel`): set each listed array to map the J value of
+each of its cells to the cell's value (`bwdAtoms`, a choice among the
+cells with that J value), else as before. A read's index is related to
+its J, so the array returns the value of some cell of its array with that
+J value; that cell is the read's own cell or another one with equal J,
+whose values are equal by its lemma (holding in b) or impossible by a
+distinct decision (`cells_agree`).
+
+At q, the roots' facts carry the hidden atoms of both sides
+(`Fact.weak a b X Y`, `CS.qh`); `hiddenOutOk` requires the output-side
+atoms of each root to be its own (`owners`, `rootsOwn` on the swapped
+pairs) and to occur in no input root (`noOccList`); `roots_claim2`
+composes the roots into `ClaimW2` and `claimUpTo2_of_claimW2` turns it
+into the trusted `ClaimUpTo2`, with the output roots free of the
+input-side atoms and the input roots free of the output-side ones.
+
 ## The fallback (M5)
 
 Every class procedure is incomplete by design (it decides what the
@@ -968,6 +1030,124 @@ The first two tries are abstractions of the third (fewer constraints, or
 the view's substitution); they are there for speed, and a step they do
 not refute goes to the third.
 
+### Arrays (`V/Fallback.lean`, `rowC_valid`)
+
+The layer `arrays` (docs/Format.md, "Versions and layers") extends the
+trusted semantics: `Srt.array i e` denotes `BitVec i → BitVec e`,
+`select`, `store` and `const-array` their SMT-LIB functions
+(`Sem/Denote.lean`, `arrOp`). The class `array` has its own procedure
+(below, "The class array"); a step it rejects goes to the fallback. An
+array has no variable in the
+formula; a select is a free bit-vector variable; the operators of arrays
+have no constraint of their own (`gather` visits their arguments and
+records them). `rowC` adds read-over-write instances between the nodes
+of the formula (no new node), each valid by the semantics:
+
+- a select x = select(a, j) and the store chain from a (a = store(b, k,
+  v), b = store(...), ...): x = v when j = k and j differs from the
+  indices of the stores passed; x = v for a const-array(v) on the chain;
+- two selects x = select(a, j), y = select(a', j') with a' on the store
+  chain of a: x = y when j = j' and j differs from the indices passed
+  (a' = a: Ackermann's constraint of select);
+- a' an arm of an ite a: x = y when j = j' and the condition selects
+  that arm.
+
+`rowC_valid` proves each instance valid; with them in `ackC`,
+`fallback_sound` is unchanged.
+
+Extensionality (`extC`, `extOf_holds`): two arrays are equal when they
+agree at every index. A group reads two arrays x, y at one fresh index
+variable k, with fresh value variables sx, sy, numbered above the
+store's nodes (`keyBound`; group t: k = B + 3t, sx = B + 3t + 1, sy = B +
+3t + 2, B = keyBound + 1). A step whose sides are arrays has the group
+of its sides and the goal sx = sy (`goalOf`); each equality node n = (x =
+y) of arrays in the formula has a group with the constraint n <-> sx = sy
+(`groupC`). The group reads take part in the read-over-write instances
+like selects (`rowOneD`, `rowTwoD` in both orders with every other read,
+and `sharedD`: two reads whose store chains meet at a node). These
+constraints are not valid for every assignment: they hold when k is an
+index where x and y differ, if they do (`witnessIdx`). `ext_exists`
+extends an assignment that agrees with the interpretation by such values
+(`agreeAll_ext`: the fresh variables lie above every node, so the nodes
+keep theirs), and `formula_sound` concludes: an unsatisfiable formula
+leaves no index where the sides differ, so they are equal (funext). For
+an equality node the witness makes n <-> sx = sy exact in both
+directions; it reads the equality at one index, so an equation between
+two array equalities ((= m n) and (= n m)) is not decided
+(`tests/arrays/ext-eq-comm`, a gap). Completeness is stated for stores
+without arrays (`ArrayFree`), where no group arises.
+
+### The class array (`V/Arr.lean`, `arrProc_sound`)
+
+`arrProc` decides the array steps sea-mlir's arena writes (the rules of
+`FlatArrayRules.hh`, as `arena_arrays.py` `check_array` checks them) on
+the nodes read through the step's view (`look`: a node's operator, sort
+and arguments, each argument read). Two nodes are the same when they are
+one node or read as one (`sameV`). An index pair k, j is decided
+(`idxDec`): equal when the same; otherwise by linear forms through the
+view (`linDecideV`, the decision of the ack step with the view: equal
+when k - j is 0, distinct when the constant of k - j has a one below the
+least trailing-zero count of its coefficients; pointer index operators
+read by their definitions).
+
+- a = select(M, j) (`rowWalk`): M is walked down through stores whose
+  index is decided distinct from j. At each array m of the walk, b may be
+  select(m, j) (`row.store-skip`); at a store(M', k, v): v when k = j is
+  decided (`row.store-hit`), or ite(c, v, select(M', j)) for any k, c the
+  equation k = j (`=` or `ptr-eq`, either order; `row.store`); at a
+  const-array(v): v; at an ite(c, X, Y) of arrays: ite(c, select(X, j),
+  select(Y, j)) (`row.ite`). The condition c of `row.store` is compared
+  as read and as its own node: when its class has a constant, the view
+  reads c as that constant (`look2`, `lookSelf`).
+- a = store(N, j, w), b = store(C, j', w') with j' and w' the same as j
+  and w (`sqWalk`, `wow.collapse`, `wow.squash`): N's stores above a
+  store of N at an index decided equal to j are C's, in order, with the
+  same indices and values, and the array below that store is the rest of
+  C. The arena writes the rule only when the stores above have indices
+  decided distinct from j (`_check_store`); the procedure does not ask for
+  it, since a and b agree at every index but j whatever those indices are,
+  and at j both are w.
+
+Soundness is by the semantics alone: `look_ok` gives each node's term as
+the operator over terms equal to its arguments'; `tval_sel`,
+`tval_store`, `tval_const`, `tval_ite`, `tval_eq`, `tval_ptrEq` give the
+values of well-sorted terms of these operators. The walk keeps "b's value
+is m's at j" (`rowWalk_ok`); `sqWalk_ok` gives "N and C agree at every
+index but j". Arrays are functions, so two arrays equal at every index
+are equal (`arr_val_eq`, funext): no fresh index, no SAT call.
+
+Design: the procedure follows the arena's rules, not the general array
+theory. The alternatives were (a) a smaller fallback formula for array
+steps (the cone of the indices only, with the read-over-write instances
+as premises): each step would still cost a bit-blast, a CNF and an LRAT
+check of the index arithmetic, and (b) a congruence-closure decision of
+the array axioms with the index pairs as atoms: complete for more shapes
+but a larger proof, for shapes the arena does not write. The rules the
+procedure leaves out (`wow.self`, `wow.const-same`, `arr.const-eq`, an
+ite of arrays with equal arms or a constant condition, array
+extensionality, reads past a store whose index the linear forms do not
+decide) go to the fallback; `sea-arena-vcheck` prints
+`paths: array.fast=N array.fallback=M`, the path each array step took.
+
+### Pointer operators (`V/BVEnc.lean`, `ptrBv_eq`, `ptrBool_ok`)
+
+The layer `ptr-erasure` (docs/Format.md) extends the trusted semantics
+with `Op.ptr p ints`: a pointer operator and its integer arguments'
+values, its meaning the bit-vector erasure (`Sem/Denote.lean`, `ptrOp`).
+The readers turn a foreign operator named as a pointer operator into
+`Op.ptr` when the layer is declared: by the log for its d steps, by a
+term file's own header for its nodes (`Sem.ptrConv`, used by
+`Sem.ofFile` and by `V.addStep` / the d steps of the check alike, so the
+claim and the store read one meaning; a term file with a pointer
+operator and without the layer is `terms.layer`). The names are reserved: a
+malformed node becomes an `Op.ptr` that breaks `opOk`, so the d check
+rejects it (`d.sort`); M0 checks the same rule (`Sem.ptrOk`) in its d
+step. The fallback encodes the
+operators by their definitions: `ptrBv_eq` and `ptrBool_ok` prove the
+encodings exact (both directions, `opDef_iff`), and the completeness
+statement covers them (`opDef_some`). The class procedures read pointer
+nodes as opaque leaves; a step they reject goes to the fallback.
+
 ### The conflict limit
 
 Each SAT call of the executable stops after N conflicts (CaDiCaL's `-c
@@ -1199,8 +1379,8 @@ theorem checkD_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (inName outNam
     TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden
 ```
 
-The claim of `check_sound` (`Claim` when no atom is hidden,
-`checkD_sound_claim`), for any list of arena steps (the reader
+The claim of `check_sound` without ack steps, which the direct path
+refuses (`Claim` when no atom is hidden, `checkD_sound_claim`), for any list of arena steps (the reader
 `JsonLog.stepOf` is not trusted). `checkD_sound_vcheckWith` is the
 executable's instance (`Procs.vcheckWith`, any SAT oracle): no
 hypothesis, whether the cycle check runs or not. The invariant `DInv`:
@@ -1298,7 +1478,7 @@ hypothesis for any other `Procs` (a class added later, or a test's).
 
 Trusted:
 
-- the statement: `Sem` (terms, `denote`, `Claim`, `ClaimUpTo`, `TermFile.wf`),
+- the statement: `Sem` (terms, `denote`, `Claim`, `ClaimUpTo`, `ClaimUpTo2`, `TermFile.wf`),
   `ofFile`, and the reader `Terms.read` that produces `F` (M4 work);
 - Lean's kernel and the standard axioms;
 - the compiler: `sea-arena-vcheck` runs the compiled code of `V.check`
@@ -1343,14 +1523,14 @@ step of their class, a step one rejects is reported on stderr
 counted as unchecked (verdict `partial` for a log with a class step).
 Measurement flags (every configuration is sound, `Procs.vcheckWith_sound`):
 `--no-fallback` (the class procedures alone), `--fast-off CLASS` (ac,
-lin, slice, bool, subst, cmp, fact.lin, or all: that class's procedure off,
+lin, slice, bool, subst, cmp, array, fact.lin, or all: that class's procedure off,
 its steps go to the fallback), `--bool-depth D` (bool's tree to depth D;
 6 by default), `--sat-conflicts N` (the conflict limit of a SAT call,
 default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
 (also with `--unbound`) has a line
 
 ```
-fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> eval=<n> fact=<n>
+fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> subst=<n> cmp=<n> eval=<n> array=<n> fact=<n>
 ```
 
 the SAT solver's calls, the refuted ones, the ones stopped by the
@@ -1361,6 +1541,12 @@ its class. A rejection after a call stopped at the limit is `error:
 [e.limit] ...` with the line `fallback: conflict limit reached (N
 conflicts): the step is not shown false`. `ARENA_FB_TRACE=1` prints each
 call's class, CNF size, exit code, conflicts and time on stderr.
+
+For a log with array steps (not with `--unbound`), the report has a line
+`paths: array.fast=<n> array.fallback=<n>`: the array steps the class
+procedure decided and those that went to the fallback (`Stats.paths`;
+`Procs.array` answers which path accepted a step, and no theorem reads
+the path).
 
 `sea-arena-vcheck --arena ARENA_LOG --input IN.terms --output OUT.terms`
 (with the measurement flags above, not `--survey`) is the direct path

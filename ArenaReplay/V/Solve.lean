@@ -715,4 +715,15 @@ theorem unsat_of_claimUpTo {tin tout : TermFile} {X : List (String × Srt)} (hc 
     rw [hu I] at this
     exact this.symm
 
+/-- The same with ack steps (`ClaimUpTo2`): the input implies the output
+under some cell values, so an `unsat` output file gives an unsatisfiable
+input file. -/
+theorem unsat_of_claimUpTo2 {tin tout : TermFile} {X Y : List (String × Srt)} (hc : ClaimUpTo2 tin tout X Y)
+    (hu : ∀ I : Interp, meaning I tout = false) (I : Interp) : meaning I tin = false := by
+  cases h : meaning I tin
+  · rfl
+  · obtain ⟨atom, -, ho⟩ := (hc I).mpr ⟨I.atom, fun _ _ _ => rfl, h⟩
+    rw [hu] at ho
+    exact ho.symm
+
 end ArenaReplay.V

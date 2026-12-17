@@ -16,18 +16,41 @@ set_option autoImplicit false
 namespace ArenaReplay.Sem
 
 /-- A sort of the format: `bool`, `bv<w>` and `other` (one sort for every
-foreign sort). `Sort` is a Lean keyword, hence `Srt`. `bv 0` is a value of
-the type, not a sort of the format: `Srt.ok` rules it out. -/
+foreign sort); with the layer `arrays` (version 2) also `array<bvI,bvE>`,
+arrays of bit-vectors indexed by bit-vectors. `Sort` is a Lean keyword,
+hence `Srt`. `bv 0` is a value of the type, not a sort of the format:
+`Srt.ok` rules it out. -/
 inductive Srt where
   | bool
   | bv (w : Nat)
   | other
+  | array (i e : Nat)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
-/-- A sort of the format: a bit-vector sort has a positive width. -/
+/-- A sort of the format: a bit-vector sort has a positive width, an array
+sort positive index and element widths. -/
 def Srt.ok : Srt → Bool
   | .bv w => w > 0
+  | .array i e => i > 0 && e > 0
   | _ => true
+
+/-- The pointer operators of the layer ptr-erasure (sea-mlir's pointer
+theory as the solver boundary erases it): ptr-index, ptr-index-nusw,
+ptr-index-nuw, offset, ptr-diff, ptr-eq, overlap, and the markers addr,
+ptr-to-int, ptr-from-int, ptr-to-bits, ptr-from-bits. ptr-segment is not
+among them: it stays a foreign operator. -/
+inductive PtrOp where
+  | index | indexNusw | indexNuw | offset | diff | eq | overlap
+  | addr | toInt | fromInt | toBits | fromBits
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The names of the pointer operators in the files (foreign operators'
+names). -/
+def PtrOp.byName : List (String × PtrOp) := [
+  ("ptr-index", .index), ("ptr-index-nusw", .indexNusw), ("ptr-index-nuw", .indexNuw),
+  ("offset", .offset), ("ptr-diff", .diff), ("ptr-eq", .eq), ("overlap", .overlap),
+  ("addr", .addr), ("ptr-to-int", .toInt), ("ptr-from-int", .fromInt),
+  ("ptr-to-bits", .toBits), ("ptr-from-bits", .fromBits)]
 
 /-- The operators of the format, one for one, with their parameters
 (docs/Format.md, "Operators and their meaning", "The foreign layer"). The
@@ -47,6 +70,12 @@ inductive Op where
   -- the foreign layer: a name is the format's quoted name (decoded)
   | atom (name : String)
   | app (name : String)
+  -- the layer arrays (version 2): SMT-LIB's select, store, const-array
+  | select | store | constArray
+  /-- the layer ptr-erasure (version 2): a pointer operator, its integer
+  arguments' values (`ints`: the arguments of sort other, atoms named by
+  integers, in order) as a parameter; the arguments stay the node's -/
+  | ptr (p : PtrOp) (ints : List Int)
   deriving DecidableEq, Repr, Inhabited
 
 /-- The operator words of the format without parameters, as written in a
@@ -62,7 +91,12 @@ def Op.byWord : List (String × Op) := [
   ("bvsmod", .bvsmod), ("bvshl", .bvshl), ("bvlshr", .bvlshr), ("bvashr", .bvashr),
   ("concat", .concat), ("zero_extend", .zero_extend), ("sign_extend", .sign_extend),
   ("bvult", .bvult), ("bvule", .bvule), ("bvugt", .bvugt), ("bvuge", .bvuge),
-  ("bvslt", .bvslt), ("bvsle", .bvsle), ("bvsgt", .bvsgt), ("bvsge", .bvsge)]
+  ("bvslt", .bvslt), ("bvsle", .bvsle), ("bvsgt", .bvsgt), ("bvsge", .bvsge),
+  ("select", .select), ("store", .store), ("const-array", .constArray)]
+
+/-- The operator words of the layer arrays: a reader accepts them only in
+a file or log that declares the layer. -/
+def Op.arrayWords : List String := ["select", "store", "const-array"]
 
 /-- A term: a node line read as a tree (operator, sort, arguments). Ids and
 sharing are not part of a term: two nodes with one tree are one term
@@ -85,6 +119,35 @@ def allBv (w : Nat) (l : List Srt) : Bool := l.all (· == .bv w)
 def Srt.width : Srt → Nat
   | .bv w => w
   | _ => 0
+
+/-- The argument sorts of the index part of a pointer index: k pairs
+(index bv w, stride other), then the constant and K (other). -/
+def ptrIdxSorts (w k : Nat) : List Srt :=
+  (List.replicate k [Srt.bv w, Srt.other]).flatten ++ [.other, .other]
+
+/-- The sort rules of a pointer operator (arena-check.py `PTR_DEFS`): the
+pointers are bit-vectors of one width; the integer arguments are of sort
+other, one integer each. -/
+def ptrOk (p : PtrOp) (ints : List Int) (s : Srt) (as : List Srt) : Bool :=
+  match p with
+  | .index | .indexNusw | .indexNuw => match s with
+    | .bv w => ints.length ≥ 2 && as == .bv w :: ptrIdxSorts w (ints.length - 2)
+    | _ => false
+  | .offset => match s with
+    | .bv w => ints.length ≥ 3 && as == ptrIdxSorts w (ints.length - 2)
+    | _ => false
+  | .diff => match s with
+    | .bv w => ints.isEmpty && as == [.bv w, .bv w]
+    | _ => false
+  | .eq => s == .bool && ints.isEmpty && (match as with
+    | [.bv v, .bv v'] => v == v'
+    | _ => false)
+  | .overlap => s == .bool && (match as, ints with
+    | [.bv v, .other, .bv v', .other], [n, m] => v == v' && n ≥ 1 && m ≥ 1
+    | _, _ => false)
+  | .addr | .toInt | .fromInt | .toBits | .fromBits => match s with
+    | .bv w => ints.isEmpty && as == [.bv w]
+    | _ => false
 
 /-- The sort rules of one node (the tables of docs/Format.md, arena-check.py
 `check_sort` with every sort known): the operator `o` with result sort `s`
@@ -131,6 +194,18 @@ def opOk (o : Op) (s : Srt) (as : List Srt) : Bool :=
     | _ => false
   | .atom _ => as.isEmpty
   | .app _ => !as.isEmpty
+  -- select : array<I,E> x bvI -> bvE; store : array<I,E> x bvI x bvE ->
+  -- array<I,E>; const-array : bvE -> array<I,E>
+  | .select => match s, as with
+    | .bv w, [.array i e, .bv v] => e == w && v == i
+    | _, _ => false
+  | .store => match s with
+    | .array i e => as == [.array i e, .bv i, .bv e]
+    | _ => false
+  | .constArray => match s with
+    | .array _ e => as == [.bv e]
+    | _ => false
+  | .ptr p ints => ptrOk p ints s as
 
 /-- The typing judgment: every node of the term fits its operator's sort
 rules (`opOk`). A term of a file the checker accepts is well-sorted. -/

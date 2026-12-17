@@ -643,36 +643,4 @@ theorem drop_sound : DropSound := by
     rw [holds_eq_of_val ((hr I').2.2 hEI)]; exact hbI'
   · simp at h
 
-/-! ## The theorem -/
-
-/-- Soundness of the checker (docs/Proof.md, "The theorem"). If `check`
-accepts an elaborated log against the term files `F` (as `Terms.read`
-reads them), and the class procedures `P` are sound, then the files'
-terms (`Sem.ofFile`) are well-sorted and the input file is equivalent to
-the output file up to the hidden atoms `r.hidden` (`ClaimUpTo`: output <=>
-exists hidden . input); with none hidden (a log without w steps at q),
-`Claim`: equivalence under every interpretation (`check_sound_claim`). -/
-theorem check_sound (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep))
-    (r : Result) (h : check P F byRef log = .ok r) (tin tout : TermFile)
-    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
-  check_sound_of P hP drop_sound F byRef log r h tin tout hin hout
-
-/-- With no hidden atom the claim is equivalence. -/
-theorem check_sound_claim (P : Procs) (hP : P.Sound) (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep))
-    (r : Result) (h : check P F byRef log = .ok r) (hh : r.hidden = []) (tin tout : TermFile)
-    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout := by
-  obtain ⟨h1, h2, h3⟩ := check_sound P hP F byRef log r h tin tout hin hout
-  rw [hh] at h3
-  exact ⟨h1, h2, claim_of_claimUpTo h3⟩
-
-/-- Without class procedures (`Procs.none`: every class step rejected)
-the theorem has no hypothesis. -/
-theorem check_sound_none (F : Terms.Files) (byRef : Bool) (log : Array (Nat × EStep)) (r : Result)
-    (h : check Procs.none F byRef log = .ok r) (tin tout : TermFile)
-    (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
-  check_sound Procs.none Procs.none_sound F byRef log r h tin tout hin hout
-
 end ArenaReplay.V

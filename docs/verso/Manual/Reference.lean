@@ -54,7 +54,7 @@ usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG
        sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)
        --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)
        sea-arena-vcheck --version
-       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default 100000; 0 or unlimited: no limit)
+       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, array, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default 100000; 0 or unlimited: no limit)
        --survey: report every step a verified class rejects (stderr) and go on; verdict partial
        exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)
 ```
@@ -104,6 +104,9 @@ The output lines:
 * `classes:` the class steps by class (`fact.lin` for {stepKind}`f` steps);
 * `unchecked:` steps whose class is not verified; empty except with
   `--survey`;
+* `paths:` (a log with array steps) the array steps the class
+  procedure decided (`array.fast`) and those that went to the fallback
+  (`array.fallback`);
 * `binding:` the term files and the number of roots;
 * `claim:` what the verdict means, and the theorem behind it;
 * `verdict:` `checked`, `rejected`, `unbound` or `partial`;

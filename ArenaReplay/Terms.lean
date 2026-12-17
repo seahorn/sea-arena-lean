@@ -89,13 +89,26 @@ def bvSortOk (s : String) : Bool :=
   s.startsWith "bv" &&
     (match natOf? (.word (s.drop 2).toString) with | some w => w > 0 | none => false)
 
-/-- The d steps and the asserted roots of a term file (bytes). `src`
-names the file in messages; a step's line is its line in the file. -/
-def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
+/-- The names of the pointer operators: an `app` of one of them needs the
+layer ptr-erasure in the file's header (`terms.layer`), ptr-segment
+included (arena-check.py PTR_DEFS and PTR_UNDEFINED). -/
+def ptrOpNames : List String := Sem.PtrOp.byName.map (·.1) ++ ["ptr-segment"]
+
+/-- The term format's layers (version 2) these tools read. -/
+def termLayers : List String := ["bv", "ptr-erasure", "arrays"]
+
+/-- The d steps, the asserted roots and the layers beyond `bv` of a term
+file (bytes; docs/Format.md, "Versions and layers"): `sea-terms 1` is the
+bit-vector core, `sea-terms 2 <layers>` lists distinct layers with `bv`;
+a layer these tools do not read is `terms.layer`. Array sorts and the
+operators select, store, const-array need the layer arrays. `src` names
+the file in messages; a step's line is its line in the file. -/
+def readL (data : ByteArray) (src : String) : R (Array Step × Array Nat × List String) := do
   let mut steps : Array Step := #[]
   let mut roots : Array Nat := #[]
   let mut sorts : Std.HashMap Nat String := {}
   let mut header := false
+  let mut layers : List String := []
   let mut i := 0
   let mut lineno := 1
   let stop := data.size
@@ -111,8 +124,26 @@ def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
     lineno := lineno + 1
     if t.isEmpty then continue
     if !header then
-      if !(t.size == 2 && isWord t[0]! "sea-terms" && isWord t[1]! "1") then
-        throw (fail "no header 'sea-terms 1'")
+      if !(t.size >= 2 && isWord t[0]! "sea-terms") then
+        throw (fail "no header 'sea-terms <version>'")
+      if isWord t[1]! "1" then
+        if t.size != 2 then throw (fail "a version 1 header has no layers (they need version 2)")
+      else if isWord t[1]! "2" then
+        let mut ls : List String := []
+        for w in t.extract 2 t.size do
+          match w with
+          | .word x =>
+            if !termLayers.contains x then
+              throw { kind := "terms.layer",
+                      msg := s!"{src}:{ln}: '{x}' is not a layer this checker supports ({", ".intercalate termLayers})" }
+            if ls.contains x then throw (fail s!"layer '{x}' twice")
+            ls := ls ++ [x]
+          | .name _ => throw (fail "a layer is a word")
+        if !ls.contains "bv" then throw (fail "a version 2 header lists the layer bv")
+        layers := ls.filter (· != "bv")
+      else
+        let v := match t[1]! with | .word x => x | .name _ => "(a name)"
+        throw (fail s!"version '{v}': this checker reads 1 and 2")
       header := true
       continue
     if isWord t[0]! "assert" then
@@ -126,7 +157,13 @@ def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
       | .word op, .word srt => pure (op, srt)
       | _, _ => throw (fail "a node line is: id op sort parameters arguments")
     let some id := natOf? t[0]! | throw (fail "the id is not a natural number")
-    if !(srt == "bool" || srt == "other" || bvSortOk srt) then throw (fail s!"'{srt}' is not a sort")
+    let arrays := layers.contains "arrays"
+    if !(srt == "bool" || srt == "other" || bvSortOk srt || (arrays && (arraySortWord? srt).isSome)) then
+      throw (fail s!"'{srt}' is not a sort")
+    if arrays && (match arraySortWord? srt with | some (i, e) => i >= maxArrWidth || e >= maxArrWidth | none => false) then
+      throw { kind := "limit.width", msg := s!"{src}:{ln}: sort {srt} is wider than M0 supports" }
+    if !arrays && arrayOpWords.contains op then
+      throw (fail s!"unknown operator '{op}' (the operators of arrays need the layer arrays)")
     if JsonLog.tooWide srt then
       throw { kind := "limit.width", msg := s!"{src}:{ln}: sort {srt} is wider than M0 supports" }
     let mut s : Step := { kind := .d, line := ln, id, op, sort := srt, src }
@@ -139,6 +176,9 @@ def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
       rest := rest.extract 1 rest.size
       if op == "app" then
         if rest.isEmpty then throw (fail "app needs an argument: a constant is an atom")
+        if !layers.contains "ptr-erasure" && ptrOpNames.contains txt then
+          throw { kind := "terms.layer",
+                  msg := s!"{src}:{ln}: the pointer operator '{txt}' needs the layer ptr-erasure in the header" }
         s := { s with op := txt, isOpaque := true }
     else if op == "num" then
       let some v := rest[0]?.bind natOf? | throw (fail "num needs a value")
@@ -159,6 +199,15 @@ def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
     if !sorts.contains id then sorts := sorts.insert id srt
     steps := steps.push s
   if !header then throw { kind := "terms.format", msg := s!"{src}: empty file" }
+  return (steps, roots, layers)
+
+/-- The d steps and the asserted roots of a term file of the bit-vector
+core (`readL` refusing every layer beyond `bv`: version 1, or version 2
+with `bv` alone). -/
+def read (data : ByteArray) (src : String) : R (Array Step × Array Nat) := do
+  let (steps, roots, layers) ← readL data src
+  if !layers.isEmpty then
+    throw { kind := "terms.layer", msg := s!"{src} has the layer {", ".intercalate layers}, which this tool does not read" }
   return (steps, roots)
 
 /-- The file is a term file: its first line that is not empty or a
@@ -176,7 +225,7 @@ def isTerms (data : ByteArray) : Bool := Id.run do
     | some [] => continue
     | some (w :: rest) =>
       if w.startsWith ";" then continue
-      return w.toString == "sea-terms" && rest.map (·.toString) == ["1"]
+      return w.toString == "sea-terms" && !rest.isEmpty
   return false
 
 /-- The d steps of a term file into s (the checks of a log's d step). -/
@@ -220,16 +269,33 @@ structure Files where
   inRoots : Array Nat
   outSteps : Array Step
   outRoots : Array Nat
+  /-- the log's layer ptr-erasure: the log's pointer operators are read by
+  their erasure -/
+  ptr : Bool := false
+  /-- each file's layers (beyond `bv`): its pointer operators are read by
+  their erasure (their steps' `ptrLayer`) when it lists ptr-erasure -/
+  inLayers : List String := []
+  outLayers : List String := []
 
 /-- Reads both files: both term files (arena-check.py `check`: one term
-file and one other file is `terms.format`). -/
-def readFiles (din dout : ByteArray) (inName outName : String) : R Files := do
+file and one other file is `terms.format`). A file's layers are among the
+log's `layers` (beyond `bv`; else `terms.layer`); it may list fewer, and
+its claim is read with the layers it lists (a pointer operator needs
+ptr-erasure in its own header, `readL`). -/
+def readFiles (din dout : ByteArray) (inName outName : String) (layers : List String := []) : R Files := do
   if !isTerms din || !isTerms dout then
     throw { kind := "terms.format",
             msg := "--input / --output: not term files (only the terms binding is supported here)" }
-  let (inSteps, inRoots) ← read din inName
-  let (outSteps, outRoots) ← read dout outName
-  return { inSteps, inRoots, outSteps, outRoots }
+  let (inSteps, inRoots, il) ← readL din inName
+  let (outSteps, outRoots, ol) ← readL dout outName
+  for (nm, fl) in [(inName, il), (outName, ol)] do
+    let extra := fl.filter (!layers.contains ·)
+    if !extra.isEmpty then
+      throw { kind := "terms.layer", msg := s!"{nm} has the layer {", ".intercalate extra}, which the log does not declare" }
+  let mark (fl : List String) (a : Array Step) : Array Step :=
+    if fl.contains "ptr-erasure" then a.map ({ · with ptrLayer := true }) else a
+  return { inSteps := mark il inSteps, inRoots, outSteps := mark ol outSteps, outRoots,
+           ptr := layers.contains "ptr-erasure", inLayers := il, outLayers := ol }
 
 /-- The input by reference: the file's SHA-256 is the log's `input-hash`. -/
 def checkHash (inName : String) (data : ByteArray) (m : JsonLog.Meta) : R Unit := do
@@ -256,9 +322,11 @@ def prepare {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (step
     tr := tr'
     x := upd x { s with tid := memo }
   else
-    let fi ← load { noClosure := true } inName f.inSteps
+    let fi ← load { noClosure := true, arrays := f.inLayers.contains "arrays", ptr := f.inLayers.contains "ptr-erasure" }
+      inName f.inSteps
     tr := (addTrees tr fi (f.inSteps.map (·.id))).1
-  let fo ← load { noClosure := true } outName f.outSteps
+  let fo ← load { noClosure := true, arrays := f.outLayers.contains "arrays", ptr := f.outLayers.contains "ptr-erasure" }
+    outName f.outSteps
   tr := (addTrees tr fo (f.outSteps.map (·.id))).1
   return upd x { st x with trees := some tr, curLine := 0, curName := "", curSrc := "" }
 
@@ -267,6 +335,8 @@ input by reference is checked against the log's header. A log that refers
 to its input needs `--input` (`log.input-hash`). -/
 def setup {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (stepF : σ → Step → R σ)
     (m : JsonLog.Meta) (files : Option (String × ByteArray × String × ByteArray)) : R σ := do
+  if let some r := m.err then throw r
+  let x := upd x { st x with arrays := m.layers.contains "arrays", ptr := m.layers.contains "ptr-erasure" }
   match files with
   | none =>
     if let some i := m.input then
@@ -277,7 +347,7 @@ def setup {σ : Type} (x : σ) (st : σ → St) (upd : σ → St → σ) (stepF 
       throw { kind := "terms.format",
               msg := "--input / --output: not term files (only the terms binding is supported here)" }
     if m.input.isSome then checkHash inName din m
-    let f ← readFiles din dout inName outName
+    let f ← readFiles din dout inName outName m.layers
     prepare x st upd stepF f inName outName m.input.isSome
 
 end ArenaReplay.Terms

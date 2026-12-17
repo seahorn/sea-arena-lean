@@ -198,7 +198,7 @@ its operator. -/
 def acOps : List String := ["and", "or", "xor", "bvadd", "bvmul", "bvand", "bvor", "bvxor"]
 
 def eClassOk (label : String) : Option String :=
-  if ["lin", "slice", "bool", "eval", "subst", "cmp"].contains label then some label
+  if ["lin", "slice", "bool", "eval", "subst", "cmp", "array"].contains label then some label
   else if label.startsWith "ac(" && label.endsWith ")" &&
       acOps.contains ((label.drop 3).dropEnd 1).toString then some "ac"
   else none
@@ -342,6 +342,13 @@ def step (c : CS) (f : Fields) (line : Nat) : R CS := do
     let b ← c.node (← natF f Key.b c "b") "b"
     let c ← c.addFact a b 3
     return { c with n := bump c.n "w", unchecked := bump c.unchecked "w" }
+  | some "ack" =>
+    -- Ackermann reduction: a weak edge a -> b; counted, not checked here
+    -- (the certified checker decides it, docs/Proof.md "Ackermann")
+    let a ← c.node (← natF f Key.a c "a") "a"
+    let b ← c.node (← natF f Key.b c "b") "b"
+    let c ← c.addFact a b 3
+    return { c with n := bump c.n "ack", unchecked := bump c.unchecked "ack" }
   | some "q" =>
     let ins ← intsF f Key.in_ c "in"
     let outs ← intsF f Key.out c "out"
@@ -495,7 +502,7 @@ def run (b : ByteArray) (files : Option Files := none) : R CS := do
   let terms ← match files with
     | none => pure none
     | some fs =>
-      let t ← Terms.readFiles fs.inData fs.outData fs.inName fs.outName
+      let t ← Terms.readFiles fs.inData fs.outData fs.inName fs.outName (JsonLog.readMeta b).layers
       pure (some (fs, t))
   let mut i := 0
   let mut line := 1
@@ -508,11 +515,14 @@ def run (b : ByteArray) (files : Option Files := none) : R CS := do
         | .ok none => throw (JsonLog.fmt line "not a JSON object")
         | .error m => throw (JsonLog.fmt line s!"not JSON: {m}")
       if !header then
-        match JsonLog.strOf? f Key.t, f[Key.version]! with
-        | some "arena-elab", some (.int 1) => header := true
-        | _, _ => throw (JsonLog.fmt line "no header {\"t\":\"arena-elab\",\"version\":1}")
+        if JsonLog.strOf? f Key.t != some "arena-elab" then
+          throw (JsonLog.fmt line "no header {\"t\":\"arena-elab\",\"version\":<n>}")
+        let (version, layers) ← JsonLog.headerLayers f line "{\"t\":\"arena-elab\",\"version\":<n>}"
+        header := true
         if !JsonLog.headerRefOk f then throw (JsonLog.fmt line "input and input-hash are a pair of strings")
-        let m : JsonLog.Meta := { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash }
+        let m : JsonLog.Meta := { input := JsonLog.strOf? f Key.input, inputHash := JsonLog.strOf? f Key.inputHash,
+                                  version, layers }
+        c := { c with st := { c.st with arrays := layers.contains "arrays", ptr := layers.contains "ptr-erasure" } }
         c ← loadInput { c with byRef := m.input.isSome } m terms
       else
         c ← step c f line

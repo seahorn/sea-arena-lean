@@ -9,7 +9,7 @@ of a class that P does not call verified (the counter `unchecked` is empty),
 claim holds under the soundness of the verified classes alone
 (`check_sound_checked`).
 -/
-import ArenaReplay.V.Drop
+import ArenaReplay.V.Ack
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std
@@ -83,6 +83,10 @@ theorem step_restrict_or {P : Procs} {c c' : CS} {ls : Nat × EStep} (h : step P
         · right; simp [hv, bump_isEmpty]
       case cmp =>
         by_cases hv : P.verified .cmp = true
+        · left; simp_all [Procs.restrict]
+        · right; simp [hv, bump_isEmpty]
+      case array =>
+        by_cases hv : P.verified .array = true
         · left; simp_all [Procs.restrict]
         · right; simp [hv, bump_isEmpty]
     · simp at h
@@ -169,7 +173,7 @@ theorem check_restrict (P : Procs) (F : Terms.Files) (byRef : Bool) (log : Array
   cases hFO : loadSteps ∅ F.outSteps.toList <;> simp only [hFO] at h ⊢
   · simp at h
   next FI FO =>
-  cases hs : steps P { store := if byRef = true then FI else ∅ } log.toList <;>
+  cases hs : steps P { store := if byRef = true then FI else ∅, ptr := F.ptr } log.toList <;>
     simp only [hs] at h
   · split at h <;> (try simp at h) <;> split at h <;> simp at h
   next c =>
@@ -185,13 +189,13 @@ theorem check_sound_checked (P : Procs) (hP : P.restrict.Sound) (F : Terms.Files
     (h : check P F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo tin tout r.hidden :=
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut :=
   check_sound P.restrict hP F byRef log r (check_restrict P F byRef log r h he) tin tout hin hout
 
 /-- `Procs.unverified` calls no class verified: its restriction rejects
 every class step. -/
 theorem Procs.unverified_restrict_sound : Procs.unverified.restrict.Sound := by
-  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨fun _ => ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     intro x <;> simp [Procs.restrict, Procs.unverified]
 
 end ArenaReplay.V
