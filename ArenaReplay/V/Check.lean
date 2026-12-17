@@ -796,11 +796,10 @@ structure Procs where
   /-- eval-labelled steps the built-in evaluator (`ev`) rejects (M5: the
   fallback; none by default) -/
   eval : ClassIn → Bool := fun _ => false
-  /-- the class array (the layer arrays; none by default) -/
-  array : ClassIn → Bool := fun _ => false
-  /-- which array steps `array` decides without the fallback: drives the
-  counter `paths` only (no theorem reads it) -/
-  arrayFast : ClassIn → Bool := fun _ => false
+  /-- the class array (the layer arrays): `some fast` accepts the step
+(`fast`: by the class procedure, else by the fallback; the counter `paths`
+only), none rejects it (none by default) -/
+  array : ClassIn → Option Bool := fun _ => none
   verified : EClass → Bool := fun _ => false
   verifiedF : Bool := false
   /-- the fallback backs the class procedures (the rejection message
@@ -829,7 +828,7 @@ def Procs.restrict (P : Procs) : Procs :=
     linF := fun x => P.verifiedF && P.linF x, eval := fun x => P.verified .eval && P.eval x,
     subst := fun x => P.verified .subst && P.subst x,
     cmp := fun x => P.verified .cmp && P.cmp x,
-    array := fun x => P.verified .array && P.array x, arrayFast := P.arrayFast,
+    array := fun x => if P.verified .array then P.array x else Option.none,
     verified := P.verified, verifiedF := P.verifiedF,
     withFallback := P.withFallback, decide := P.decide }
 
@@ -996,11 +995,14 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
                                                          else bump c.stats.unchecked "eval" } }
             else .error (if P.withFallback then { r with msg := r.msg ++ "; the fallback rejects the step" } else r)
         | _ =>
+          let arr : Option Bool := match cls with
+            | .array => P.array inp
+            | _ => none
           let ok := match cls with
             | .ac o => P.ac o inp | .lin => P.lin inp | .slice => P.slice inp | .bool => P.bool inp
             | .subst => P.subst inp
             | .cmp => P.cmp inp
-            | .array => P.array inp
+            | .array => arr.isSome
             | .eval => false
           if !ok then .error (rej line "e.class" s!"e {c.facts.size}: class {cls.name}{fbRej P}the step")
           else .ok { c.addFact (.eq a b) with
@@ -1009,7 +1011,7 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
                                                           else bump c.stats.unchecked cls.name,
                                              paths := match cls with
                                                | .array => bump c.stats.paths
-                                                   (if P.arrayFast inp then "array.fast" else "array.fallback")
+                                                   (if arr == some true then "array.fast" else "array.fallback")
                                                | _ => c.stats.paths } }
     | .error r, _ => .error r
     | _, .error r => .error r

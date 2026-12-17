@@ -133,7 +133,7 @@ nofb-el-ptr-malformed-terms: - | d.sort 9
 nofb-el-terms-ptr-nolayer: - | terms.layer -
 nofb-ext-eq-comm: - | e.class 9
 nofb-ext-eq-self: - | e.class 11
-nofb-ext-squash3: - | e.class 15
+nofb-ext-squash3: - | unbound
 nofb-hit: - | checked
 nofb-hit-lin: - | checked
 nofb-hit-ptrlayer: - | checked
@@ -163,7 +163,7 @@ nofb-skip: - | checked
 nofb-skip-chain: - | checked
 nofb-skip-wrongval: - | e.class 10
 nofb-squash: - | checked
-nofb-squash-overwritten: - | e.class 13
+nofb-squash-overwritten: - | checked
 nofb-squash-reorder: - | e.class 19
 nofb-store-const: - | e.class 9
 nofb-store-ite: - | checked

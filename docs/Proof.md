@@ -1100,10 +1100,13 @@ read by their definitions).
   as read and as its own node: when its class has a constant, the view
   reads c as that constant (`look2`, `lookSelf`).
 - a = store(N, j, w), b = store(C, j', w') with j' and w' the same as j
-  and w (`sqWalk`, `wow.collapse`, `wow.squash`): N's stores at indices
-  decided distinct from j are C's, in order, with the same indices and
-  values, down to a store of N at an index decided equal to j, whose
-  array is the rest of C.
+  and w (`sqWalk`, `wow.collapse`, `wow.squash`): N's stores above a
+  store of N at an index decided equal to j are C's, in order, with the
+  same indices and values, and the array below that store is the rest of
+  C. The arena writes the rule only when the stores above have indices
+  decided distinct from j (`_check_store`); the procedure does not ask for
+  it, since a and b agree at every index but j whatever those indices are,
+  and at j both are w.
 
 Soundness is by the semantics alone: `look_ok` gives each node's term as
 the operator over terms equal to its arguments'; `tval_sel`,
@@ -1122,7 +1125,8 @@ the array axioms with the index pairs as atoms: complete for more shapes
 but a larger proof, for shapes the arena does not write. The rules the
 procedure leaves out (`wow.self`, `wow.const-same`, `arr.const-eq`, an
 ite of arrays with equal arms or a constant condition, array
-extensionality) go to the fallback; `sea-arena-vcheck` prints
+extensionality, reads past a store whose index the linear forms do not
+decide) go to the fallback; `sea-arena-vcheck` prints
 `paths: array.fast=N array.fallback=M`, the path each array step took.
 
 ### Pointer operators (`V/BVEnc.lean`, `ptrBv_eq`, `ptrBool_ok`)
@@ -1529,11 +1533,6 @@ default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
 fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> subst=<n> cmp=<n> eval=<n> array=<n> fact=<n>
 ```
 
-and, for a log with array steps (not with `--unbound`), a line `paths:
-array.fast=<n> array.fallback=<n>`: the array steps the class procedure
-decided and those that went to the fallback (`Stats.paths`, counted with
-`Procs.arrayFast`, which no theorem reads).
-
 the SAT solver's calls, the refuted ones, the ones stopped by the
 conflict limit, the most conflicts of one call, its wall time, and the
 calls per class of the step (`fact`: f steps). On the corpus every count
@@ -1542,6 +1541,12 @@ its class. A rejection after a call stopped at the limit is `error:
 [e.limit] ...` with the line `fallback: conflict limit reached (N
 conflicts): the step is not shown false`. `ARENA_FB_TRACE=1` prints each
 call's class, CNF size, exit code, conflicts and time on stderr.
+
+For a log with array steps (not with `--unbound`), the report has a line
+`paths: array.fast=<n> array.fallback=<n>`: the array steps the class
+procedure decided and those that went to the fallback (`Stats.paths`;
+`Procs.array` answers which path accepted a step, and no theorem reads
+the path).
 
 `sea-arena-vcheck --arena ARENA_LOG --input IN.terms --output OUT.terms`
 (with the measurement flags above, not `--survey`) is the direct path

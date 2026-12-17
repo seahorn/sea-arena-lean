@@ -1190,13 +1190,14 @@ theorem vcheckWith_complete (sat : String → SatOracle) (hO : ∀ k, OracleComp
       (∀ o, (Procs.vcheckWith sat cfg).ac o x = true) ∧ (Procs.vcheckWith sat cfg).lin x = true ∧
       (Procs.vcheckWith sat cfg).slice x = true ∧ (Procs.vcheckWith sat cfg).bool x = true ∧
       (Procs.vcheckWith sat cfg).eval x = true ∧ (Procs.vcheckWith sat cfg).subst x = true ∧
-      (Procs.vcheckWith sat cfg).cmp x = true ∧ (Procs.vcheckWith sat cfg).array x = true) ∧
+      (Procs.vcheckWith sat cfg).cmp x = true ∧ ((Procs.vcheckWith sat cfg).array x).isSome = true) ∧
     (∀ x : FactIn, StoreOk x.store → ArrayFree x.store → FactsOk x.store x.facts → ViewOk x.store x.view →
       (x.args.size, x.ints.size) = atomShape x.k → bvOneWidth x.store x.args.toList = true →
       AtomHolds x.store x.k x.args x.ints → (Procs.vcheckWith sat cfg).linF x = true) := by
   refine ⟨fun x hS hAF hF hV heq => ?_, fun x hS hAF hF hV hsh hw hh => ?_⟩
   · have h := fun k => fallback_complete (sat k) (hO k) x hS hAF hF hV heq
     simp [Procs.vcheckWith, hfb, h]
+    split <;> rfl
   · have h := fallbackF_complete (sat "fact") (hO _) x hS hAF hF hV hsh hw hh
     simp [Procs.vcheckWith, hfb, h]
 

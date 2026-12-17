@@ -833,7 +833,7 @@ def DecideSound (dec : Store → Nat → Nat → Option Bool) : Prop :=
 /-- The hypothesis of the theorem: every class procedure is sound. -/
 def Procs.Sound (P : Procs) : Prop :=
   (∀ o, ClassSound (P.ac o)) ∧ ClassSound P.lin ∧ ClassSound P.slice ∧ ClassSound P.bool ∧
-    FactSound P.linF ∧ ClassSound P.eval ∧ ClassSound P.subst ∧ ClassSound P.cmp ∧ ClassSound P.array ∧
+    FactSound P.linF ∧ ClassSound P.eval ∧ ClassSound P.subst ∧ ClassSound P.cmp ∧ ClassSound (fun x => (P.array x).isSome) ∧
     DecideSound P.decide
 
 /-- The checker without unverified classes needs no hypothesis. -/
@@ -1128,7 +1128,7 @@ theorem step_ok {P : Procs} (hP : P.Sound) (hD : DropSound) (hA : AckSound P.dec
         · simp at h
         next hok =>
         simp only [Except.ok.injEq] at h; subst h
-        exact ⟨hc.addFact (f := .eq a b) (hP.2.2.2.2.2.2.2.2.1 ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok hh hsides (by simpa using hok)) _,
+        exact ⟨hc.addFact (f := .eq a b) (hP.2.2.2.2.2.2.2.2.1 ⟨c.store, c.facts, V, a, b, rule, hints.map Int.toNat, adv⟩ hc.store hc.facts hVok hh hsides (by simpa [Option.isSome_iff_ne_none] using hok)) _,
           Sub.refl _⟩
     · simp at h
     · simp at h

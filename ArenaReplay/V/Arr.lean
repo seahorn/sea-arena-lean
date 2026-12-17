@@ -14,9 +14,10 @@ the step's view. The SAT fallback stays behind it (`Procs.vcheckWith`).
   any k (`row.store`), at a const-array(v) the value v, at an ite(c, X, Y)
   of arrays ite(c, select(X, j), select(Y, j)) (`row.ite`).
 - a = store(N, j, w), b = store(C, j, w): N's stores down to one at an
-  index decided equal to j, each one above it at an index decided
-  distinct, and C the same stores in the same order over the array below
-  the one at j (`wow.collapse`, `wow.squash`; `sqWalk`).
+  index decided equal to j, and C the stores above it (same indices and
+  values, in the same order) over the array below it (`wow.collapse`,
+  `wow.squash`; `sqWalk`). The stores above need no decision against j:
+  the arena decides them distinct, the proof does not use it.
 
 The index decision (`idxDec`): one node as read, else linear forms
 through the view (`linDecideV`, the decision of ack steps). Soundness
@@ -108,9 +109,12 @@ def rowWalk (S : Store) (V : View) (b j : Nat) : Nat → Nat → Bool
     | some (.ite, _, [c, x, y]) => selIte S V b c x y j
     | _ => false
 
-/-- m and c agree at every index but j: m's stores at indices decided
-distinct from j are c's (same index and value, in order), down to a store
-of m at an index decided equal to j, whose array is c's rest. -/
+/-- m and c agree at every index but j: m's stores above a store at an
+index decided equal to j are c's (same index and value, in order), and
+that store's array is c's rest. A store matched with c's store of the same
+index and value needs no decision of its index against j (the arena
+writes the rule only when it is decided distinct; agreeing at every index
+but j holds either way). -/
 def sqWalk (S : Store) (V : View) (j : Nat) : Nat → Nat → Nat → Bool
   | 0, _, _ => false
   | f + 1, m, c =>
@@ -118,11 +122,10 @@ def sqWalk (S : Store) (V : View) (j : Nat) : Nat → Nat → Nat → Bool
     | some (.store, _, [mm, k, u]) =>
       match idxDec S V k j with
       | some true => sameV V c mm
-      | some false =>
+      | _ =>
         match look S V c with
         | some (.store, _, [c', k', u']) => sameV V k' k && sameV V u' u && sqWalk S V j f mm c'
         | _ => false
-      | none => false
     | _ => false
 
 /-- The class array: a = b by a read-over-write rule (a a select) or a
@@ -535,7 +538,7 @@ theorem sqWalk_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {j :
         have hcm := sameV_ok hV hc hu1 h
         intro I x hx
         rw [hmv I, if_neg (by rw [(hkj I).mp ((hk I).mpr rfl)]; exact hx), hcm I]
-      next hfalse =>
+      next =>
         split at h
         next s' c' k' u' hl' =>
           obtain ⟨v1, v2, v3, hv1, hv2, hv3, hs1', -, -, hcv⟩ := store_at hS hV hc hsc hl'
@@ -550,7 +553,6 @@ theorem sqWalk_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {j :
           · rfl
           · exact hw I x hx
         · simp at h
-      · simp at h
     · simp at h
 
 theorem arrProc_sound : ClassSound arrProc := by

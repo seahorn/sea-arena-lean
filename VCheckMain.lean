@@ -145,7 +145,8 @@ def surveyProcs : V.Procs :=
     bool := fun x => tr "bool" (V.boolProc x) x.a x.b x.rule
     subst := fun x => tr "subst" (V.substProc x) x.a x.b x.rule
     cmp := fun x => tr "cmp" (V.cmpProc x) x.a x.b x.rule
-    array := fun x => tr "array" (V.arrProc x) x.a x.b x.rule
+    array := fun x => if V.arrProc x then some true else if tr "array" false x.a x.b x.rule then some false else none
+    decide := V.linDecide
     linF := fun x => tr "fact.lin" (V.linFProc x) (x.args[0]?.getD 0) (x.args[1]?.getD 0) x.rule }
 
 /-- The class name of `--fast-off` (ac for every ac(op)). -/

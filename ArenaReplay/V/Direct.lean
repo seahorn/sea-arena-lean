@@ -318,7 +318,7 @@ def DS.classE (P : Procs) (c : DS) (s : Step) (hs : Array Int) (memo0 : Memo) : 
       | _ =>
         let ok := match cls with
           | .ac o => P.ac o inp | .lin => P.lin inp | .slice => P.slice inp | .bool => P.bool inp
-          | .subst => P.subst inp | .cmp => P.cmp inp | .array => P.array inp | .eval => false
+          | .subst => P.subst inp | .cmp => P.cmp inp | .array => (P.array inp).isSome | .eval => false
         if !ok then .error (frej line (classKind P) s!"e {s.id}: class {cls.name}{fbRej P}the step")
         else .ok (memo0, cls.name, !P.verified cls)
 
