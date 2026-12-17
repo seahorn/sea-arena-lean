@@ -38,6 +38,7 @@ import ArenaReplay.V.Subst
 import ArenaReplay.V.Cmp
 import ArenaReplay.V.BVEnc
 import ArenaReplay.V.Fallback
+import ArenaReplay.V.Arr
 import ArenaReplay.V.Solve
 import ArenaReplay.V.Complete
 import ArenaReplay.V.Direct

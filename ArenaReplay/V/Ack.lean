@@ -16,10 +16,11 @@ set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std
 
-/-- The index decision of ack steps by linear forms. -/
-def linDecide (S : Store) (x y : Nat) : Option Bool :=
+/-- The index decision by linear forms, reading through view V (the
+class array reads its indices through the step's view). -/
+def linDecideV (S : Store) (V : View) (x y : Nat) : Option Bool :=
   if !((S.term? x).isSome && (S.term? y).isSome) then none else
-  match fdiff S {} x y with
+  match fdiff S V x y with
   | some ⟨w, d⟩ =>
     if d.isZero then some true
     else if d.const.toNat % 2 ^ (zMinT w (fun m _ => (0, m)) d.terms {}).1 != 0 then some false
@@ -35,16 +36,19 @@ theorem bv_val_eq {I : Interp} {t u : Term} {w : Nat} (ht : t.srt = .bv w) (hu :
     simp only [Arg.bv] at h
     rw [h]
 
-theorem linDecide_sound : DecideSound linDecide := by
-  intro S x y b hS h
-  unfold linDecide at h
+/-- Some true only for nodes of one value under every interpretation,
+some false only for nodes of two values under every one. -/
+theorem linDecideV_sound {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {x y : Nat} {b : Bool}
+    (h : linDecideV S V x y = some b) :
+    ∃ tx ty, S.term? x = some tx ∧ S.term? y = some ty ∧ tx.srt = ty.srt ∧ ∀ I, (val I tx = val I ty ↔ b = true) := by
+  unfold linDecideV at h
   by_cases hxy : ((S.term? x).isSome && (S.term? y).isSome) = true
   · simp only [hxy, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
     simp only [Bool.and_eq_true] at hxy
     obtain ⟨hx, hy⟩ := hxy
     split at h
     · next w d hd =>
-      obtain ⟨tx, ty, htx, hty, hsx, hsy, hv⟩ := fdiff_ok hS (ViewOk.empty _) hd hx hy
+      obtain ⟨tx, ty, htx, hty, hsx, hsy, hv⟩ := fdiff_ok hS hV hd hx hy
       refine ⟨tx, ty, htx, hty, by rw [hsx, hsy], fun I => ?_⟩
       rw [bv_val_eq hsx hsy]
       split at h
@@ -71,6 +75,12 @@ theorem linDecide_sound : DecideSound linDecide := by
     · simp at h
   · simp only [Bool.not_eq_true] at hxy
     simp [hxy] at h
+
+/-- The index decision of ack steps by linear forms (no view). -/
+def linDecide (S : Store) (x y : Nat) : Option Bool := linDecideV S {} x y
+
+theorem linDecide_sound : DecideSound linDecide :=
+  fun _ _ _ _ hS h => linDecideV_sound hS (ViewOk.empty _) h
 
 /-! ## The walk: the pairs it relates -/
 

@@ -26,7 +26,8 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
 | `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
 | `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound` |
-| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide`, `linDecide_sound`; the theorem `check_sound` |
+| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide` (`linDecideV` through a view), `linDecide_sound`, `linDecideV_sound`; the theorem `check_sound` |
+| `V/Arr.lean` | the class array (read over write, write over write), `arrProc_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
@@ -112,7 +113,8 @@ as unchecked now.
 
 `#print axioms` of `check_sound`, `check_sound_none`,
 `check_sound_checked`, `SmtLib.bvOp_div`, `ac_sound`, `slice_sound`,
-`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `cmp_sound`, `crun_final`,
+`lin_sound`, `linF_sound`, `bool_sound`, `subst_sound`, `cmp_sound`, `arrProc_sound`,
+`linDecideV_sound`, `crun_final`,
 `cexplore_covers`, `cAtom_ok`, `eqh_ok`, `hyp_ok`,
 `pushTop_ok` (ite-push), `explore_ok` (the decision tree),
 `Procs.vcheck_restrict_sound`, `check_sound_vcheck`, `Procs.vcheck_sound`,
@@ -1033,8 +1035,9 @@ not refute goes to the third.
 The layer `arrays` (docs/Format.md, "Versions and layers") extends the
 trusted semantics: `Srt.array i e` denotes `BitVec i → BitVec e`,
 `select`, `store` and `const-array` their SMT-LIB functions
-(`Sem/Denote.lean`, `arrOp`). The class `array` has no procedure of its
-own: its steps go to the fallback. An array has no variable in the
+(`Sem/Denote.lean`, `arrOp`). The class `array` has its own procedure
+(below, "The class array"); a step it rejects goes to the fallback. An
+array has no variable in the
 formula; a select is a free bit-vector variable; the operators of arrays
 have no constraint of their own (`gather` visits their arguments and
 records them). `rowC` adds read-over-write instances between the nodes
@@ -1073,6 +1076,54 @@ directions; it reads the equality at one index, so an equation between
 two array equalities ((= m n) and (= n m)) is not decided
 (`tests/arrays/ext-eq-comm`, a gap). Completeness is stated for stores
 without arrays (`ArrayFree`), where no group arises.
+
+### The class array (`V/Arr.lean`, `arrProc_sound`)
+
+`arrProc` decides the array steps sea-mlir's arena writes (the rules of
+`FlatArrayRules.hh`, as `arena_arrays.py` `check_array` checks them) on
+the nodes read through the step's view (`look`: a node's operator, sort
+and arguments, each argument read). Two nodes are the same when they are
+one node or read as one (`sameV`). An index pair k, j is decided
+(`idxDec`): equal when the same; otherwise by linear forms through the
+view (`linDecideV`, the decision of the ack step with the view: equal
+when k - j is 0, distinct when the constant of k - j has a one below the
+least trailing-zero count of its coefficients; pointer index operators
+read by their definitions).
+
+- a = select(M, j) (`rowWalk`): M is walked down through stores whose
+  index is decided distinct from j. At each array m of the walk, b may be
+  select(m, j) (`row.store-skip`); at a store(M', k, v): v when k = j is
+  decided (`row.store-hit`), or ite(c, v, select(M', j)) for any k, c the
+  equation k = j (`=` or `ptr-eq`, either order; `row.store`); at a
+  const-array(v): v; at an ite(c, X, Y) of arrays: ite(c, select(X, j),
+  select(Y, j)) (`row.ite`). The condition c of `row.store` is compared
+  as read and as its own node: when its class has a constant, the view
+  reads c as that constant (`look2`, `lookSelf`).
+- a = store(N, j, w), b = store(C, j', w') with j' and w' the same as j
+  and w (`sqWalk`, `wow.collapse`, `wow.squash`): N's stores at indices
+  decided distinct from j are C's, in order, with the same indices and
+  values, down to a store of N at an index decided equal to j, whose
+  array is the rest of C.
+
+Soundness is by the semantics alone: `look_ok` gives each node's term as
+the operator over terms equal to its arguments'; `tval_sel`,
+`tval_store`, `tval_const`, `tval_ite`, `tval_eq`, `tval_ptrEq` give the
+values of well-sorted terms of these operators. The walk keeps "b's value
+is m's at j" (`rowWalk_ok`); `sqWalk_ok` gives "N and C agree at every
+index but j". Arrays are functions, so two arrays equal at every index
+are equal (`arr_val_eq`, funext): no fresh index, no SAT call.
+
+Design: the procedure follows the arena's rules, not the general array
+theory. The alternatives were (a) a smaller fallback formula for array
+steps (the cone of the indices only, with the read-over-write instances
+as premises): each step would still cost a bit-blast, a CNF and an LRAT
+check of the index arithmetic, and (b) a congruence-closure decision of
+the array axioms with the index pairs as atoms: complete for more shapes
+but a larger proof, for shapes the arena does not write. The rules the
+procedure leaves out (`wow.self`, `wow.const-same`, `arr.const-eq`, an
+ite of arrays with equal arms or a constant condition, array
+extensionality) go to the fallback; `sea-arena-vcheck` prints
+`paths: array.fast=N array.fallback=M`, the path each array step took.
 
 ### Pointer operators (`V/BVEnc.lean`, `ptrBv_eq`, `ptrBool_ok`)
 
@@ -1468,7 +1519,7 @@ step of their class, a step one rejects is reported on stderr
 counted as unchecked (verdict `partial` for a log with a class step).
 Measurement flags (every configuration is sound, `Procs.vcheckWith_sound`):
 `--no-fallback` (the class procedures alone), `--fast-off CLASS` (ac,
-lin, slice, bool, subst, cmp, fact.lin, or all: that class's procedure off,
+lin, slice, bool, subst, cmp, array, fact.lin, or all: that class's procedure off,
 its steps go to the fallback), `--bool-depth D` (bool's tree to depth D;
 6 by default), `--sat-conflicts N` (the conflict limit of a SAT call,
 default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
@@ -1477,6 +1528,11 @@ default 100,000; 0 or `unlimited`: none; "The conflict limit"). The report
 ```
 fallback: sat-calls=<n> unsat=<n> limit-hit=<n> max-conflicts=<n> time=<s> by-class: ac=<n> lin=<n> slice=<n> bool=<n> subst=<n> cmp=<n> eval=<n> array=<n> fact=<n>
 ```
+
+and, for a log with array steps (not with `--unbound`), a line `paths:
+array.fast=<n> array.fallback=<n>`: the array steps the class procedure
+decided and those that went to the fallback (`Stats.paths`, counted with
+`Procs.arrayFast`, which no theorem reads).
 
 the SAT solver's calls, the refuted ones, the ones stopped by the
 conflict limit, the most conflicts of one call, its wall time, and the

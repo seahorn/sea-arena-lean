@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Class `array` has a decision procedure of its own (`V/Arr.lean`,
+  `arrProc`, `arrProc_sound`): read over write (`row.store-hit`,
+  `row.store-skip`, `row.store`, `row.ite`, a read of a const-array) and
+  write over write (`wow.collapse`, `wow.squash`) on the nodes read
+  through the view, the indices decided by linear forms (`linDecideV`).
+  A step it rejects goes to the fallback, as before. `sea-arena-vcheck`
+  prints `paths: array.fast=N array.fallback=M`; `--fast-off array` and
+  `--survey` cover the class.
 - Layers `arrays` and `ptr-erasure` in arena logs (header `layers`).
   Arrays are part of the trusted semantics (`select`, `store`,
   `const-array`, `=` on arrays). Pointer operations are defined as their

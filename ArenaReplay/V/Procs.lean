@@ -3,7 +3,7 @@
 
 /-
 The class procedures `sea-arena-vcheck` runs (docs/Proof.md, "The
-verified classes"): ac(op), slice, lin, lin of f steps, bool, subst and cmp, all
+verified classes"): ac(op), slice, lin, lin of f steps, bool, subst, cmp and array, all
 verified, so no step is counted as unchecked; it is sound without
 hypothesis. M5: each of them backed by the fallback (`Procs.vcheckWith`,
 docs/Proof.md, "The fallback").
@@ -15,6 +15,7 @@ import ArenaReplay.V.Subst
 import ArenaReplay.V.Cmp
 import ArenaReplay.V.Checked
 import ArenaReplay.V.Fallback
+import ArenaReplay.V.Arr
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem
@@ -22,7 +23,7 @@ open Sem
 /-- The verified class procedures (without the fallback: `Procs.vcheckWith`). -/
 def Procs.vcheck : Procs :=
   { ac := acProc, lin := linProc, slice := sliceProc, bool := boolProc,
-    linF := linFProc, subst := substProc, cmp := cmpProc,
+    linF := linFProc, subst := substProc, cmp := cmpProc, array := arrProc, arrayFast := arrProc,
     verified := fun | .ac _ => true | .lin => true | .slice => true | .bool => true | .eval => true
                     | .subst => true | .cmp => true | .array => true,
     verifiedF := true, decide := linDecide }
@@ -53,8 +54,9 @@ theorem Procs.vcheck_restrict_sound : Procs.vcheck.restrict.Sound := by
   · intro x hS hF hV hh hab h
     simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
     exact cmp_sound x hS hF hV hh hab h
-  · intro x _ _ _ _ _ h
-    simp [Procs.restrict, Procs.vcheck] at h
+  · intro x hS hF hV hh hab h
+    simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
+    exact arrProc_sound x hS hF hV hh hab h
   · exact linDecide_sound
 
 /-- The verdict `checked` of `sea-arena-vcheck`: no hypothesis. -/
@@ -68,7 +70,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
 /-- Every class procedure of `Procs.vcheck` is sound. -/
 theorem Procs.vcheck_sound : Procs.vcheck.Sound :=
   ⟨fun o => ac_sound o, lin_sound, slice_sound, bool_sound, linF_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h,
-    subst_sound, cmp_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h, linDecide_sound⟩
+    subst_sound, cmp_sound, arrProc_sound, linDecide_sound⟩
 
 /-- Every log `sea-arena-vcheck` accepts: no hypothesis, whatever the
 counter `unchecked` (which `Procs.vcheck` leaves empty: every class is
@@ -110,7 +112,8 @@ def Procs.vcheckWith (sat : String → SatOracle) (cfg : FbCfg := {}) : Procs :=
     eval := fb "eval",
     subst := fun x => (cfg.fast .subst && substProc x) || fb "subst" x,
     cmp := fun x => (cfg.fast .cmp && cmpProc x) || fb "cmp" x,
-    array := fb "array",
+    array := fun x => (cfg.fast .array && arrProc x) || fb "array" x,
+    arrayFast := fun x => cfg.fast .array && arrProc x,
     verified := Procs.vcheck.verified,
     verifiedF := true,
     withFallback := cfg.fallback,
@@ -139,9 +142,7 @@ theorem Procs.vcheckWith_sound (sat : String → SatOracle) (cfg : FbCfg) : (Pro
   · intro x hS hF hV hh hab h
     simp only [Procs.vcheckWith, Bool.and_eq_true] at h
     exact fallback_sound _ x hS hF hV hh hab h.2
-  · intro x hS hF hV hh hab h
-    simp only [Procs.vcheckWith, Bool.and_eq_true] at h
-    exact fallback_sound _ x hS hF hV hh hab h.2
+  · exact arrProc_sound.or_fallback _ _ _
 
 /-- Every log `sea-arena-vcheck` accepts (the class procedures and the
 fallback, any SAT oracle): no hypothesis. -/

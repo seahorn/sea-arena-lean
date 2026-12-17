@@ -796,8 +796,11 @@ structure Procs where
   /-- eval-labelled steps the built-in evaluator (`ev`) rejects (M5: the
   fallback; none by default) -/
   eval : ClassIn → Bool := fun _ => false
-  /-- the class array (the layer arrays; M5: the fallback; none by default) -/
+  /-- the class array (the layer arrays; none by default) -/
   array : ClassIn → Bool := fun _ => false
+  /-- which array steps `array` decides without the fallback: drives the
+  counter `paths` only (no theorem reads it) -/
+  arrayFast : ClassIn → Bool := fun _ => false
   verified : EClass → Bool := fun _ => false
   verifiedF : Bool := false
   /-- the fallback backs the class procedures (the rejection message
@@ -826,7 +829,7 @@ def Procs.restrict (P : Procs) : Procs :=
     linF := fun x => P.verifiedF && P.linF x, eval := fun x => P.verified .eval && P.eval x,
     subst := fun x => P.verified .subst && P.subst x,
     cmp := fun x => P.verified .cmp && P.cmp x,
-    array := fun x => P.verified .array && P.array x,
+    array := fun x => P.verified .array && P.array x, arrayFast := P.arrayFast,
     verified := P.verified, verifiedF := P.verifiedF,
     withFallback := P.withFallback, decide := P.decide }
 
@@ -866,6 +869,9 @@ structure Stats where
   n : HashMap String Nat := {}
   byClass : HashMap String Nat := {}
   unchecked : HashMap String Nat := {}
+  /-- the path of each array step: `array.fast` (the class procedure),
+  `array.fallback` -/
+  paths : HashMap String Nat := {}
   deriving Inhabited
 
 def bump (m : HashMap String Nat) (k : String) (by_ : Nat := 1) : HashMap String Nat :=
@@ -1000,7 +1006,11 @@ def step (P : Procs) (c : CS) (ls : Nat × EStep) : R CS :=
           else .ok { c.addFact (.eq a b) with
                      stats := { c.stats with n := bump c.stats.n "e", byClass := bump c.stats.byClass cls.name,
                                              unchecked := if P.verified cls then c.stats.unchecked
-                                                          else bump c.stats.unchecked cls.name } }
+                                                          else bump c.stats.unchecked cls.name,
+                                             paths := match cls with
+                                               | .array => bump c.stats.paths
+                                                   (if P.arrayFast inp then "array.fast" else "array.fallback")
+                                               | _ => c.stats.paths } }
     | .error r, _ => .error r
     | _, .error r => .error r
   | .f k args ints rule hints view =>

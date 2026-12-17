@@ -145,6 +145,7 @@ def surveyProcs : V.Procs :=
     bool := fun x => tr "bool" (V.boolProc x) x.a x.b x.rule
     subst := fun x => tr "subst" (V.substProc x) x.a x.b x.rule
     cmp := fun x => tr "cmp" (V.cmpProc x) x.a x.b x.rule
+    array := fun x => tr "array" (V.arrProc x) x.a x.b x.rule
     linF := fun x => tr "fact.lin" (V.linFProc x) (x.args[0]?.getD 0) (x.args[1]?.getD 0) x.rule }
 
 /-- The class name of `--fast-off` (ac for every ac(op)). -/
@@ -252,7 +253,7 @@ def mainArena (cfg : V.FbCfg) (cycle : Bool) (i o path : String) : IO UInt32 := 
 
 def main (argv : List String) : IO UInt32 := do
   if argv == ["--version"] then IO.print (ArenaReplay.versionText "sea-arena-vcheck"); return 0
-  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)\n       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)\n"
+  let usage := s!"usage: sea-arena-vcheck [--survey] --input IN.terms --output OUT.terms ELAB_LOG\n       sea-arena-vcheck [--survey] --unbound ELAB_LOG   (the steps alone: no claim; verdict unbound, exit 3)\n       sea-arena-vcheck [flags] --arena ARENA_LOG --input IN.terms --output OUT.terms   (the direct path: the arena log itself)\n       --cycle-check (with --arena): reject an e step whose b reaches a through the current structure (e.cycle; a format rule the proof does not use)\n       sea-arena-vcheck --version\n       --no-fallback: the class procedures alone; --fast-off CLASS|all: the fallback alone for CLASS (ac, lin, slice, bool, subst, cmp, array, fact.lin); --bool-depth D: bool's tree to depth D (default 6); --sat-conflicts N: the fallback's SAT calls stop after N conflicts (default {defaultConflicts}; 0 or unlimited: no limit)\n       --survey: report every step a verified class rejects (stderr) and go on; verdict partial\n       exit code: 0 checked, 4 partial (--survey only), 1 rejected, 2 usage or unreadable file, 3 unbound, 5 outside the fast path (--arena: a step relies on an equality the log does not perform, or with --no-fallback a class step its class rejects; the elaborated path decides the log)\n"
   let (survey, argv) := match argv with
     | "--survey" :: r => (true, r)
     | r => (false, r)
@@ -264,7 +265,7 @@ def main (argv : List String) : IO UInt32 := do
     | "--sat-conflicts" :: "unlimited" :: r => flags cfg none r
     | "--sat-conflicts" :: n :: r => n.toNat?.bind fun n => flags cfg (if n == 0 then none else some n) r
     | "--fast-off" :: c :: r =>
-      if !["ac", "lin", "slice", "bool", "subst", "cmp", "fact.lin", "all"].contains c then none else
+      if !["ac", "lin", "slice", "bool", "subst", "cmp", "array", "fact.lin", "all"].contains c then none else
       let f := cfg.fast
       flags { cfg with fast := fun k => f k && (c != "all" && clsKey k != c),
                        fastF := cfg.fastF && c != "all" && c != "fact.lin" } lim r
@@ -309,6 +310,7 @@ def main (argv : List String) : IO UInt32 := do
       IO.println s!"steps:{kv st.n}"
       IO.println s!"classes:{kv st.byClass}"
       IO.println s!"unchecked:{kv st.unchecked}"
+      if !st.paths.isEmpty then IO.println s!"paths:{kv st.paths}"
       let un := (st.unchecked.toList.map (·.1)).toArray.qsort (· < ·)
       IO.println s!"binding: {res.cs.qs.length} roots; input {i}, output {o}"
       -- `checked` exactly when the hypothesis of `V.check_sound_vcheck`

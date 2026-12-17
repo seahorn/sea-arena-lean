@@ -9,6 +9,8 @@ import ArenaReplay
 #print axioms ArenaReplay.V.check_sound_upTo
 #print axioms ArenaReplay.V.ack_sound
 #print axioms ArenaReplay.V.linDecide_sound
+#print axioms ArenaReplay.V.linDecideV_sound
+#print axioms ArenaReplay.V.arrProc_sound
 #print axioms ArenaReplay.V.SmtLib.bvOp_div
 #print axioms ArenaReplay.V.check_sound_checked
 #print axioms ArenaReplay.V.ac_sound

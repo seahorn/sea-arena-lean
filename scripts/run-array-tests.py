@@ -8,7 +8,10 @@ tests/arrays/expected.txt.
 Per arena log (*.log): sea-arena-elab, then sea-arena-vcheck on the
 elaborated log; the line is `<name>: <elab summary> | <vcheck summary>`.
 Per hand-written elaborated log (*.elab, attacks on the certified checker):
-`<name>: - | <vcheck summary>`. ECHECK logs: `echeck-<name>: <elab
+`<name>: - | <vcheck summary>`. Per elaborated log (of an arena log, or
+hand-written): `nofb-<name>: - | <sea-arena-vcheck --no-fallback
+summary>`, the class procedures alone (which array steps the class array
+decides without the fallback). ECHECK logs: `echeck-<name>: <elab
 summary> | <sea-arena-echeck --unbound summary>`. REPLAY logs:
 `replay-<name>: <sea-arena-replay summary> | unchecked.m0: <kinds>`. A
 summary is the verdict, or the rejection's kind and line. The logs come
@@ -102,6 +105,20 @@ def main():
             continue
         got = "%s | %s" % (es, vs)
         got_all[n] = got
+        if es in ("elaborated", "-"):
+            key = "nofb-" + n
+            src = [el] if f.endswith(".log") else [base + ".elab"]
+            nv = summary(run([os.path.join(a.bin, "sea-arena-vcheck"), "--no-fallback"] + terms(base) + src))
+            ng = "- | %s" % nv
+            got_all[key] = ng
+            nmsgs = []
+            if not a.write and exp.get(key) != ng:
+                nmsgs.append("expected %s" % exp.get(key))
+            if ATTACKS.search(n) and nv == "checked":
+                nmsgs.append("an attack is checked")
+            print("%-4s %-22s %s%s" % ("BAD" if nmsgs else "ok", key, ng,
+                                       "  (" + "; ".join(nmsgs) + ")" if nmsgs else ""))
+            bad += bool(nmsgs)
         msgs = []
         if not a.write and exp.get(n) != got:
             msgs.append("expected %s" % exp.get(n))
