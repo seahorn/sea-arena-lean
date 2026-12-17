@@ -797,8 +797,8 @@ structure Procs where
   fallback; none by default) -/
   eval : ClassIn → Bool := fun _ => false
   /-- the class array (the layer arrays): `some fast` accepts the step
-(`fast`: by the class procedure, else by the fallback; the counter `paths`
-only), none rejects it (none by default) -/
+  (`fast`: by the class procedure, else by the fallback; the counter `paths`
+  only), none rejects it (none by default) -/
   array : ClassIn → Option Bool := fun _ => none
   verified : EClass → Bool := fun _ => false
   verifiedF : Bool := false
