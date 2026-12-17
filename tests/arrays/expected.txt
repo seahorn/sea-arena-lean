@@ -92,6 +92,11 @@ noext: terms.format - | -
 nofb-ack-lin: - | checked
 nofb-ack-ok: - | checked
 nofb-ack-ok-fewer-layers: - | checked
+nofb-ack-ptr: - | checked
+nofb-ack-ptr-diff: - | checked
+nofb-ack-ptr-hex-stride: - | checked
+nofb-ack-ptr-neg-stride: - | checked
+nofb-ack-ptr-offset: - | checked
 nofb-ack-two-roots: - | checked
 nofb-bad-ext-atoms: - | e.class 7
 nofb-bad-ext-const: - | e.class 10
