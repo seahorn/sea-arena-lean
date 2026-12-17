@@ -42,8 +42,10 @@ bad-ptr-eq-order: elaborated | e.class 10
 bad-ptr-eq-shift-bool: elaborated | e.class 18
 bad-ptr-eq-shift-ite: elaborated | e.class 23
 bad-ptr-hexneg: elaborated | e.class 13
+bad-ptr-ite-cond-known: elaborated | e.class 26
 bad-ptr-ite-push-deep: elaborated | e.class 54
 bad-ptr-ite-push-lin: elaborated | e.class 21
+bad-ptr-ite-under-index: elaborated | e.class 20
 bad-ptr-lin-by-bool: elaborated | e.class 18
 bad-ptr-load-resolve: elaborated | e.class 12
 bad-ptr-malformed-app: d.sort 12 | -
@@ -126,8 +128,10 @@ nofb-bad-ptr-eq-order: - | e.class 10
 nofb-bad-ptr-eq-shift-bool: - | e.class 18
 nofb-bad-ptr-eq-shift-ite: - | e.class 23
 nofb-bad-ptr-hexneg: - | e.class 13
+nofb-bad-ptr-ite-cond-known: - | e.class 26
 nofb-bad-ptr-ite-push-deep: - | e.class 54
 nofb-bad-ptr-ite-push-lin: - | e.class 21
+nofb-bad-ptr-ite-under-index: - | e.class 20
 nofb-bad-ptr-lin-by-bool: - | e.class 18
 nofb-bad-ptr-load-resolve: - | e.class 12
 nofb-bad-ptr-nusw: - | e.class 11
@@ -176,8 +180,10 @@ nofb-ptr-eq-shift-ite: - | unbound
 nofb-ptr-hexneg: - | unbound
 nofb-ptr-index-lin: - | unbound
 nofb-ptr-index-negstride: - | unbound
+nofb-ptr-ite-cond-known: - | unbound
 nofb-ptr-ite-push-deep: - | unbound
 nofb-ptr-ite-push-lin: - | unbound
+nofb-ptr-ite-under-index: - | unbound
 nofb-ptr-lin-by-bool: - | unbound
 nofb-ptr-load-resolve: - | unbound
 nofb-ptr-marker: - | unbound
@@ -215,8 +221,10 @@ ptr-eq-shift-ite: elaborated | unbound
 ptr-hexneg: elaborated | unbound
 ptr-index-lin: elaborated | unbound
 ptr-index-negstride: elaborated | unbound
+ptr-ite-cond-known: elaborated | unbound
 ptr-ite-push-deep: elaborated | unbound
 ptr-ite-push-lin: elaborated | unbound
+ptr-ite-under-index: elaborated | unbound
 ptr-lin-by-bool: elaborated | unbound
 ptr-load-resolve: elaborated | unbound
 ptr-marker: elaborated | unbound

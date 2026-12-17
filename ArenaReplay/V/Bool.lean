@@ -25,7 +25,9 @@ Two checks, either suffices:
   and so is a compare of two node values that is not decided (by the
   values, a cited fact or linear forms): an atom keyed by the linear form
   of their difference up to sign, or by the pair of values when they have
-  no form. Each depth first runs with the nodes within depth D + 1 of
+  no form. An ite under a linear operator in such a form is replaced by
+  its chosen branch when its condition is known, else its condition is
+  the atom split (`iteSub`). Each depth first runs with the nodes within depth D + 1 of
   both a and b left closed (a subterm both sides share is an atom, not
   expanded), then, if that fails, with them opened. At most 4096
   assignments per try. The work is shared along
@@ -186,6 +188,51 @@ def eqv (X : BCtx) (x y : BVal) : BR :=
   | .b p, .b q => .val (p == q)
   | x, y => if x.isB || y.isB then .bad else eqNB X x y
 
+/-- The read arguments of an ite node. -/
+def iteOf (S : Store) (V : View) (n : Nat) : Option (Nat × Nat × Nat) :=
+  match S[n]? with
+  | some e =>
+    if e.term.op == .ite then
+      match e.args.toList with
+      | [c, x, y] => some (rd V c, rd V x, rd V y)
+      | _ => none
+    else none
+  | none => none
+
+/-- The value of the Boolean node c (read) as known: a literal, a value
+of the memo, or an atom of the assignment. -/
+def condOf (X : BCtx) (memo : BMemo) (c : Nat) : Option Bool :=
+  match litN X.S c with
+  | some (.b b) => some b
+  | _ =>
+    match memo.v[c]? with
+    | some (.b b) => some b
+    | _ => asgGet X.asg (.n c)
+
+/-- A term of d whose node is an ite (read), with its coefficient and the
+ite's condition and branches. -/
+def iteTerm (S : Store) (V : View) {w : Nat} (d : LForm w) : Option (Nat × BitVec w × Nat × Nat × Nat) :=
+  d.terms.findSome? fun p => (iteOf S V p.1).map fun q => (p.1, p.2, q)
+
+/-- The ites among the terms of d replaced by their chosen branches
+(`inl`), the condition known (`condOf`): k·t becomes k·form(branch); at
+most n rounds. `inr c`: an ite whose condition c is not known. -/
+def iteSub (X : BCtx) (memo : BMemo) {w : Nat} (K : Wd w) : Nat → LForm w → LForm w ⊕ Nat
+  | 0, d => .inl d
+  | n + 1, d =>
+    match iteTerm X.S X.V d with
+    | none => .inl d
+    | some (t, k, c, x, y) =>
+      match condOf X memo c with
+      | none => .inr c
+      | some b =>
+        match form X.S X.V K (X.S.size + 1) {} (if b then x else y) with
+        | some (fb, _) => iteSub X memo K n (d.add K ((fb.sub K ⟨[(t, cnum K 1)], cnum K 0⟩).scale K k))
+        | none => .inl d
+
+/-- The rounds of `iteSub`. -/
+def iteRounds : Nat := 8
+
 /-- The node of a value in a compare: a node value is its node, another
 value (a numeral) the argument node n it was read from. -/
 def vnode : BVal → Nat → Nat
@@ -195,19 +242,27 @@ def vnode : BVal → Nat → Nat
 /-- The compare of the values x and y of the (read) arguments n1 and n2:
 `eqv`, and when it needs an atom, the linear form d of the difference of
 the two nodes (`cmpForm`): decided when d is 0 or a constant the terms'
-low zero bits refute (`linDecideF`, as `linDecideV`), else the atom of d
-(`linKey`). -/
-def cmpv (X : BCtx) (x y : BVal) (n1 n2 : Nat) : BR :=
+low zero bits refute (`linDecideF`, as `linDecideV`); else its ites
+replaced by their chosen branches (`iteSub`; an ite whose condition is
+not known needs the condition's atom) and decided again, else the atom
+of the form (`linKey`). -/
+def cmpv (X : BCtx) (memo : BMemo) (x y : BVal) (n1 n2 : Nat) : BR :=
   match eqv X x y with
   | .need k =>
     match cmpForm X.S X.V (vnode x n1) (vnode y n2) with
-    | some ⟨_, d⟩ =>
+    | some ⟨w, d⟩ =>
       match linDecideF d with
       | some r => .val r
       | none =>
-        match asgGet X.asg (linKey d) with
-        | some r => .val r
-        | none => .need (linKey d)
+        match iteSub X memo (Wd.of w) iteRounds d with
+        | .inr c => .need (.n c)
+        | .inl d =>
+          match linDecideF d with
+          | some r => .val r
+          | none =>
+            match asgGet X.asg (linKey d) with
+            | some r => .val r
+            | none => .need (linKey d)
     | none => .need k
   | r => r
 
@@ -246,7 +301,7 @@ def bevCmp (X : BCtx) (rec : BMemo → Nat → ER BVal) (m : Nat) (pos : Bool) (
   | .ok memo x =>
     match rec memo (rd X.V y2) with
     | .ok memo y =>
-      match cmpv X x y (rd X.V y1) (rd X.V y2) with
+      match cmpv X memo x y (rd X.V y1) (rd X.V y2) with
       | .val r => .ok (memo.insert m (.b (if pos then r else !r))) (.b (if pos then r else !r))
       | .need k => .need memo k
       | .bad => .bad
@@ -436,17 +491,6 @@ def boolTree (S : Store) (V : View) (dec : Dec) (a b D : Nat) : Bool :=
   (o'.size < o.size && boolTreeWith S V dec a b o') || boolTreeWith S V dec a b o
 
 /-! ## ite-push -/
-
-/-- The read arguments of an ite node. -/
-def iteOf (S : Store) (V : View) (n : Nat) : Option (Nat × Nat × Nat) :=
-  match S[n]? with
-  | some e =>
-    if e.term.op == .ite then
-      match e.args.toList with
-      | [c, x, y] => some (rd V c, rd V x, rd V y)
-      | _ => none
-    else none
-  | none => none
 
 /-- The arms of m under condition c: an ite of m over c, else m twice. -/
 def arms (S : Store) (V : View) (m c : Nat) : Nat × Nat :=
@@ -764,6 +808,37 @@ theorem arg_val {S : Store} {V : View} (hV : ViewOk S V) {y : Nat} {ty : Term} (
 
 /-! ## Soundness: the evaluator -/
 
+theorem iteOf_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {n c x y : Nat} (h : iteOf S V n = some (c, x, y)) (I : Interp) :
+    val I (tm S n) = if Arg.bool (val I (tm S c)) then val I (tm S x) else val I (tm S y) := by
+  unfold iteOf at h
+  split at h
+  · next e he =>
+    split at h
+    · next hop =>
+      split at h
+      · next c0 x0 y0 hargs =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl, rfl⟩ := h
+        have ha := hS.args he
+        have hwf := wf_of hS he
+        rw [hargs] at ha
+        rcases het : e.term with ⟨o, s, ts⟩
+        rw [het] at ha hwf hop
+        simp only [Term.op, beq_iff_eq] at hop; subst hop
+        simp only [Term.args] at ha
+        cases ha with | @cons _ tc _ _ hc ha =>
+        cases ha with | @cons _ tx _ _ hx ha =>
+        cases ha with | @cons _ ty _ _ hy hnil =>
+        cases hnil
+        have hok := opOk_of_wf hwf
+        simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hok
+        rw [tm_of (term?_of he), het, ite_val I s tc tx ty hok.2.1.2 hok.2.2, arg_val hV hc I,
+          arg_val hV hx I, arg_val hV hy I]
+      · simp at h
+    · simp at h
+  · simp at h
+
+
 section
 variable {X : BCtx} {I : Interp}
 
@@ -825,10 +900,63 @@ theorem vnode_ok {x : BVal} {n : Nat} (hx : EvOk X.S I n x) : val I (tm X.S (vno
   · exact hx.1
   · rfl
 
+theorem condOf_ok (hS : StoreOk X.S) (hc : Cons X.S I X.asg) {memo : BMemo} (hm : BMemoOk X.S I memo)
+    {c : Nat} {b : Bool} (h : condOf X memo c = some b) : Arg.bool (val I (tm X.S c)) = b := by
+  unfold condOf at h
+  split at h
+  · next b' hl =>
+    simp only [Option.some.injEq] at h; subst h
+    rw [(litN_ok hS I hl).1]; simp [mean]
+  · split at h
+    · next b' hv =>
+      simp only [Option.some.injEq] at h; subst h
+      rw [(hm.1 c _ hv).1]; simp [mean]
+    · exact asgGet_ok hc h
+
+theorem iteTerm_ok {S : Store} {V : View} {w : Nat} {d : LForm w} {t : Nat} {k : BitVec w} {c x y : Nat}
+    (h : iteTerm S V d = some (t, k, c, x, y)) : iteOf S V t = some (c, x, y) := by
+  unfold iteTerm at h
+  obtain ⟨p, -, hp⟩ := List.exists_of_findSome?_eq_some h
+  obtain ⟨q, hq, he⟩ := Option.map_eq_some_iff.mp hp
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, -, rfl⟩ := he
+  exact hq
+
+/-- `iteSub` keeps the value of the form under I (whose conditions are
+the known ones). -/
+theorem iteSub_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) {memo : BMemo}
+    (hm : BMemoOk X.S I memo) {w : Nat} (K : Wd w) :
+    ∀ n (d d' : LForm w), iteSub X memo K n d = .inl d' → d'.eval X.S I = d.eval X.S I := by
+  intro n
+  induction n with
+  | zero => intro d d' h; simp only [iteSub, Sum.inl.injEq] at h; subst h; rfl
+  | succ n ih =>
+    intro d d' h
+    simp only [iteSub] at h
+    split at h
+    · simp only [Sum.inl.injEq] at h; subst h; rfl
+    · next t k c x y ht =>
+      split at h
+      · simp at h
+      · next b hb =>
+        split at h
+        · next fb m' hf =>
+          rw [ih _ _ h]
+          obtain ⟨-, tb, htb, -, hfb⟩ := form_ok hS hV _ {} _ fb m' (fun _ _ hn => by simp at hn) hf
+          have e : tval (w := w) X.S I t = Arg.bv w (val I tb) := by
+            show Arg.bv w (val I (tm X.S t)) = _
+            rw [iteOf_ok hS hV (iteTerm_ok ht) I, condOf_ok hS hc hm hb]
+            cases b <;> simp only [Bool.false_eq_true, ite_false, ite_true] at htb ⊢ <;> rw [tm_of htb]
+          rw [LForm.eval_add, LForm.eval_scale, LForm.eval_sub, hfb I]
+          simp only [LForm.eval, tsum, cnum_eq, e]
+          simp
+        · simp only [Sum.inl.injEq] at h; subst h; rfl
+
 /-- `cmpv`: a value decides the compare of the two values. -/
 theorem cmpv_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec)
+    {memo : BMemo} (hm : BMemoOk X.S I memo)
     {x y : BVal} {n1 n2 : Nat} (hx : EvOk X.S I n1 x) (hy : EvOk X.S I n2 y) {r : Bool}
-    (h : cmpv X x y n1 n2 = .val r) : (mean X.S I x = mean X.S I y ↔ r = true) := by
+    (h : cmpv X memo x y n1 n2 = .val r) : (mean X.S I x = mean X.S I y ↔ r = true) := by
   unfold cmpv at h
   split at h
   · split at h
@@ -840,10 +968,18 @@ theorem cmpv_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg)
         simp only [BR.val.injEq] at h; subst h
         exact linDecideF_ok hl I
       · split at h
-        · next r' ha =>
-          simp only [BR.val.injEq] at h; subst h
-          exact (linKey_ok d I).mp (asgGet_ok hc ha)
         · simp at h
+        · next d' hs =>
+          rw [← iteSub_ok hS hV hc hm _ _ _ _ hs]
+          split at h
+          · next r' hl =>
+            simp only [BR.val.injEq] at h; subst h
+            exact linDecideF_ok hl I
+          · split at h
+            · next r' ha =>
+              simp only [BR.val.injEq] at h; subst h
+              exact (linKey_ok d' I).mp (asgGet_ok hc ha)
+            · simp at h
     · simp at h
   · exact eqv_ok hc hd hx.2 hy.2 h
 
@@ -1029,7 +1165,7 @@ theorem bevCmp_ok (hS : StoreOk X.S) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X
       split at h
       · next r hr3 =>
         simp only [ER.ok.injEq] at h; obtain ⟨rfl, rfl⟩ := h
-        have hxy := cmpv_ok hS hV hc hd hv1 hv2 hr3
+        have hxy := cmpv_ok hS hV hc hd hm2 hv1 hv2 hr3
         have hbeq : Arg.beq (val I t1) (val I t2) = r := by
           rw [arg_val hV h1 I, arg_val hV h2 I, hv1.1, hv2.1]; exact Arg.beq_of_iff hxy
         subst hs
@@ -1611,36 +1747,6 @@ theorem PMemoOk.insert {S : Store} {memo : PMemo} (h : PMemoOk S memo) {l r n : 
 
 section
 variable {S : Store} {V : View}
-
-theorem iteOf_ok (hS : StoreOk S) (hV : ViewOk S V) {n c x y : Nat} (h : iteOf S V n = some (c, x, y)) (I : Interp) :
-    val I (tm S n) = if Arg.bool (val I (tm S c)) then val I (tm S x) else val I (tm S y) := by
-  unfold iteOf at h
-  split at h
-  · next e he =>
-    split at h
-    · next hop =>
-      split at h
-      · next c0 x0 y0 hargs =>
-        simp only [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl, rfl⟩ := h
-        have ha := hS.args he
-        have hwf := wf_of hS he
-        rw [hargs] at ha
-        rcases het : e.term with ⟨o, s, ts⟩
-        rw [het] at ha hwf hop
-        simp only [Term.op, beq_iff_eq] at hop; subst hop
-        simp only [Term.args] at ha
-        cases ha with | @cons _ tc _ _ hc ha =>
-        cases ha with | @cons _ tx _ _ hx ha =>
-        cases ha with | @cons _ ty _ _ hy hnil =>
-        cases hnil
-        have hok := opOk_of_wf hwf
-        simp only [opOk, Bool.and_eq_true, beq_iff_eq, List.map] at hok
-        rw [tm_of (term?_of he), het, ite_val I s tc tx ty hok.2.1.2 hok.2.2, arg_val hV hc I,
-          arg_val hV hx I, arg_val hV hy I]
-      · simp at h
-    · simp at h
-  · simp at h
 
 theorem arms_ok (hS : StoreOk S) (hV : ViewOk S V) (m c : Nat) (I : Interp) :
     val I (tm S m) = if Arg.bool (val I (tm S c)) then val I (tm S (arms S V m c).1)
