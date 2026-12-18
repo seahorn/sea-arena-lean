@@ -43,7 +43,7 @@ a model that the semantics evaluates to true.
    verified LRAT checker against the CNF of step 3;
 6. on `sat`: reads the values of the atoms and of the foreign nodes
    from CaDiCaL's model and evaluates every node of the file with the
-   semantics; every root must come out true. When the formula reads a
+   semantics; every root must come out true. When the roots reach a
    foreign function or value, the verdict is `uninterpreted-sat` (below).
 
 Where the trust lies, step by step:
@@ -164,9 +164,10 @@ Ackermann reduction of arrays, or `ptr-segment`) has no meaning in the
 format beyond congruence. A model gives it some function: the values
 the formula's nodes of that function take. A value of sort `other`
 (an atom, such as an array before the Ackermann reduction) is likewise
-any value. When the formula reads a foreign function, or an atom of
-sort `other` other than as a pointer operator's integer argument, a
-checked model is the verdict `uninterpreted-sat`, exit status `11`. A
+any value. When a node reachable from the roots (free definitions
+included, whether or not they are encoded) is a foreign function, or
+reads an atom of sort `other` other than as a pointer operator's integer
+argument, a checked model is the verdict `uninterpreted-sat`, exit status `11`. A
 line `solve.uninterpreted` names each function and atom, in the term
 format's quoting:
 

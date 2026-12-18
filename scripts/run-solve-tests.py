@@ -24,8 +24,11 @@ formulas read foreign functions, so the verdict is uninterpreted-sat (exit 11), 
 axioms); so is a formula in which a node other than a pointer operator reads an atom of sort other
 (sat-other-atoms: u != v; sat-ptr-otheruse: the stride atoms "1" and "0" also compared), while
 sat-ptr-nofree (pointer indices whose atoms of sort other only the pointer operators read, as
-integers) is plain sat. The solve.uninterpreted lines are compared exactly (UNINTERP): one per
-function or atom, the name in the term format's quoting. Every other sat test expects plain sat. The array refusals (bad-ptr-arrays,
+integers) is plain sat. What counts is every node reachable from the roots, free definitions
+included: sat-ptr-freedef-other ("1" = "0" over atoms of sort other, a free definition) and
+sat-freedef-app (x = f(y), a free definition) are uninterpreted-sat with and without --free-defs 0.
+The solve.uninterpreted lines are compared exactly (UNINTERP, with and without --free-defs 0): one
+per function or atom, the name in the term format's quoting. Every other sat test expects plain sat. The array refusals (bad-ptr-arrays,
 bad-arrays-eq) are refused at the line of the node.
 
 The clause bound pins the encoding's use of constants and expansions
@@ -123,11 +126,16 @@ UNINTERP = {
     "sat-other-atoms.terms": ['atom other "u,1"', 'atom other "v \\"q\\" \\\\ \\xc3\\xa9"'],
     "sat-ptr-otheruse.terms": ['atom other "0"', 'atom other "1"'],
     "sat-ptr-nofree.terms": [],
+    "sat-ptr-freedef-other.terms": ['atom other "0"', 'atom other "1"'],
+    "sat-freedef-app.terms": ['function "f"'],
 }
 for f, want in UNINTERP.items():
-    p = subprocess.run(["timeout", "60", EXE, os.path.join(DIR, f)], capture_output=True, text=True)
-    got = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("solve.uninterpreted: ")]
-    good = got == want
+    good = True
+    # with and without the free definitions: the lines name what the roots reach, whatever is dropped
+    for extra in ([], ["--free-defs", "0"]):
+        p = subprocess.run(["timeout", "60", EXE] + extra + [os.path.join(DIR, f)], capture_output=True, text=True)
+        got = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("solve.uninterpreted: ")]
+        good = good and got == want
     n += 1
     bad += 0 if good else 1
     print(f"{'ok ' if good else 'BAD'} {f}: solve.uninterpreted lines {got}")

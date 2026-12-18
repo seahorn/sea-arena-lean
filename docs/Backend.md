@@ -78,10 +78,12 @@ never a wrong verdict), usage error or unreadable file (2). Phase times
 and sizes are printed as `time.*` and `solve.*` lines, flushed as they
 come.
 
-A model-checked `sat` is plain `sat` (exit 10) only when the formula
-relies on nothing foreign. Otherwise it is the verdict
-`uninterpreted-sat` (exit 11), when the nodes encoded (after the free
-definitions are dropped) include
+A model-checked `sat` is plain `sat` (exit 10) only when the roots
+rely on nothing foreign. Otherwise it is the verdict
+`uninterpreted-sat` (exit 11), when the nodes reachable from the roots
+(through the arguments; the free definitions included, whatever
+`--free-defs` drops, so the verdict does not depend on the options)
+include
 
 - a foreign function: an `app` node (the pointer operators of the layer
   `ptr-erasure` are not foreign; `ptr-segment` is), or
@@ -90,6 +92,10 @@ definitions are dropped) include
   c and K of `ptr-index`, `offset`) only as integers, by their names
   (`Sem.ptrConv`), so an atom that only pointer operators read is
   interpreted; the same atom also read by `=`, `ite` or an `app` is not.
+
+This is conservative: a free definition `x = f(y)` with x of sort bv
+makes the answer `uninterpreted-sat`, though any f gives x a value
+(`foreignUse` in `SolveMain.lean`).
 
 Before the claim, one line per function and per atom, functions first,
 each group sorted by name:
@@ -452,7 +458,9 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   comma, a space, quotes, a backslash and a non-ASCII byte) and
   sat-ptr-otheruse (the stride atoms also compared) they are
   `uninterpreted-sat`, with their `solve.uninterpreted` lines compared
-  exactly; sat-ptr-nofree (atoms of sort `other` that only pointer
+  exactly, with and without `--free-defs 0`; so are sat-ptr-freedef-other
+  (`"1" = "0"` over atoms of sort `other` as a free definition) and
+  sat-freedef-app (`x = f(y)` as a free definition); sat-ptr-nofree (atoms of sort `other` that only pointer
   operators read) is `sat`. bad-ptr-arrays (a
   `select`) and bad-arrays-eq (`=` of two arrays) are refused
   (`terms.layer`).

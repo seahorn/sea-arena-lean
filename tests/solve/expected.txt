@@ -29,6 +29,8 @@ row.terms uninterpreted-sat
 sat-other-atoms.terms uninterpreted-sat
 sat-ptr-otheruse.terms uninterpreted-sat
 sat-ptr-nofree.terms sat
+sat-ptr-freedef-other.terms uninterpreted-sat
+sat-freedef-app.terms uninterpreted-sat
 unsat-ptr.terms unsat 10
 unsat-ptr-overlap.terms unsat 900
 unsat-ptr-segment.terms unsat

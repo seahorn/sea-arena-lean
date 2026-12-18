@@ -173,7 +173,7 @@ usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand
   checks reject them.
 
 Exit status: `20` unsat (proof checked), `10` sat (model checked), `11`
-uninterpreted-sat (model checked, the formula reads foreign functions or
+uninterpreted-sat (model checked, the roots reach foreign functions or
 atoms of sort `other` other than as pointer integers, which the model
 interprets as any functions and values: sat under the format's
 semantics, not necessarily under their SMT-LIB meaning), `0`

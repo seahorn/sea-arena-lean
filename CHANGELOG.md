@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-- `sea-arena-solve`: a checked model of a formula that reads a foreign
+- `sea-arena-solve`: a checked model of roots that reach a foreign
   function (`app`; the pointer operators of the layer `ptr-erasure` are
-  not foreign) or an atom of sort `other` other than as a pointer
-  operator's integer argument is the new verdict `uninterpreted-sat`,
+  not foreign) or an atom of sort `other` read other than as a pointer
+  operator's integer argument (every node reachable from the roots,
+  free definitions included, so the verdict does not depend on
+  `--free-defs`) is the new verdict `uninterpreted-sat`,
   exit status 11, after one line `solve.uninterpreted: function "f"` or
   `solve.uninterpreted: atom other "u"` per name (the term format's
   quoting). Its claim is `V.solve_sat_sound` under the format's
