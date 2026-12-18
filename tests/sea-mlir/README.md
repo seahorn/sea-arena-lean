@@ -17,9 +17,12 @@ option `--arena-log` is hidden (`sea-vc --help-hidden`). Memory programs
 are lowered to bit-vectors by `sea-vc` before the rewrite, so their logs
 have no pointer or array operators.
 
-`just test` checks the committed logs (`sea-mlir-compat.py --fixtures`).
+`just test` checks the committed logs (`sea-mlir-compat.py --fixtures`)
+and fails when a program that names the mode `arena` has no log here.
 The workflow `sea-mlir.yml` writes them again with the latest sea-mlir
-release and checks them with the tools of the commit. To rewrite
+release and checks them with the tools of the commit; a release whose
+`sea-vc` cannot write the mode `arena` fails it, the other modes are
+skipped with a notice. To rewrite
 `logs/` from a release:
 
 ```sh

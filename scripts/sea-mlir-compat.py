@@ -26,8 +26,11 @@ The header of a program names its sea-vc flags per mode and its answer:
 
 A mode runs only when `sea-vc --help-hidden` lists its options; otherwise
 the script prints `skip <mode>: <reason>` once (and a GitHub notice when
-GITHUB_ACTIONS is set). Nothing is skipped silently, and a run in which
-no log is checked fails.
+GITHUB_ACTIONS is set), except for the modes of FIXTURE_MODES (arena),
+whose logs are committed: a release without one of them fails. Nothing
+is skipped silently, and a run in which no log is checked fails. With
+--fixtures, a program that names a mode of FIXTURE_MODES must have its
+committed log.
 
 Per log, the checks are:
 
@@ -71,6 +74,12 @@ MODES = {
                            ["--simplify", "--simplify-arrays", "--simplify-ackermann",
                             "--rewrite-log-arrays", "--rewrite-log=%s"]),
 }
+
+
+# The modes whose logs are committed in tests/sea-mlir/logs: every program
+# that names one has its log there, and a release that cannot write it is
+# a failure, not a skip (a release lost what an earlier one had).
+FIXTURE_MODES = ("arena",)
 
 
 def notice(msg):
@@ -182,6 +191,11 @@ def main():
     checked = failed = 0
 
     if a.fixtures:
+        for prog, (modes, _) in progs.items():
+            for mode in FIXTURE_MODES:
+                if mode in modes and not os.path.exists(os.path.join(FIXTURES, "%s.%s.log" % (prog, mode))):
+                    print("FAIL %s.%s: no committed log in tests/sea-mlir/logs" % (prog, mode))
+                    failed += 1
         for f in sorted(os.listdir(FIXTURES)):
             if not f.endswith(".log"):
                 continue
@@ -209,7 +223,12 @@ def main():
             avail[mode] = not missing
             if missing:
                 n = sum(mode in m for m, _ in progs.values())
-                notice("skip %s (%d logs): this sea-vc does not list %s" % (mode, n, ", ".join(missing)))
+                if mode in FIXTURE_MODES:
+                    print("FAIL %s (%d logs): this sea-vc does not list %s, which earlier releases "
+                          "wrote (tests/sea-mlir/logs)" % (mode, n, ", ".join(missing)))
+                    failed += 1
+                else:
+                    notice("skip %s (%d logs): this sea-vc does not list %s" % (mode, n, ", ".join(missing)))
         out = os.path.abspath(a.out) if a.out else tmp
         os.makedirs(out, exist_ok=True)
         for prog, (modes, expect) in progs.items():

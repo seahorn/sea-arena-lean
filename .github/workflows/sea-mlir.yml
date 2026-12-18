@@ -3,7 +3,8 @@
 
 # The tools of this commit against a sea-mlir binary release
 # (docs/Release.md, "Testing against sea-mlir"): download the release's
-# Linux tarball (the latest release, or the tag given by hand), check its
+# Linux tarball (the latest release, or the newest that has the tarball
+# while the latest has none yet, or the tag given by hand), check its
 # SHA-256 file, install the runtime packages of sea-mlir's docs/Release.md,
 # and run scripts/sea-mlir-compat.py: the release's sea-vc writes
 # certificate logs for the programs of tests/sea-mlir/programs, and the
@@ -51,7 +52,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ -z "$SEA_MLIR_TAG" || "$SEA_MLIR_TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $SEA_MLIR_TAG"; exit 1; }
-          tag=${SEA_MLIR_TAG:-$(gh release view --repo seahorn/sea-mlir --json tagName -q .tagName)}
+          has_tarball() {
+            gh release view "$1" --repo seahorn/sea-mlir --json assets -q '.assets[].name' \
+              | grep -qE '^sea-mlir-[0-9][^/]*-linux-x86_64\.tar\.gz\.sha256$'
+          }
+          if [ -n "$SEA_MLIR_TAG" ]; then
+            tag=$SEA_MLIR_TAG
+          else
+            # The latest release; while its assets are not uploaded yet,
+            # the newest release that has them.
+            tags=$(gh release list --repo seahorn/sea-mlir --exclude-drafts --exclude-pre-releases \
+              --limit 20 --json tagName,publishedAt -q 'sort_by(.publishedAt) | reverse | .[].tagName')
+            latest=$(head -1 <<< "$tags")
+            tag=""
+            for t in $tags; do
+              if has_tarball "$t"; then tag=$t; break; fi
+            done
+            [ -n "$tag" ] || { echo "no sea-mlir release among: $tags has a Linux tarball"; exit 1; }
+            if [ "$tag" != "$latest" ]; then
+              echo "::notice::the latest sea-mlir release $latest has no Linux tarball yet; testing $tag"
+            fi
+          fi
           echo "sea-mlir release: $tag"
           gh release download "$tag" --repo seahorn/sea-mlir --dir "$RUNNER_TEMP/sea-mlir" \
             --pattern 'sea-mlir-[0-9]*-linux-x86_64.*'
@@ -77,7 +98,7 @@ jobs:
       - name: Install elan and the pinned toolchain
         run: |
           if [ ! -x "$HOME/.elan/bin/elan" ]; then
-            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/227caca133724d5516bee25c2aeb3e609478f2d8/elan-init.sh \
               | sh -s -- -y --default-toolchain none
           fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
