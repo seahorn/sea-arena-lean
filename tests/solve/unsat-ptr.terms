@@ -1,0 +1,10 @@
+sea-terms 2 bv ptr-erasure
+0 atom bv16 "p"
+1 atom bv16 "i"
+2 atom other "2"
+3 atom other "0"
+4 app bv16 "ptr-index" 0 1 2 3 3
+5 num bv16 1
+6 bvadd bv16 0 5
+7 app bool "ptr-eq" 4 6
+assert 7

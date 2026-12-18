@@ -22,3 +22,9 @@ sat-extonly.terms sat
 unsat-dupatom.terms unsat
 unsat-dupatom-self.terms unsat
 sat-chainrev.terms sat
+sat-ptr.terms sat
+unsat-ptr.terms unsat
+unsat-ptr-overlap.terms unsat
+unsat-ptr-segment.terms unsat
+bad-ptr-arrays.terms terms.layer
+bad-arrays-eq.terms terms.layer

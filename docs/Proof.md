@@ -1203,6 +1203,13 @@ forms (`ptrEq_beq`, `cmpv`); slice reads the markers through
 (`isMarker`); overlap and ptr-segment are leaves, and a step they reject
 goes to the fallback.
 
+`sea-arena-solve` reads the layer the same way (a term file's header,
+`ptrLayer` on its steps, `ptrConv` in `ofFile` and `loadSteps`) and
+encodes the operators with the fallback's `ptrBvDef` and `ptrBoolDef`;
+its theorems (`solve_unsat_sound`, `solve_unsat_sound_units`,
+`solve_sat_sound`) hold for every list of steps and need nothing new
+for the layer. It refuses a term file that uses arrays (docs/Backend.md).
+
 ### The conflict limit
 
 Each SAT call of the executable stops after N conflicts (CaDiCaL's `-c

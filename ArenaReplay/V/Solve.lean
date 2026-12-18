@@ -35,7 +35,8 @@ variable of its own and no constraint, when it is
   (`bvExpr`: numerals, `bvnot`, `bvneg`, `bvadd`, `bvmul`, `bvand`,
   `bvor`, `bvxor`, `bvsub`, `bvurem`, the shifts, `concat`, `extract`,
   `zero_extend`, `sign_extend` as its sign bit's mask appended, and `ite`
-  as a bitwise select on its condition's bit);
+  as a bitwise select on its condition's bit), or a pointer operator of
+  sort bv (`ptrBvExpr`);
 - of sort bool and its operator is a connective or a predicate that
   `boolDef` expresses (`not`, `and`, `or`, `xor`, `implies`, `iff`,
   Boolean `ite`, `=` and `distinct`, the bv comparisons: a `BoolExpr` over

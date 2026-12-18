@@ -1,0 +1,9 @@
+sea-terms 2 bv ptr-erasure
+0 atom bv16 "p"
+1 atom bv16 "q"
+2 app bv16 "ptr-segment" 0
+3 app bv16 "ptr-segment" 1
+4 app bool "ptr-eq" 0 1
+5 distinct bool 2 3
+assert 4
+assert 5

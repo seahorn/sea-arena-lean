@@ -120,6 +120,20 @@ def ptrBvDef (ax : Ax) (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat
   | .addr, [x] | .toInt, [x] | .fromInt, [x] | .toBits, [x] | .fromBits, [x] => some (eqE v (ax.bv x.1 w))
   | _, _ => none
 
+/-- A pointer operator of sort bv w as an expression over its arguments
+(`ptrBvDef`'s right sides; `sea-arena-solve` reads such nodes as their
+expressions, `bvExpr`). -/
+def ptrBvExpr (ax : Ax) (w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) : Option (BVExpr w) :=
+  let ss := ints.take (ints.length - 2)
+  let ck : Int := (ints.drop (ints.length - 2)).sum
+  match p, ks with
+  | .index, b :: rest | .indexNusw, b :: rest | .indexNuw, b :: rest =>
+    some (.bin (.bin (ax.bv b.1 w) .add (ptrSumE ax w rest ss)) .add (.const (BitVec.ofInt w ck)))
+  | .offset, ks => some (.bin (ptrSumE ax w ks ss) .add (.const (BitVec.ofInt w ck)))
+  | .diff, [x, y] => some (.bin (ax.bv x.1 w) .add (negE (ax.bv y.1 w)))
+  | .addr, [x] | .toInt, [x] | .fromInt, [x] | .toBits, [x] | .fromBits, [x] => some (ax.bv x.1 w)
+  | _, _ => none
+
 /-- A pointer operator of sort bool (`Sem.ptrOp`): its value. -/
 def ptrBoolDef (ax : Ax) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) : Option LE :=
   match p, ks with
@@ -290,6 +304,7 @@ def bvExpr (ax : Ax) (w : Nat) (o : Op) (ks : List (Nat × Srt)) : Option (BVExp
     | [(c, .bool), (d, _), (e, _)] =>
       some (.bin (.bin (ax.bv d w) .and (maskE w (vE 1 c))) .or (.bin (ax.bv e w) .and (.un .not (maskE w (vE 1 c)))))
     | _ => none
+  | .ptr p ints => ptrBvExpr ax w p ints ks
   | _ => none
 
 /-- The constraint of a node of sort `other` (width K): an ite. -/
@@ -790,6 +805,48 @@ theorem ptrBv_eq {ax : Ax} (n w : Nat) (p : PtrOp) (ints : List Int) (ks : List 
     rcases hag with _ | ⟨hx, _ | _⟩
     simp only [ptrBvDef, Option.some.injEq] at hC; subst hC
     simp only [eval_eqE, eval_vE]
+    rw [argOk_bv A hx hs, ptrOp_marker _ (by simp)]
+  all_goals simp only [reduceCtorEq, false_and] at hok
+
+omit [DecidableEq U] in
+/-- A pointer operator's expression (`ptrBvExpr`) over arguments read
+with their values has the operator's value. -/
+theorem ptrBvExpr_eval {ax : Ax} (w : Nat) (p : PtrOp) (ints : List Int) (ks : List (Nat × Srt)) (vs : List (Arg U))
+    (hok : ptrOk p ints (.bv w) (vs.map (·.1)) = true)
+    (hag : All2 (fun k v => ArgOk A enc ax k.1 v) ks vs) {e : BVExpr w} (he : ptrBvExpr ax w p ints ks = some e) :
+    e.eval A = Sem.ptrOp p ints (.bv w) vs := by
+  cases p <;> simp only [ptrOk, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hok
+  case index | indexNusw | indexNuw =>
+    obtain ⟨h2, hs⟩ := hok
+    cases hag with
+    | nil => simp at hs
+    | @cons k v ks' vs' hb hrest =>
+      simp only [List.map_cons, List.cons.injEq] at hs
+      simp only [ptrBvExpr, Option.some.injEq] at he; subst he
+      simp only [BVExpr.eval_bin, BVExpr.eval_const]
+      rw [argOk_bv A hb hs.1, ptrSumE_eval A _ _ _ [Srt.other, Srt.other] hrest (by rw [hs.2, ptrIdxSorts, take_len_sub h2]),
+        ptrOp_index _ (by simp) ints w v vs']
+      rfl
+  case offset =>
+    obtain ⟨h2, hs⟩ := hok
+    simp only [ptrBvExpr, Option.some.injEq] at he; subst he
+    simp only [BVExpr.eval_bin, BVExpr.eval_const]
+    rw [ptrSumE_eval A _ _ _ [Srt.other, Srt.other] hag (by rw [hs, ptrIdxSorts, take_len_sub (by omega)]),
+      ptrOp_offset]
+    rfl
+  case diff =>
+    obtain ⟨-, hs⟩ := hok
+    rcases vs with _ | ⟨x, _ | ⟨y, _ | _⟩⟩ <;> simp at hs
+    rcases hag with _ | ⟨hx, _ | ⟨hy, _ | _⟩⟩
+    simp only [ptrBvExpr, Option.some.injEq] at he; subst he
+    simp only [BVExpr.eval_bin, eval_negE]
+    rw [argOk_bv A hx hs.1, argOk_bv A hy hs.2, ptrOp_diff, BitVec.sub_eq_add_neg]
+    rfl
+  case addr | toInt | fromInt | toBits | fromBits =>
+    obtain ⟨-, hs⟩ := hok
+    rcases vs with _ | ⟨x, _ | _⟩ <;> simp at hs
+    rcases hag with _ | ⟨hx, _ | _⟩
+    simp only [ptrBvExpr, Option.some.injEq] at he; subst he
     rw [argOk_bv A hx hs, ptrOp_marker _ (by simp)]
   all_goals simp only [reduceCtorEq, false_and] at hok
 
@@ -1319,6 +1376,9 @@ theorem bvExpr_eval {ax : Ax} (w : Nat) (o : Op) (ks : List (Nat × Srt)) (vs : 
       have hc' : ((vE 1 c).eval A).getLsbD 0 = v.bool := hc
       rw [hc', ite_bits]
       rfl
+  case ptr p ints =>
+    simp only [bvExpr] at he
+    exact ptrBvExpr_eval A w p ints ks vs (by simp only [opOk, Bool.and_eq_true] at hok; exact hok.2) hag he
   all_goals simp [bvExpr] at he
 
 omit [DecidableEq U] in

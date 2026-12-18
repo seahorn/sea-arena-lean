@@ -4,7 +4,9 @@
 /-
 sea-arena-solve: a certified decision procedure for one term file
 (docs/Backend.md). It reads the file
-(`Terms.read`, `Sem.ofFile`, `loadSteps`), builds the formula "the roots
+(`Terms.readL`, `Sem.ofFile`, `loadSteps`; the layer ptr-erasure: the
+pointer operators by their definitions; a file that uses arrays is
+refused), builds the formula "the roots
 hold" (`V.rootsFormula`: the fallback's encoding, local constraints,
 numerals as constants, the nodes of sort bv that have an expression and
 the Boolean connectives and predicates expanded in their readers,
@@ -375,6 +377,16 @@ def parseArgs : Opts → List String → Option (Opts × String)
   | o, [f] => some (o, f)
   | _, _ => none
 
+/-- The first node line that uses arrays: an array operator, or an
+argument of array sort (an array atom that nothing reads is no use).
+Not part of any proof: a refusal. -/
+def arrayUse? (steps : Array Step) : Option Step := Id.run do
+  let mut arr : Std.HashSet Nat := {}
+  for st in steps do
+    if (!st.isOpaque && Op.arrayWords.contains st.op) || st.args.any arr.contains then return some st
+    if (arraySortWord? st.sort).isSome then arr := arr.insert st.id
+  return none
+
 /-- A line, flushed (a run killed by its time limit keeps its lines). -/
 def say (s : String) : IO Unit := do
   let o ← IO.getStdout
@@ -387,9 +399,16 @@ def main (argv : List String) : IO UInt32 := do
   let t0 ← IO.monoNanosNow
   let data ← try IO.FS.readBinFile path catch e => IO.eprintln s!"sea-arena-solve: {e}"; return 2
   -- read: the trusted reader and conversion, the store
-  let (steps, roots) ← match Terms.read data path with
+  let (steps, roots, layers) ← match Terms.readL data path with
     | .ok x => pure x
     | .error r => say s!"error: [{r.kind}] {r.msg}"; return 2
+  -- the layer ptr-erasure: the pointer operators are read by their definitions (`ptrConv`
+  -- in `ofFile` and `loadSteps`, as sea-arena-vcheck marks a term file's steps)
+  let steps := if layers.contains "ptr-erasure" then steps.map ({ · with ptrLayer := true }) else steps
+  -- the layer arrays: the encoding has no constraints for arrays, the model no array values
+  if let some st := arrayUse? steps then
+    say s!"error: [terms.layer] {path}:{st.line}: node {st.id} uses arrays, which this tool does not decide"
+    return 2
   let tf ← match ofFile steps roots with
     | .ok t => pure t
     | .error m => say s!"error: [terms.format] {m}"; return 2
