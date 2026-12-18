@@ -18,7 +18,9 @@ keeps `select` of a memory, a foreign app).
 `logs/` holds the logs and term files that the `sea-vc` of the sea-mlir
 0.11.1 binary release wrote for them (`<program>.<mode>.log`,
 `.in.terms`, `.out.terms`). 0.11.1 writes the mode `arena` only; the
-option `--arena-log` is hidden (`sea-vc --help-hidden`). Memory programs
+option `--arena-log` is hidden (`sea-vc --help-hidden`). From 0.12.0
+`sea-vc` writes the modes `rewrite-log` and `rewrite-log-arrays` too
+(hidden options as well), and the workflow runs them. Memory programs
 are lowered to bit-vectors by `sea-vc` before the rewrite, so their logs
 have no pointer or array operators.
 

@@ -22,9 +22,9 @@ tools of this repository and checks that their outputs still match (see
 "Building this manual" in the reference chapter).
 
 The rewriter is sea-mlir's arena rewriter, run through sea-mlir's
-`sea-terms` driver. It is not released yet: it will be in a later
-sea-mlir release. Its runs below are real transcripts, and the term
-files and logs it wrote are checked in under
+`sea-terms` driver, which sea-mlir 0.12.0 ships. The runs below were
+made with a development build from before that release. They are real
+transcripts, and the term files and logs it wrote are checked in under
 [`docs/verso/examples`](https://github.com/seahorn/sea-arena-lean/tree/main/docs/verso/examples), so
 every later step can be rerun from them with the tools of this
 repository alone.

@@ -13,8 +13,8 @@ The log format, the checker's state and its steps are specified in
 docs/Format.md, section 2.
 
 The Python reference checker, `arena-check.py`, is part of sea-mlir's
-arena rewriter, which will be in a later sea-mlir release
-(github.com/seahorn/sea-mlir). This document names its functions where
+arena rewriter (github.com/seahorn/sea-mlir); sea-mlir 0.12.0 installs
+it as `sea-arena-check`. This document names its functions where
 a Lean tool follows one; the differential tests against it are for
 developers with a sea-mlir checkout (this document, "Tests against the Python reference").
 
@@ -271,8 +271,9 @@ literals: the check that the view is the information the classes need.
 `just test` needs only the Lean toolchain, Python 3 and `just`. For
 developers with a sea-mlir checkout, the tests can also compare every
 unit log with sea-mlir's Python reference checker, `arena-check.py`,
-which comes with the arena rewriter and is not in a sea-mlir release
-yet. Set `ARENA_CHECK` to that file, or `SEA_MLIR` to the checkout:
+which comes with the arena rewriter. sea-mlir 0.12.0 installs it as
+`sea-arena-check`; the tests load the source file,
+`utils/arena-check.py`. Set `ARENA_CHECK` to that file, or `SEA_MLIR` to the checkout:
 
 ```sh
 SEA_MLIR=path/to/sea-mlir just test

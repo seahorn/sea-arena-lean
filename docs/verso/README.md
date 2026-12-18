@@ -96,8 +96,8 @@ log of the Ackermann step and its two term files are written by hand in
 the form sea-mlir writes them; the tools run on them as on the others.
 The rewriter's
 logs and term files, and the transcripts `*-sea-terms.out`, come from
-sea-mlir's `sea-terms` driver, a development build: the arena rewriter
-will be in a later sea-mlir release. They are committed, so the Lean
+sea-mlir's `sea-terms` driver, a development build from before sea-mlir
+0.12.0, the first release that ships it. They are committed, so the Lean
 tools can be rerun without a sea-mlir build, and `--check` without
 `--sea-terms` (as in CI and `build.py`) needs only the Lean tools. The
 outputs drop the `time.*` and `mem.*` lines, which change from run to run,

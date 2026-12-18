@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Documentation: sea-mlir 0.12.0 ships the arena rewriter (`sea-terms`),
+  the Python reference checker (`sea-arena-check`) and `sea-vc`'s
+  simplifier logs (`--rewrite-log`, layers ptr-erasure and arrays); the
+  docs said these were in a later sea-mlir release. CI runs the modes
+  `rewrite-log` and `rewrite-log-arrays` from sea-mlir 0.12.0 on; the
+  committed logs in `tests/sea-mlir/logs` are still those of 0.11.1.
+
 ## 0.2.0
 
 - `sea-arena-solve`: a checked model of roots that reach a foreign

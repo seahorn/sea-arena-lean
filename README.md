@@ -88,10 +88,13 @@ to the executable, then in the Lean toolchain, then on `PATH`.
 | `sea-arena-echeck`, `sea-arena-replay` | untrusted differential references |
 
 The arena logs, term files and elaborated logs are format version 1 or
-version 2 with layers (`docs/Format.md`). The `sea-vc` of the sea-mlir
-0.11.1 release writes arena logs of the layer bv (`--solver=arena
---arena-log=P`); sea-mlir's simplifier logs (`--rewrite-log`, with the
-layers ptr-erasure and arrays) are not in a release yet. The logs in
+version 2 with layers (`docs/Format.md`). sea-mlir 0.12.0 ships their
+producers: the driver `sea-terms` (`--arena-log=P`) and, in `sea-vc`,
+the arena logs of the layer bv (`--solver=arena --arena-log=P`) and the
+simplifier's logs (`--simplify --rewrite-log=P`, with the layer
+ptr-erasure; with `--simplify-arrays --simplify-ackermann
+--rewrite-log-arrays` also the layer arrays and the Ackermann step).
+sea-mlir 0.11.1 writes the arena logs of `sea-vc` only. The logs in
 `tests/` and `docs/verso/examples/` are checked in, so every check here
 runs without sea-mlir; CI also checks the logs of the latest sea-mlir
 release (`tests/sea-mlir`, `docs/Release.md`).

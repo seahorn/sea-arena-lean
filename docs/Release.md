@@ -170,9 +170,11 @@ newest release that has one and says so in a notice. A mode whose
 options the release's `sea-vc --help-hidden` does not list is skipped
 with a printed notice, except the mode `arena`: its logs are committed,
 so a release that cannot write them fails the job. A run that checks no
-log fails. With sea-mlir 0.11.1 the mode `arena` runs (8 logs) and the
-modes `rewrite-log` and `rewrite-log-arrays` are skipped. `just test`
-checks the logs that 0.11.1 wrote, committed in `tests/sea-mlir/logs`;
+log fails. sea-mlir 0.11.1 writes the mode `arena` only: it runs (8
+logs) and the modes `rewrite-log` and `rewrite-log-arrays` are skipped.
+From sea-mlir 0.12.0 the modes `rewrite-log` and `rewrite-log-arrays`
+run too. `just test` checks the logs that 0.11.1 wrote, committed in
+`tests/sea-mlir/logs`;
 it fails when a program that names the mode `arena` has no committed
 log.
 
