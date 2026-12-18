@@ -155,8 +155,8 @@ toolchain links two libraries into them statically:
   GPL v3 (licenses/GPL-3). To link the executables with another GMP,
   replace the toolchain's lib/libgmp.a and rebuild them from the tag
   below (docs/Release.md of the source).
-- libuv {libuv} (https://github.com/libuv/libuv/tree/v{libuv}), under the MIT
-  License (licenses/libuv).
+- libuv {libuv} (https://github.com/libuv/libuv/tree/v{libuv}): MIT, with
+  BSD-2-Clause and ISC parts (licenses/libuv).
 
 bin/cadical is CaDiCaL {cadical}, the binary shipped with the Lean
 toolchain, unchanged. It is under the MIT License (licenses/CaDiCaL).

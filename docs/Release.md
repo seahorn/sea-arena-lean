@@ -2,15 +2,16 @@
 
 A release is a tag `v<version>` whose version is the one in
 `lakefile.toml`. Pushing the tag starts `.github/workflows/release.yml`,
-which builds, tests, packages and publishes the Linux binaries. Nothing is
-built by hand.
+which builds, tests, packages and publishes the Linux binaries. Nothing
+is built by hand.
 
 v0.1.0 has no binaries and cannot get them: its tag predates the
 packaging script. The first binary release is 0.2.0.
 
 ## Cutting a release
 
-1. Set `version` in `lakefile.toml` (the tools print it with `--version`).
+1. Set `version` in `lakefile.toml` (the tools print it with
+   `--version`).
 2. In `CHANGELOG.md`, rename `## Unreleased` to `## <version>` and start
    a new `## Unreleased` above it. The release notes are this section.
 3. Merge to `main`, then tag the merge commit and push the tag:
@@ -50,9 +51,12 @@ redo a failed run on purpose:
 gh workflow run release.yml --repo seahorn/sea-arena-lean --ref v<version> [-f overwrite=true]
 ```
 
-`-f overwrite=true` replaces existing assets of the same name and adds
-assets to a published release. A failed run leaves a draft release
-behind; delete it, or rerun with `overwrite=true`.
+`-f overwrite=true` replaces existing assets of the same name. On a
+release that is already published, it first turns the release back into
+a draft, writes its notes again from `CHANGELOG.md`, uploads the assets,
+and publishes the release again only once the draft's assets pass the
+test, so no untested asset is ever public. A failed run leaves a draft
+release behind; delete it, or rerun with `overwrite=true`.
 
 A trial run on a branch builds, packages and tests it, and publishes
 nothing; the tarball is tested from the workflow's artifact:
@@ -65,15 +69,15 @@ The tag must match the branch's `lakefile.toml`, but it need not exist.
 
 ## What the tarball holds
 
-`sea-arena-lean-<version>-linux-x86_64.tar.gz`, one directory of the same
-name:
+`sea-arena-lean-<version>-linux-x86_64.tar.gz`, one directory of the
+same name:
 
 | path | what |
 |---|---|
 | `bin/sea-arena-vcheck`, `sea-arena-solve`, `sea-arena-elab`, `sea-arena-echeck`, `sea-arena-replay` | the executables `lake build` writes, unchanged |
 | `bin/cadical` | CaDiCaL from the toolchain's `bin/`, unchanged. The tools look for it first in `SEA_ARENA_CADICAL`, then next to themselves (`ArenaReplay/Cadical.lean`) |
 | `lib/` | the toolchain's `libc++`, `libc++abi` and `libunwind` (LLVM) and `libatomic` (GCC, which `libc++` loads), which `cadical` loads through its RUNPATH `$ORIGIN/../lib` |
-| `LICENSE`, `NOTICE`, `licenses/` | the license of sea-arena-lean; `CaDiCaL`: CaDiCaL's MIT license (its section of the toolchain's `LICENSES`); `Lean-LICENSE`, `Lean-THIRD-PARTY`: Lean's license and the toolchain's `LICENSES` (LLVM, whose libc++, libc++abi and libunwind are in `lib/`; glibc; GMP's LGPL-3); `GPL-3`, which the LGPL-3 of GMP incorporates and which libatomic's license names; `GCC-RLE`: the GCC Runtime Library Exception of libatomic; `libuv`: the MIT license of libuv. GMP and libuv are linked into the executables statically; NOTICE names their versions and sources. The texts that the toolchain lacks are in `packaging/licenses` |
+| `LICENSE`, `NOTICE`, `licenses/` | the license of sea-arena-lean; `CaDiCaL`: CaDiCaL's MIT license (its section of the toolchain's `LICENSES`); `Lean-LICENSE`, `Lean-THIRD-PARTY`: Lean's license and the toolchain's `LICENSES` (LLVM, whose libc++, libc++abi and libunwind are in `lib/`; glibc; GMP's LGPL-3); `GPL-3`, which the LGPL-3 of GMP incorporates and which libatomic's license names; `GCC-RLE`: the GCC Runtime Library Exception of libatomic; `libuv`: libuv's licenses (MIT, with BSD-2-Clause and ISC parts). GMP and libuv are linked into the executables statically; NOTICE names their versions and sources. The texts that the toolchain lacks are in `packaging/licenses` |
 | `README.md` | how to run the tools (`packaging/README.md`) |
 | `MANIFEST.json` | the version, tag, commit, Lean toolchain, the `--version` text of each tool (the formats and layers it reads), the theorems of `scripts/axioms.lean` with the axioms each uses, the glibc version required, the shared libraries each file loads, and the sha256 of every file |
 | `SHA256SUMS` | the same hashes, for `sha256sum -c` |
@@ -99,7 +103,16 @@ cd sea-arena-lean-$v-linux-x86_64 && sha256sum -c SHA256SUMS
 ```
 
 The attestation says that the tarball was built by `release.yml` of this
-repository, in a run on the tag (`--source-ref`, `--signer-workflow`). `MANIFEST.json` names the commit.
+repository, in a run on the tag (`--source-ref`, `--signer-workflow`).
+`MANIFEST.json` names the commit. Check that the commit is on `main`
+(the workflow refuses other tags, but a tag can be moved or pushed by
+anyone with write access):
+
+```sh
+c=$(python3 -c 'import json; print(json.load(open("MANIFEST.json"))["commit"])')
+git -C <a clone of sea-arena-lean> fetch origin main
+git -C <a clone of sea-arena-lean> merge-base --is-ancestor "$c" origin/main && echo "on main"
+```
 
 To rebuild from the tag, check it out, build with the pinned toolchain
 and compare:
@@ -132,10 +145,11 @@ refutation by the LRAT checker, a model by evaluation).
 
 `.github/workflows/sea-mlir.yml` runs on pushes to `main`, on pull
 requests and nightly. It builds the tools of the commit, downloads the
-latest sea-mlir release (`sea-mlir-<version>-linux-x86_64.tar.gz`; by
-hand, `-f sea-mlir-tag=v<version>` for another one), checks its `.sha256`
-file, installs the runtime packages sea-mlir's `docs/Release.md` lists
-(`libgmpxx4ldbl`, `libmpfr6`), and runs `scripts/sea-mlir-compat.py`:
+latest sea-mlir release (`sea-mlir-<version>-linux-x86_64.tar.gz`;
+by hand, `-f sea-mlir-tag=v<version>` for another one), checks its
+`.sha256` file, installs the runtime packages sea-mlir's
+`docs/Release.md` lists (`libgmpxx4ldbl`, `libmpfr6`), and runs
+`scripts/sea-mlir-compat.py`:
 the release's `sea-vc` writes a certificate log for each program of
 `tests/sea-mlir/programs` in each mode it supports, and the new tools
 check it (`tests/sea-mlir/README.md`):
@@ -148,8 +162,7 @@ check it (`tests/sea-mlir/README.md`):
 - `sea-arena-solve` on the output term file must give the program's
   answer, which `sea-vc` must give too, with its exit code; a program
   names another verdict in its header (`uninterpreted-sat` where the
-  output keeps foreign apps). A sea-arena-solve that does not know
-  uninterpreted-sat gives `sat` there; that is accepted with a notice.
+  output keeps foreign apps).
 
 The job tests the latest release; while the latest has no Linux tarball
 yet (its assets are uploaded after the release is created), it tests the
@@ -160,7 +173,8 @@ so a release that cannot write them fails the job. A run that checks no
 log fails. With sea-mlir 0.11.1 the mode `arena` runs (8 logs) and the
 modes `rewrite-log` and `rewrite-log-arrays` are skipped. `just test`
 checks the logs that 0.11.1 wrote, committed in `tests/sea-mlir/logs`;
-it fails when a program that names the mode `arena` has no committed log.
+it fails when a program that names the mode `arena` has no committed
+log.
 
 To run the job's script locally:
 

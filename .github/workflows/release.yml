@@ -15,7 +15,9 @@
 # the tarball is tested from the workflow artifact:
 #   gh workflow run release.yml --ref <branch> -f tag=v<version>
 # A release asset of the same name is never replaced, nor are assets added
-# to a release that is already published, unless overwrite=true.
+# to a release that is already published, unless overwrite=true; then the
+# release goes back to a draft (with its notes written again) until the
+# new assets pass release-test.
 name: Release
 
 on:
@@ -28,7 +30,7 @@ on:
         required: false
         type: string
       overwrite:
-        description: Replace existing assets of the same name / add to a published release
+        description: Replace existing assets of the same name (a published release goes back to draft until tested)
         required: false
         type: boolean
         default: false
@@ -201,7 +203,11 @@ jobs:
             draft=$(gh release view "$TAG" --json isDraft -q .isDraft)
             names=$(gh release view "$TAG" --json assets -q '.assets[].name')
             if [ "$draft" != true ] && [ "$OVERWRITE" != true ]; then
-              echo "the release $TAG is published already; rerun with -f overwrite=true to add assets to it"; exit 1
+              echo "the release $TAG is published already; rerun with -f overwrite=true to replace its assets"; exit 1
+            fi
+            if [ "$OVERWRITE" = true ]; then
+              # Back to a draft until release-test passes, with fresh notes.
+              gh release edit "$TAG" --draft=true --notes-file notes.md
             fi
             for f in "$tgz" "$tgz.sha256"; do
               if grep -qxF "$(basename "$f")" <<< "$names"; then
@@ -224,7 +230,7 @@ jobs:
   # run has it too; a trial writes nothing).
   release-test:
     needs: [build, draft]
-    if: always() && needs.build.result == 'success' && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -277,8 +283,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true ]; then
-            gh release edit "$TAG" --draft=false
-          else
-            echo "$TAG was published already (overwrite run); assets replaced"
-          fi
+          test "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true \
+            || { echo "$TAG is not a draft: the draft job should have left one"; exit 1; }
+          gh release edit "$TAG" --draft=false

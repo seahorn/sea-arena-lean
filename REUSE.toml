@@ -30,10 +30,20 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The sea-mlir Authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
-# The license texts shipped in the binary tarball (docs/Release.md): GPL-3
-# and the GCC Runtime Library Exception from GCC 7.3.0, libuv's license.
+# The license texts shipped in the binary tarball (docs/Release.md). They
+# are third-party license texts, copied verbatim and distributed under
+# their own terms; LicenseRef-license-texts is a local identifier for
+# that, with no text of its own in LICENSES/.
+# GPL-3 and the GCC Runtime Library Exception, from GCC 7.3.0:
 [[annotations]]
-path = ["packaging/licenses/**"]
+path = ["packaging/licenses/GPL-3", "packaging/licenses/GCC-RLE"]
 precedence = "override"
-SPDX-FileCopyrightText = ["Free Software Foundation, Inc.", "libuv project contributors"]
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "LicenseRef-license-texts"
+
+# libuv's licenses and notices, from libuv v1.48.0:
+[[annotations]]
+path = ["packaging/licenses/libuv"]
+precedence = "override"
+SPDX-FileCopyrightText = "libuv project contributors"
 SPDX-License-Identifier = "LicenseRef-license-texts"

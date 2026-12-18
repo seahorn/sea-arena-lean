@@ -16,13 +16,14 @@ https://github.com/seahorn/sea-arena-lean.
 - `MANIFEST.json`: the version, the commit, the Lean toolchain, the
   `--version` text of each tool (the formats and layers it reads), the
   theorems of `just axioms` with the axioms each uses, the glibc version
-  the files need, the shared libraries each file loads, and the sha256 of
-  every file. `SHA256SUMS` lists the same hashes for `sha256sum -c`.
+  the files need, the shared libraries each file loads, and the sha256
+  of every file. `SHA256SUMS` lists the same hashes for `sha256sum -c`.
 - `LICENSE`, `NOTICE`, `licenses/`: the license of sea-arena-lean
   (Apache-2.0 WITH LLVM-exception), CaDiCaL's (MIT), Lean's and the
-  third-party licenses of the Lean toolchain (LLVM's C++ libraries, GMP's
-  LGPL-3), the GPL-3, the GCC Runtime Library Exception (libatomic) and
-  libuv's (MIT). NOTICE says which part is under which license.
+  third-party licenses of the Lean toolchain (LLVM's C++ libraries,
+  GMP's LGPL-3), the GPL-3, the GCC Runtime Library Exception
+  (libatomic) and libuv's (MIT, with BSD-2-Clause and ISC parts).
+  NOTICE says which part is under which license.
 
 ## Requirements
 
