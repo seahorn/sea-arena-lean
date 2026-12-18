@@ -97,7 +97,7 @@
   <!-- composition note -->
   <rect x="20" y="576" width="720" height="38" rx="8" fill="#fff4e0" stroke="#d9731a" stroke-width="1.5"/>
   <text x="380" y="600" text-anchor="middle">The halves compose: checked rewrite + unsat output &#8658; unsat input
-    <tspan class="mono">(unsat_of_claimUpTo2)</tspan></text>
+    <tspan class="mono">(unsat_of_claim, …UpTo, …UpTo2)</tspan></text>
 
   <!-- legend -->
   <rect class="file" x="20" y="630" width="22" height="14" rx="3"/>

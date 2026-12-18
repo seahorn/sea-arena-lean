@@ -120,7 +120,7 @@ elaborated log.
 
 # Trusted and proved
 
-![Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing. Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask.](trust.svg)
+![Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing, the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file). Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask.](trust.svg)
 
 Proved, with no hypothesis: every step kind of the arena log ({stepKind}`d`,
 {stepKind}`e`, {stepKind}`x`, {stepKind}`f`, {stepKind}`w`, {stepKind}`q`) on the direct path and of the elaborated log
@@ -141,7 +141,10 @@ Trusted:
   `Lean.ofReduceBool`. The theorems themselves do not use native
   evaluation.
 * The executable's plumbing: reading the files from disk, passing them to
-  `V.checkD` or `V.check`, printing the verdict.
+  `V.checkD` or `V.check`, printing the verdict and the hidden atoms.
+* The composition of a checked log and a `sea-arena-solve` answer, which
+  is applied by hand: that the file `sea-arena-solve` decided is the
+  checked output file.
 
 Not trusted: sea-mlir's rewriters and their rule names, the elaborator,
 the readers of arena logs and elaborated logs, the SAT solver (CaDiCaL)
@@ -325,7 +328,7 @@ the Boolean atoms near the two sides and evaluates both under each
 assignment. An equation of two bit-vector terms (`ptr-eq` included) is
 decided by the cited `ne` and `diff` facts and the assignment so far, and
 else by linear forms; one it leaves open is the atom of its normalized
-linear form, so {term}`x + k = y + k` and {term}`y = x` are one atom. An
+linear form, so {term}`x + k = y + k` and {term}`x = y` are one atom. An
 `ite` under a linear operator in such a compare is replaced by its
 branch when its condition is known, and its condition is split
 otherwise. An order (`bvult`, `bvsle` and the other six) whose two

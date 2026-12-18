@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 680" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 698" role="img" aria-labelledby="t d">
   <title id="t">The certified chain with arrays and pointers</title>
-  <desc id="d">sea-mlir's rewriter (untrusted) simplifies a query with arrays and pointers and reduces its arrays by Ackermann's reduction; it writes q.in.terms, q.log and q.out.terms with the layers bv, ptr-erasure and arrays. Left: sea-arena-elab (untrusted) turns the log into q.elab, and sea-arena-vcheck (verified: the classes, among them array, the pointer operators read by their definitions, the check of the Ackermann step, the SAT fallback) concludes: exists Y. out is equivalent to exists X. in, where X are the arrays and dropped atoms and Y the cell values (check_sound_vcheckWith). Right: sea-arena-solve (verified) bit-blasts q.out.terms, which has no arrays left, CaDiCaL (untrusted) answers, and the LRAT proof or the model is checked (verified): q.out.terms unsat (solve_unsat_sound). The two compose: q.in.terms is unsat (unsat_of_claimUpTo2). Trusted: the term reader and ofFile, the semantics with arrays and the pointer meaning, the claims, Lean's kernel, compiler and runtime.</desc>
+  <desc id="d">sea-mlir's rewriter (untrusted) simplifies a query with arrays and pointers and reduces its arrays by Ackermann's reduction; it writes q.in.terms, q.log and q.out.terms with the layers bv, ptr-erasure and arrays. Left: sea-arena-elab (untrusted) turns the log into q.elab, and sea-arena-vcheck (verified: the classes, among them array, the pointer operators read by their definitions, the check of the Ackermann step, the SAT fallback) reads q.elab, binds its roots to q.in.terms and q.out.terms, and concludes: exists Y. out is equivalent to exists X. in, where X are the arrays and dropped atoms and Y the cell values (check_sound_vcheckWith). Right: sea-arena-solve (verified) bit-blasts q.out.terms, which has no arrays left, CaDiCaL (untrusted) answers, and the LRAT proof or the model is checked (verified): q.out.terms unsat (solve_unsat_sound). The two compose: q.in.terms is unsat (unsat_of_claimUpTo2). Trusted: the term reader and ofFile, the semantics with arrays and the pointer meaning, the claims, Lean's kernel, compiler and runtime, the executables' plumbing, and the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file).</desc>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#0a2f45"/>
@@ -21,7 +21,7 @@
     .bad2 { font-size: 11px; font-weight: 700; fill: #6b7480; }
     .flow { fill: none; stroke: #0a2f45; stroke-width: 2; marker-end: url(#arr); }
   </style>
-  <rect x="1" y="1" width="758" height="678" rx="10" fill="#fbfdfe" stroke="#e4e6ea" stroke-width="2"/>
+  <rect x="1" y="1" width="758" height="696" rx="10" fill="#fbfdfe" stroke="#e4e6ea" stroke-width="2"/>
 
   <!-- the rewriter and its files -->
   <text class="head" x="20" y="28">REWRITE</text>
@@ -44,6 +44,8 @@
   <rect class="file" x="135" y="232" width="120" height="34" rx="6"/>
   <text class="mono" x="195" y="254" text-anchor="middle">q.elab</text>
   <path class="flow" d="M195 266 V288"/>
+  <path class="flow" d="M385 112 V332 H370"/>
+  <text class="small" x="380" y="282" text-anchor="end">q.in.terms, q.out.terms</text>
   <rect class="ver" x="20" y="288" width="350" height="88" rx="8"/>
   <text class="mono onv" x="195" y="310" text-anchor="middle">sea-arena-vcheck</text>
   <text class="onvs" x="195" y="329" text-anchor="middle">classes, array among them; pointer</text>
@@ -87,18 +89,19 @@
   <text class="mono" x="380" y="532" text-anchor="middle" style="font-size:12px">unsat_of_claimUpTo2</text>
 
   <!-- trusted base -->
-  <rect class="tru" x="20" y="566" width="720" height="52" rx="8"/>
+  <rect class="tru" x="20" y="566" width="720" height="70" rx="8"/>
   <text x="34" y="587" font-weight="700" style="fill:#1f6b39">Trusted:</text>
   <text class="small" x="100" y="587" style="fill:#16191e">the term reader and ofFile; the semantics, with arrays and the pointer meaning;</text>
-  <text class="small" x="100" y="605" style="fill:#16191e">the claims Claim, ClaimUpTo, ClaimUpTo2; Lean's kernel, compiler and runtime.</text>
+  <text class="small" x="100" y="605" style="fill:#16191e">the claims Claim, ClaimUpTo, ClaimUpTo2; Lean's kernel, compiler and runtime; the plumbing;</text>
+  <text class="small" x="100" y="623" style="fill:#16191e">the composition of the two runs by hand: the file sea-arena-solve decided is the checked output file.</text>
 
   <!-- legend -->
-  <rect class="file" x="20" y="642" width="22" height="14" rx="3"/>
-  <text class="small" x="50" y="654">file or result</text>
-  <rect class="ver" x="150" y="642" width="22" height="14" rx="3"/>
-  <text class="small" x="180" y="654">verified (proved in Lean)</text>
-  <rect class="unt" x="340" y="642" width="22" height="14" rx="3"/>
-  <text class="small" x="370" y="654">untrusted (its output is checked)</text>
-  <rect class="tru" x="580" y="642" width="22" height="14" rx="3"/>
-  <text class="small" x="610" y="654">trusted</text>
+  <rect class="file" x="20" y="660" width="22" height="14" rx="3"/>
+  <text class="small" x="50" y="672">file or result</text>
+  <rect class="ver" x="150" y="660" width="22" height="14" rx="3"/>
+  <text class="small" x="180" y="672">verified (proved in Lean)</text>
+  <rect class="unt" x="340" y="660" width="22" height="14" rx="3"/>
+  <text class="small" x="370" y="672">untrusted (its output is checked)</text>
+  <rect class="tru" x="580" y="660" width="22" height="14" rx="3"/>
+  <text class="small" x="610" y="672">trusted</text>
 </svg>

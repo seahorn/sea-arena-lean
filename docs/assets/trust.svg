@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 440" role="img" aria-labelledby="t d">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 494" role="img" aria-labelledby="t d">
   <title id="t">What is trusted, what is proved, what is not trusted</title>
-  <desc id="d">Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel with the axioms propext, Classical.choice and Quot.sound, Lean's compiler and runtime, and the executables' plumbing. Proved in Lean: V.checkD (the direct path) and V.check (the general path), the classes eval, ac, lin, slice, bool, subst, cmp and array, the checks of drops and of the Ackermann step, the SAT fallback with Std's bit-blaster and LRAT checker, the binding of the log to the term files, and sea-arena-solve's encoding, LRAT check and model check. Not trusted, its output is checked: sea-mlir's rewriters and their rule names, sea-arena-elab, the log readers, CaDiCaL and the parser of its proofs, the LRAT trimmer and the search of the CNF simplification. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query that was meant.</desc>
+  <desc id="d">Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel with the axioms propext, Classical.choice and Quot.sound, Lean's compiler and runtime, the executables' plumbing, and the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file). Proved in Lean: V.checkD (the direct path) and V.check (the general path), the classes eval, ac, lin, slice, bool, subst, cmp and array, the checks of drops and of the Ackermann step, the SAT fallback with Std's bit-blaster and LRAT checker, the binding of the log to the term files, and sea-arena-solve's encoding, LRAT check and model check. Not trusted, its output is checked: sea-mlir's rewriters and their rule names, sea-arena-elab, the log readers, CaDiCaL and the parser of its proofs, the LRAT trimmer and the search of the CNF simplification. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query that was meant.</desc>
   <style>
     text { font-family: Inter, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #16191e; font-size: 13px; }
     .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
@@ -11,10 +11,10 @@
     .unt { fill: #ffffff; stroke: #6b7480; stroke-width: 1.8; stroke-dasharray: 6 4; }
     .note { fill: #f1f3f5; stroke: #8b919b; stroke-width: 1.5; }
   </style>
-  <rect x="1" y="1" width="758" height="438" rx="10" fill="#fbfdfe" stroke="#e4e6ea" stroke-width="2"/>
+  <rect x="1" y="1" width="758" height="492" rx="10" fill="#fbfdfe" stroke="#e4e6ea" stroke-width="2"/>
 
   <!-- trusted -->
-  <rect class="tru" x="20" y="20" width="232" height="318" rx="8"/>
+  <rect class="tru" x="20" y="20" width="232" height="372" rx="8"/>
   <text class="h" x="34" y="44" style="fill:#1f6b39">TRUSTED</text>
   <text class="sub" x="34" y="62">the statement and what runs it</text>
   <text x="34" y="92">the semantics (Sem): terms,</text>
@@ -28,9 +28,12 @@
   <text x="34" y="264">(as for <tspan class="mono">bv_decide</tspan>)</text>
   <text x="34" y="290">the executables' plumbing:</text>
   <text x="34" y="307">read files, print the verdict</text>
+  <text x="34" y="333">the composition of the two</text>
+  <text x="34" y="350">runs by hand: the file solve</text>
+  <text x="34" y="367">decided is the checked output</text>
 
   <!-- proved -->
-  <rect class="ver" x="264" y="20" width="232" height="318" rx="8"/>
+  <rect class="ver" x="264" y="20" width="232" height="372" rx="8"/>
   <text class="h" x="278" y="44" style="fill:#12597a">PROVED IN LEAN</text>
   <text class="sub" x="278" y="62">theorems with no hypothesis</text>
   <text x="278" y="92"><tspan class="mono">V.checkD</tspan> (direct path),</text>
@@ -46,7 +49,7 @@
   <text x="278" y="307">LRAT check, model check</text>
 
   <!-- not trusted -->
-  <rect class="unt" x="508" y="20" width="232" height="318" rx="8"/>
+  <rect class="unt" x="508" y="20" width="232" height="372" rx="8"/>
   <text class="h" x="522" y="44" style="fill:#4a515c">NOT TRUSTED</text>
   <text class="sub" x="522" y="62">a mistake makes a check fail</text>
   <text x="522" y="92">sea-mlir's rewriters and their</text>
@@ -60,7 +63,7 @@
   <text x="522" y="264">of the CNF simplification</text>
 
   <!-- tested / not covered -->
-  <rect class="note" x="20" y="354" width="720" height="66" rx="8"/>
-  <text x="34" y="378"><tspan font-weight="700">Tested, not proved:</tspan> that the pointer meaning is the pointer erasure of sea-mlir.</text>
-  <text x="34" y="402"><tspan font-weight="700">Not covered:</tspan> that <tspan class="mono">q.in.terms</tspan> is the query you meant to ask.</text>
+  <rect class="note" x="20" y="408" width="720" height="66" rx="8"/>
+  <text x="34" y="432"><tspan font-weight="700">Tested, not proved:</tspan> that the pointer meaning is the pointer erasure of sea-mlir.</text>
+  <text x="34" y="456"><tspan font-weight="700">Not covered:</tspan> that <tspan class="mono">q.in.terms</tspan> is the query you meant to ask.</text>
 </svg>

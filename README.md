@@ -33,8 +33,8 @@ In short:
 - `sea-arena-solve` decides the rewritten query and checks its own
   answer: `unsat` by an LRAT proof that Lean's verified checker accepts,
   `sat` by evaluating every node under the model.
-- Together they certify that the original query is unsatisfiable: a
-  lemma (`V.unsat_of_claimUpTo2`) composes the two results, with the
+- Together they certify that the original query is unsatisfiable when
+  the rewritten one is: a lemma (`V.unsat_of_claimUpTo2`) composes the two results, with the
   rewriters, the elaborator and the SAT solver outside the trusted base.
   The tools are separate programs, so the composition is applied by
   hand.
@@ -64,7 +64,8 @@ flowchart TD
   log --> vd["sea-arena-vcheck --arena<br/>direct path"]
   files --> vd
   log --> el["sea-arena-elab<br/>elaborator"]
-  vd -. "exit 5, or a log with layers:<br/>take the general path" .-> el
+  vd -. "exit 5 or layers" .-> el
+  files --> el
   el --> elab(["q.elab"])
   elab --> vg["sea-arena-vcheck<br/>general path"]
   files --> vg
@@ -99,7 +100,8 @@ flowchart TD
   rw["sea-mlir simplifier<br/>arrays, Ackermann"] --> f(["q.in.terms, q.log,<br/>q.out.terms<br/>layers: bv, ptr-erasure,<br/>arrays"])
   f --> el["sea-arena-elab"]
   el --> vg["sea-arena-vcheck<br/>classes, array included;<br/>pointers by definition;<br/>ack check"]
-  vg --> c["∃Y. out ≡ ∃X. in<br/>V.check_sound_vcheckWith"]
+  f -- "q.in.terms, q.out.terms" --> vg
+  vg --> c["∃Y. out ⇔ ∃X. in<br/>V.check_sound_vcheckWith"]
   f -- "q.out.terms<br/>(no arrays left)" --> s["sea-arena-solve<br/>bit-blast (Std);<br/>pointers by definition"]
   s -- CNF --> cad["CaDiCaL"]
   cad -- "LRAT proof or model" --> chk["LRAT check (Std)<br/>or model check"]
@@ -149,14 +151,17 @@ model of the input is built.
 ## 🐢 Why the result is certified
 
 <p align="center">
-  <img src="docs/assets/trust.svg" alt="Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing. Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask." width="760">
+  <img src="docs/assets/trust.svg" alt="Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing, the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file). Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask." width="760">
 </p>
 
 The theorems quantify over every log and every SAT oracle, so whatever
 the rewriter, the elaborator or CaDiCaL produce, an accepted log proves
 its claim. What is left to trust is the statement (what a term file
 means and what the claims say), the reader that turns a term file into
-terms, and Lean itself. `just axioms` fails unless the main theorems use
+terms, the executables' plumbing (reading files, printing the verdict and
+the hidden atoms), the composition of the two runs by hand (that the
+file sea-arena-solve decided is the checked output file), and Lean
+itself. `just axioms` fails unless the main theorems use
 only `propext`, `Classical.choice` and `Quot.sound`. The executables run
 the compiled code the theorems are about, so the Lean compiler and
 runtime are trusted, as for `bv_decide`. `docs/Proof.md` has the

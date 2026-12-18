@@ -51,8 +51,9 @@ the queries themselves:
   verified bit-blaster and LRAT checker, and checks satisfying assignments
   against the semantics.
 
-Together they certify that a query is unsatisfiable: the rewrite is
-checked, the rewritten query is decided, and a theorem composes the two.
+Together they certify that a query is unsatisfiable when its rewrite is:
+the rewrite is checked, the rewritten query is decided, and a theorem
+composes the two.
 
 The manual starts with the reasons for all this, then follows one small
 rewrite through every tool. The middle chapters describe the file formats

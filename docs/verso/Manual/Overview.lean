@@ -97,9 +97,9 @@ log is outside what it checks directly.
 
 The rewriter's input and output are _term files_: a node per line, and a
 list of asserted roots. A certificate claims that the two files have the
-same truth value under every interpretation of their variables. This is
-equivalence, not only equisatisfiability: the output has exactly the
-models of the input, so a model of the output is a model of the input.
+same truth value under every interpretation of their variables. With
+nothing hidden this is equivalence, not only equisatisfiability: the
+output has exactly the models of the input.
 
 Two kinds of steps hide atoms, and the claim says which:
 
