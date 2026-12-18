@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Documentation: the README shows how the tools fit, the certified
+  chain with arrays and pointers, and the trust base, as diagrams; the
+  manual has a chapter on arrays and pointers (layers, the class array,
+  the Ackermann step with a checked example, the chain to a certified
+  `unsat`) and covers format version 2, the `w` and `ack` steps, the
+  three claims, the class cmp and the pointer readings of the classes.
 - The class bool decides an order (bvult, bvule, bvugt, bvuge, bvslt,
   bvsle, bvsgt, bvsge) whose two arguments have one value, one node or
   two equal numerals: false when strict, true otherwise (`bevOrd`,
