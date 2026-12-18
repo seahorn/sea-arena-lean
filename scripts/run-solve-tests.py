@@ -13,7 +13,12 @@ the error line must contain (bad-ptr-arrays, bad-arrays-eq: `.terms:4:`, the nod
 
 The pointer tests (sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment) run the layer
 ptr-erasure: the pointer nodes are expanded, and the clause bounds (700, 10, 900) pin that a
-pointer node has no variable or constraint of its own. The array refusals (bad-ptr-arrays,
+pointer node has no variable or constraint of its own. sat-app-other (two selects of an
+atom of sort other at two pointer indices, the strides atoms of sort other) and sat-app-nested (a
+foreign function of sort other read by another one, at arguments that are expanded sums, and two
+distinct atoms of sort other) pin the model of the foreign layer: the carrier of other is the
+bit-vectors of the variables' width and a foreign function is read off the formula's foreign
+nodes; with one constant function and one value of sort other the model check fails. The array refusals (bad-ptr-arrays,
 bad-arrays-eq) are refused at the line of the node.
 
 The clause bound pins the encoding's use of constants and expansions

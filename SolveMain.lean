@@ -25,7 +25,9 @@ checks each step; `--no-units`: off), runs CaDiCaL (untrusted), and
   applied): the roots are false together under every interpretation.
 - sat: reads CaDiCaL's model (the replaced variables from their units and
   equivalences), builds an interpretation from the bits of
-  the atoms' variables, extended by the dropped free definitions
+  the atoms' variables (`other`: the bit-vectors of its variables' width)
+  and of the foreign nodes' variables (`appTable`), extended by the
+  dropped free definitions
   (`extendModel`), and evaluates every node (`V.evalNodes`, `Sem.evalOp`
   per node). Accepted: `V.solve_sat_sound` (the roots are true under it).
 
@@ -85,21 +87,73 @@ def bitIn (model : Std.HashMap Nat Bool) (map : Std.HashMap BVBit Nat) (aigSize 
 def bvIn (model : Std.HashMap Nat Bool) (map : Std.HashMap BVBit Nat) (aigSize w m : Nat) : BitVec w :=
   BitVec.ofNat w <| (List.finRange w).foldr (fun i acc => 2 * acc + (if bitIn model map aigSize w m i.1 i.2 then 1 else 0)) 0
 
-/-- The interpretation of a model: each atom (name, sort) the value of its
-first node's variable; `other` is `Unit`; foreign functions constant. -/
-def modelInterp (vals : Std.HashMap (String × Srt) (Arg Unit)) : Interp :=
-  { U := Unit, elem := (), deq := inferInstance,
+/-- A value of a model: the carrier of `other` is the bit-vectors of width
+K (`V.kOf`, as the encoding gives a node of sort `other` a variable of
+that width). -/
+abbrev MArg (K : Nat) := Arg (BitVec K)
+
+/-- An argument as part of a key of a foreign function's table: its sort
+and value; `none` for an array (no value: the tool refuses arrays). -/
+def argKey {K : Nat} : MArg K → Option (Srt × Nat)
+  | ⟨.bool, b⟩ => some (.bool, if (show Bool from b) then 1 else 0)
+  | ⟨.bv w, x⟩ => some (.bv w, (show BitVec w from x).toNat)
+  | ⟨.other, u⟩ => some (.other, (show BitVec K from u).toNat)
+  | ⟨.array _ _, _⟩ => none
+
+/-- The foreign functions of a model: (name, result sort, the arguments'
+keys) -> value. -/
+abbrev FnTable (K : Nat) := Std.HashMap (String × Srt × List (Srt × Nat)) (MArg K)
+
+/-- The interpretation of a model: the carrier of `other` is `BitVec K`,
+each atom (name, sort) the value of its first node's variable, a foreign
+function its table's value at the arguments (`appTable`), the default
+elsewhere. -/
+def modelInterp (K : Nat) (vals : Std.HashMap (String × Srt) (MArg K)) (tbl : FnTable K) : Interp :=
+  { U := BitVec K, elem := 0, deq := inferInstance,
     atom := fun name s => match vals[(name, s)]? with
       | some v => v.as s
       | none => default
-    fn := fun _ _ _ => default }
+    fn := fun name r as => match as.mapM argKey with
+      | some ks => match tbl[(name, r, ks)]? with
+        | some v => v.as r
+        | none => default
+      | none => default }
 
-/-- The value of node n under the atoms' values `vals` (`V.evalG` per
-node, memoized; an explicit stack, for deep terms). `none`: a node not in
-the store, or fuel (steps) out. Untrusted: the model check evaluates every node again. -/
-def evalNode (S : V.Store) (fuel : Nat) (vals : Std.HashMap (String × Srt) (Arg Unit))
-    (memo : Std.HashMap Nat (Arg Unit)) (n : Nat) : Option (Arg Unit) × Std.HashMap Nat (Arg Unit) := Id.run do
-  let I := modelInterp vals
+/-- The table of the foreign functions of a model. Every node in file
+order (a node's arguments come before it) gets a value: a foreign node
+of the formula (`apps`: node -> its variable's value) its variable's
+value, any other node `V.evalG` under the atoms' values `vals` (a foreign
+node outside the formula: the default; no node of the formula reads it,
+`V.gather` visits a foreign node's arguments). A foreign node of the
+formula gives its symbol (name, sort, argument sorts) its value at its
+arguments' values; the first one wins (Ackermann's constraints make the
+others agree). Untrusted: the model check evaluates every node again. -/
+def appTable (K : Nat) (S : V.Store) (steps : List Step) (vals : Std.HashMap (String × Srt) (MArg K))
+    (apps : Std.HashMap Nat (MArg K)) : FnTable K := Id.run do
+  let I := modelInterp K vals {}
+  let mut memo : Std.HashMap Nat (MArg K) := {}
+  let mut tbl : FnTable K := {}
+  for st in steps do
+    let some e := S[st.id]? | continue
+    match e.term with
+    | .node o s _ =>
+      let some vs := V.argVals memo e.args.toList | continue
+      match o, apps[st.id]? with
+      | .app name, some v =>
+        memo := memo.insert st.id v
+        if let some ks := vs.mapM argKey then
+          if !tbl.contains (name, s, ks) then tbl := tbl.insert (name, s, ks) v
+      | _, _ => memo := memo.insert st.id ⟨s, V.evalG I o s vs⟩
+  return tbl
+
+/-- The value of node n under the atoms' values `vals` and the foreign
+functions' table `tbl` (`V.evalG` per node, memoized; an explicit stack,
+for deep terms). `none`: a node not in the store, or fuel (steps) out.
+Untrusted: the model check evaluates every node again. -/
+def evalNode (K : Nat) (S : V.Store) (fuel : Nat) (vals : Std.HashMap (String × Srt) (MArg K))
+    (tbl : FnTable K) (memo : Std.HashMap Nat (MArg K)) (n : Nat) :
+    Option (MArg K) × Std.HashMap Nat (MArg K) := Id.run do
+  let I := modelInterp K vals tbl
   let mut memo := memo
   let mut st : List (Nat × Bool) := [(n, false)]
   for _ in [0:fuel] do
@@ -125,25 +179,25 @@ def evalNode (S : V.Store) (fuel : Nat) (vals : Std.HashMap (String × Srt) (Arg
 dropped first, its atom the value of its right side (`f`: the identity, or
 a flip for `--test-corrupt`). The memo is shared: a definition's right side
 reads only atoms of definitions dropped after it (or none). -/
-def extendModel (S : V.Store) (defs : Array V.FreeDef) (f : Arg Unit → Arg Unit)
-    (vals : Std.HashMap (String × Srt) (Arg Unit)) : Std.HashMap (String × Srt) (Arg Unit) := Id.run do
+def extendModel (K : Nat) (S : V.Store) (defs : Array V.FreeDef) (f : MArg K → MArg K) (tbl : FnTable K)
+    (vals : Std.HashMap (String × Srt) (MArg K)) : Std.HashMap (String × Srt) (MArg K) := Id.run do
   let mut vals := vals
-  let mut memo : Std.HashMap Nat (Arg Unit) := {}
+  let mut memo : Std.HashMap Nat (MArg K) := {}
   -- each node is pushed once per reader and once to be evaluated
   let fuel := S.fold (fun k _ e => k + e.args.size + 2) 2
   for d in defs.reverse do
     let some k := V.atomKey S d.atom | continue
     let v ← match d.rhs with
-      | .const b => pure (some (⟨.bool, b⟩ : Arg Unit))
+      | .const b => pure (some (⟨.bool, b⟩ : MArg K))
       | .node t =>
-        let (v, m) := evalNode S fuel vals memo t
+        let (v, m) := evalNode K S fuel vals tbl memo t
         memo := m
         pure v
     if let some v := v then vals := vals.insert k (f v)
   return vals
 
 /-- Flip a value (`--test-corrupt`). -/
-def flipArg : Arg Unit → Arg Unit
+def flipArg {U : Type} : Arg U → Arg U
   | ⟨.bool, b⟩ => ⟨.bool, !b⟩
   | ⟨.bv w, x⟩ => ⟨.bv w, show BitVec w from ~~~(show BitVec w from x)⟩
   | a => a
@@ -559,17 +613,25 @@ def main (argv : List String) : IO UInt32 := do
         | .inl b => m.insert (v + 1) b
         | .inr (u, p) => m.insert (v + 1) (m.getD (u + 1) false == p)) (parseModel out.stdout)
       let model := if opts.corrupt then model.map fun _ b => !b else model
-      let mut vals : Std.HashMap (String × Srt) (Arg Unit) := {}
+      -- the carrier of `other`: the bit-vectors of the width of its variables
+      let K := V.kOf S
+      -- node m's variable's value at sort s (an array has no variable)
+      let varVal (m : Nat) : Srt → MArg K
+        | .bool => ⟨.bool, bitIn model map aigSize 1 m 0 (by decide)⟩
+        | .bv w => ⟨.bv w, bvIn model map aigSize w m⟩
+        | .other => ⟨.other, bvIn model map aigSize K m⟩
+        | .array i e => ⟨.array i e, fun _ => 0⟩
+      let mut vals : Std.HashMap (String × Srt) (MArg K) := {}
       for ((name, s), m) in g.atoms.toList do
-        let v : Arg Unit := match s with
-          | .bool => ⟨.bool, bitIn model map aigSize 1 m 0 (by decide)⟩
-          | .bv w => ⟨.bv w, bvIn model map aigSize w m⟩
-          | .other => ⟨.other, ()⟩
-          | .array i e => ⟨.array i e, fun _ => 0⟩
-        vals := vals.insert (name, s) v
+        vals := vals.insert (name, s) (varVal m s)
+      -- the foreign nodes of the formula: their variables' values
+      let mut apps : Std.HashMap Nat (MArg K) := {}
+      for m in g.apps do
+        if let some e := S[m]? then apps := apps.insert m (varVal m e.term.srt)
+      let tbl ← IO.lazyPure fun _ => appTable K S steps.toList vals apps
       -- the dropped definitions' atoms: their values, last dropped first
-      let vals' ← IO.lazyPure fun _ => extendModel S fd.defs (if opts.corrupt then flipArg else id) vals
-      let I := modelInterp vals'
+      let vals' ← IO.lazyPure fun _ => extendModel K S fd.defs (if opts.corrupt then flipArg else id) tbl vals
+      let I := modelInterp K vals' tbl
       let M ← IO.lazyPure fun _ => V.evalNodes I S steps.toList {}
       let ok := match M with
         | some M => V.evalRoots M roots.toList

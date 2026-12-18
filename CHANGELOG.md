@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- `sea-arena-solve`: a `sat` model of a file with foreign functions
+  (`app`) or values of sort `other` passes the model check. The model
+  was `other` = `Unit` with every foreign function constant, so a
+  satisfiable file that needs two values of sort `other` or two values
+  of one function (two `select`s of one memory atom that differ, as
+  sea-mlir writes before the Ackermann reduction of arrays) got
+  `unknown` (`solve.model`). The carrier of `other` is now the
+  bit-vectors of the width of its variables, and each foreign function
+  is read off the formula's foreign nodes (`appTable`). Untrusted code
+  only; `V.solve_sat_sound` holds for every interpretation.
 - `--version` states the formats the tools read: versions 1 and 2 of
   arena logs, term files and elaborated logs, and the layers `bv`,
   `ptr-erasure`, `arrays` (it said version 1 only).

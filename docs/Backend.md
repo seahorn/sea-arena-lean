@@ -29,9 +29,7 @@ in `ArenaReplay/V/Solve.lean`):
    the pointer operators are `Op.ptr` (`Sem.ptrConv`, as for
    sea-arena-vcheck), encoded by their definitions (`ptrBvDef`,
    `ptrBoolDef`) and evaluated by them in the model check (`Sem.ptrOp`);
-   `ptr-segment` stays a foreign operator (Ackermann's constraints; the
-   model interprets every foreign operator as a constant, so a `sat`
-   answer that needs two different values of one is `unknown`). A file
+   `ptr-segment` stays a foreign operator (Ackermann's constraints). A file
    that uses arrays (an array operator, or a node with an argument of
    array sort) is refused (`terms.layer`): the encoding has no
    constraints for them and the model check no array values. An array
@@ -62,8 +60,14 @@ in `ArenaReplay/V/Solve.lean`):
    `bv_decide`), Std's `LRAT.check` against the CNF of step 3;
    sat: the model's bits of each atom's variable (DIMACS variable = AIG
    atom + AIG size + 1; a variable that a unit or an equivalence
-   replaced gets its value from it) give an interpretation (`other` = `Unit`), extended by
-   the free definitions, and
+   replaced gets its value from it) give an interpretation: the carrier
+   of `other` is the bit-vectors of width `kOf S` (the width of the
+   variables of the nodes of sort `other`), an atom is its variable's
+   value, and a foreign function is read off the formula's foreign
+   nodes, the value of the first node of the symbol at its arguments'
+   values (`appTable` in `SolveMain.lean`, untrusted; Ackermann's
+   constraints make the others agree), the default elsewhere. It is
+   extended by the free definitions, and
    `evalNodes` evaluates every node of the file (`Sem.evalOp` per node,
    memoized by id) and the roots.
 
@@ -405,7 +409,11 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
 - sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment: the layer
   `ptr-erasure` (every pointer operator of the table, integer
   arguments in decimal and `0x` with a sign, an unused array atom;
-  `ptr-segment` through Ackermann's constraints). bad-ptr-arrays (a
+  `ptr-segment` through Ackermann's constraints). sat-app-other (two
+  `select`s of an atom of sort `other` at two pointer indices) and
+  sat-app-nested (a foreign function of sort `other` read by another,
+  at expanded arguments; two distinct atoms of sort `other`): the
+  model of the foreign layer. bad-ptr-arrays (a
   `select`) and bad-arrays-eq (`=` of two arrays) are refused
   (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal

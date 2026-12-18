@@ -23,6 +23,8 @@ unsat-dupatom.terms unsat
 unsat-dupatom-self.terms unsat
 sat-chainrev.terms sat
 sat-ptr.terms sat 700
+sat-app-other.terms sat
+sat-app-nested.terms sat
 unsat-ptr.terms unsat 10
 unsat-ptr-overlap.terms unsat 900
 unsat-ptr-segment.terms unsat
