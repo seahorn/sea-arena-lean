@@ -525,7 +525,7 @@ theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf :
   · simp at hφ
 
 /-- Soundness of an `unsat` verdict of `sea-arena-solve`. If the term
-file's node lines and roots (`Terms.read`) convert to terms
+file's node lines and roots (`Terms.readL`; with the layer ptr-erasure, steps marked `ptrLayer`) convert to terms
 (`Sem.ofFile`) and load into a store (`loadSteps`) whose roots are
 Boolean, and an LRAT proof checks (Std's `LRAT.check`) against the CNF of
 the bit-blasted formula of the roots (or of their conjuncts, any of them

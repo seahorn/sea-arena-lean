@@ -147,11 +147,10 @@ condition's bit. With the layer `ptr-erasure`, the pointer operators of
 sort bv are expanded too (`ptrBvExpr`, the right sides of `ptrBvDef`: a
 pointer index or offset as its sum, `ptr-diff` as a subtraction, a
 marker as its argument; `ptrBvExpr_eval`), and the Boolean ones (`ptr-eq`,
-`overlap`) are Boolean expansions (`ptrBoolDef`). Without the expansion
-of the bv operators, every pointer node kept a variable and an equality
-constraint: on sea-mlir's rewritten queries the simplified CNF was up to 11 times
-larger than that of the same query with the pointers erased by the
-writer; with it the two are within a few percent.
+`overlap`) are Boolean expansions (`ptrBoolDef`). So a pointer
+node has no variable and no constraint of its own, and the CNF is about
+the size of the one for the same query with the pointers erased by the
+writer.
 Expansions are built once per node in file order, so
 they share their arguments' expressions, and Std's bit-blaster caches a
 `BVExpr` by hash and structural equality, so a shared node is blasted
