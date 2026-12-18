@@ -186,11 +186,13 @@ The theorem of the certified checker, for term files `fin`, `fout` read
 by `Terms.read` and converted by `ofFile` to `tin`, `tout`, and an
 elaborated log that the checker accepts:
 
-    TermFile.wf tin ∧ TermFile.wf tout ∧ ClaimUpTo tin tout r.hidden
+    TermFile.wf tin ∧ TermFile.wf tout ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 
-where `r.hidden` are the atoms the log's drops hide at q; for a log
-without drops it is empty and the claim is `Claim tin tout`
-(`V.check_sound_claim`). The steps:
+where `r.hidden` are the atoms the log's drops hide at q and
+`r.hiddenOut` the cell values of its ack steps; without ack steps
+`r.hiddenOut` is empty and the claim is `ClaimUpTo tin tout r.hidden`
+(`V.check_sound_upTo`), and for a log without drops or ack steps both
+are empty and the claim is `Claim tin tout` (`V.check_sound_claim`). The steps:
 
 1. The store: `termOf store n` (the d / v structure of node n) is `wf`
    for every node the d checks accepted (d checks imply `opOk`).

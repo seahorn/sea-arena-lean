@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The class bool decides an order (bvult, bvule, bvugt, bvuge, bvslt,
+  bvsle, bvsgt, bvsge) whose two arguments have one value, one node or
+  two equal numerals: false when strict, true otherwise (`bevOrd`,
+  `bevOrd_ok`); any other order stays an atom. The elaborator reads such
+  an order in a bool view as a structure over its two arguments, read as
+  leaves. Matches sea-mlir's arena-check.py `check_bool` (rules
+  bv.cmp.refl).
 - `sea-arena-solve` reads term files with the layers `ptr-erasure` and
   `arrays` (`sea-terms 2 bv ptr-erasure arrays`, as sea-mlir's rewriter
   writes its output after the Ackermann reduction of arrays). The

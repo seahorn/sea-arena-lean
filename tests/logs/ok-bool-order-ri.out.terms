@@ -1,0 +1,8 @@
+sea-terms 1
+0 atom bv8 "x"
+1 atom bool "c"
+3 ite bv8 1 0 0
+2 atom bv8 "z"
+11 = bool 3 2
+15 and bool 11 11
+assert 15

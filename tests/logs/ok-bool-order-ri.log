@@ -1,0 +1,15 @@
+{"t":"arena","version":1}
+{"t":"d","id":0,"op":"atom","sort":"bv8","text":"x","args":[]}
+{"t":"d","id":1,"op":"atom","sort":"bool","text":"c","args":[]}
+{"t":"d","id":2,"op":"atom","sort":"bv8","text":"z","args":[]}
+{"t":"d","id":3,"op":"ite","sort":"bv8","args":[1,0,0]}
+{"t":"e","id":0,"a":3,"b":0,"rule":"ite.same","class":"bool","hints":[]}
+{"t":"d","id":10,"op":"bvule","sort":"bool","args":[3,0]}
+{"t":"d","id":11,"op":"=","sort":"bool","args":[3,2]}
+{"t":"d","id":12,"op":"and","sort":"bool","args":[11,10]}
+{"t":"d","id":13,"op":"bvsge","sort":"bool","args":[0,3]}
+{"t":"d","id":14,"op":"and","sort":"bool","args":[11,13]}
+{"t":"d","id":15,"op":"and","sort":"bool","args":[12,14]}
+{"t":"e","id":1,"a":12,"b":11,"rule":"bv.ule.self","class":"bool","hints":[]}
+{"t":"e","id":2,"a":14,"b":11,"rule":"bv.sge.self","class":"bool","hints":[]}
+{"t":"q","in":[15],"out":[15]}

@@ -162,7 +162,9 @@ items, lin reads through bvadd, bvsub, bvneg, bvnot and bvmul by constants (and
 the cone `zero_low` reads for a refuted equation), slice through concat,
 extract and the extensions (and a Boolean side that is an equation, as a
 structure over its two sides), bool through the interpreted Boolean operators
-within depth 6 plus the ite trees `ite_push` walks, subst a and b, the
+within depth 6 (and an order whose two arguments are one class or have one
+constant, as a structure over its arguments, read as leaves) plus the ite
+trees `ite_push` walks, subst a and b, the
 defining conjunct (marked first, so that b_k, a leaf of its class, reads
 as its handle), the sides of its hypothesis, and the conjunct pairs as
 eqh walks them (a pair of one class or the hypothesis pair: two leaves;
@@ -177,7 +179,10 @@ the base a leaf), eval the d structure. Then:
   of a lin step);
 - a node whose structure the class reads reads as its current structure: a
   v step if the arena patched one of its arguments (eval reads the d
-  structure, so its nodes stay);
+  structure, so its nodes stay); a bool order whose two arguments are two
+  nodes of one class reads as a v step over its first argument twice, so
+  that both read as one node even when one of them is also read as a
+  structure;
 - a node the class only compares reads as the handle of the first such
   node of its class in the walk, so that leaves equal by the log are one
   node; a literal comes first. A literal compared by subst reads as

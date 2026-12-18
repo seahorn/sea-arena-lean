@@ -21,7 +21,9 @@ Two checks, either suffices:
   assignment of the Boolean atoms met while evaluating them. Values are
   Booleans, numerals and nodes (`BVal`); not, and, or, xor, =>, iff, ite
   (of any sort), =, ptr-eq and distinct are interpreted within depth D of
-  the sides (D = 1..6), every other Boolean node is an atom (by identity)
+  the sides (D = 1..6), and so is an order of two arguments with one
+  value (`bevOrd`: false when strict, true otherwise); every other Boolean
+  node is an atom (by identity)
   and so is a compare of two node values that is not decided (by the
   values, a cited fact or linear forms): an atom keyed by the linear form
   of their difference up to sign, or by the pair of values when they have
@@ -339,6 +341,24 @@ def bevAnd (V : View) (rec : BMemo → Nat → ER BVal) (m : Nat) (stop : Bool) 
   | .need memo k => .need memo k
   | .bad => .bad
 
+/-- The truth of an order compare of two equal values: false for a
+strict order, true for a non-strict one; `none` for another operator. -/
+def ordRefl : Op → Option Bool
+  | .bvult | .bvugt | .bvslt | .bvsgt => some false
+  | .bvule | .bvuge | .bvsle | .bvsge => some true
+  | _ => none
+
+/-- An order compare (`ordRefl`) over the arguments y1, y2 (read): decided
+when the two have one value (`valOf`: one node, or two equal numerals;
+the arguments are not evaluated), else the atom of the node (`bleaf`);
+another operator is a leaf. -/
+def bevOrd (X : BCtx) (memo : BMemo) (m : Nat) (s : Srt) (o : Op) (y1 y2 : Nat) : ER BVal :=
+  match ordRefl o with
+  | some r =>
+    if valOf X.S (rd X.V y1) == valOf X.S (rd X.V y2) then .ok (memo.insert m (.b r)) (.b r)
+    else bleaf X memo m s
+  | none => bleaf X memo m s
+
 /-- An opened node m (operator o other than `and` / `or`, sort s,
 arguments ys), `rec` evaluating an argument (read through the view). -/
 def bevOp (X : BCtx) (rec : BMemo → Nat → ER BVal) (m : Nat) (s : Srt) (o : Op) (ys : List Nat)
@@ -395,6 +415,7 @@ def bevOp (X : BCtx) (rec : BMemo → Nat → ER BVal) (m : Nat) (s : Srt) (o : 
     | .ok _ _ => .bad
     | .need memo k => .need memo k
     | .bad => .bad
+  | _, [y1, y2] => bevOrd X memo m s o y1 y2
   | _, _ => bleaf X memo m s
 
 /-- The value of node m (read already) under the assignment: a literal is
@@ -1175,6 +1196,42 @@ theorem bevCmp_ok (hS : StoreOk X.S) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X
     all_goals simp at h
   all_goals simp at h
 
+/-- An order compare of one value with itself is `ordRefl`'s truth. -/
+theorem evalOp_ordRefl {o : Op} {r : Bool} (h : ordRefl o = some r) (a : Arg I.U) :
+    Sem.evalOp I.atom I.fn o .bool [a, a] = r := by
+  cases o <;> simp only [ordRefl, reduceCtorEq, Option.some.injEq] at h <;> subst h <;>
+    (simp [Sem.evalOp, Sem.boolOp, Sem.cmpOp, BitVec.ult_eq_decide, BitVec.ule_eq_decide,
+      BitVec.slt_eq_decide, BitVec.sle_eq_decide]; rfl)
+
+theorem ordRefl_srt {o : Op} {r : Bool} (h : ordRefl o = some r) {s : Srt} {ss : List Srt}
+    (hwf : opOk o s ss = true) : s = .bool := by
+  cases o <;> simp only [ordRefl, reduceCtorEq] at h <;> simp only [opOk] at hwf <;>
+    split at hwf <;> simp_all
+
+theorem bevOrd_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg)
+    {m : Nat} {o : Op} {s : Srt} {ts : List Term} {y1 y2 : Nat} {memo memo' : BMemo} {v : BVal}
+    (he : X.S.term? m = some (.node o s ts)) (hargs : All2 (fun y t => X.S.term? y = some t) [y1, y2] ts)
+    (hwf : opOk o s (ts.map Term.srt) = true) (hm : BMemoOk X.S I memo)
+    (h : bevOrd X memo m s o y1 y2 = .ok memo' v) : BMemoOk X.S I memo' ∧ EvOk X.S I m v := by
+  unfold bevOrd at h
+  split at h
+  · next r hr =>
+    split at h
+    · next heq =>
+      simp only [ER.ok.injEq] at h; obtain ⟨rfl, rfl⟩ := h
+      cases hargs with | @cons _ t1 _ _ h1 hargs =>
+      cases hargs with | @cons _ t2 _ _ h2 hnil =>
+      cases hnil
+      have hs := ordRefl_srt hr hwf
+      subst hs
+      have h12 : val I t1 = val I t2 := by
+        rw [arg_val hV h1 I, arg_val hV h2 I, ← valOf_mean hS I, ← valOf_mean hS I, eq_of_beq heq]
+      refine fin_ok hm ?_ trivial
+      rw [tm_of he, val_node]
+      simp only [List.map, h12, evalOp_ordRefl hr, mean]
+    · exact bleaf_ok hc hm he h
+  · exact bleaf_ok hc hm he h
+
 theorem bevOp_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg) (hd : DecOk X.S I X.dec)
     {rec : BMemo → Nat → ER BVal} (hrec : RecOk X I rec) {m : Nat} {o : Op} {s : Srt} {ts : List Term}
     {ys : List Nat} {memo memo' : BMemo} {v : BVal}
@@ -1313,6 +1370,8 @@ theorem bevOp_ok (hS : StoreOk X.S) (hV : ViewOk X.S X.V) (hc : Cons X.S I X.asg
           rw [arg_val hV h1 I]; exact hv.1
       all_goals simp at h
     all_goals simp at h
+  · -- an order (else a leaf)
+    exact bevOrd_ok hS hV hc he hargs hwf hm h
   · exact bleaf_ok hc hm he h
 
 /-! The memo a needed atom returns holds (the evaluation below the split
@@ -1326,6 +1385,15 @@ theorem bleaf_need {memo memo' : BMemo} {m : Nat} {s : Srt} {k : BKey}
     · simp at h
     · simp only [ER.need.injEq] at h; exact h.1.symm
   · simp at h
+
+theorem bevOrd_need {memo memo' : BMemo} {m : Nat} {s : Srt} {o : Op} {y1 y2 : Nat} {k : BKey}
+    (h : bevOrd X memo m s o y1 y2 = .need memo' k) : memo' = memo := by
+  unfold bevOrd at h
+  split at h
+  · split at h
+    · simp at h
+    · exact bleaf_need h
+  · exact bleaf_need h
 
 theorem bevBs_need {rec : BMemo → Nat → ER BVal} (hrec : RecOk X I rec) (stop : Option Bool) :
     ∀ (ys : List Nat) (memo memo' : BMemo) (k : BKey), BMemoOk X.S I memo →
@@ -1361,6 +1429,7 @@ theorem bevOp_need {rec : BMemo → Nat → ER BVal} (hrec : RecOk X I rec) {m :
   all_goals first
     | exact bevCmp_need hrec hm h
     | (rw [bleaf_need h]; exact hm)
+    | (rw [bevOrd_need h]; exact hm)
     | solve_by_elim [RecOk.ok hrec, RecOk.need hrec, bevBs_need hrec]
 
 /-! `and` / `or` with progress. -/

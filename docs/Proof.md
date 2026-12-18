@@ -99,7 +99,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
     (h : check Procs.vcheck F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
 has no hypothesis (the verdict `checked`). Since every class of
@@ -503,10 +503,15 @@ of atoms: a literal is its constant; a node within depth D of a or b
 (`openSet`, breadth first over read arguments) is interpreted when it
 is not, and, or, xor (with the short cut of the reference: and stops
 at the first false, or at the first true), =>, iff, ite (of any sort:
-its chosen branch's value), `=`, ptr-eq or `distinct`; any other node is
-a leaf: a Boolean node is the atom of the node (`BKey.n`), another node
-itself. `=` on two Booleans is `==`; on two other values (ptr-eq too)
-true when they are one value, false on two numerals, else decided by a
+its chosen branch's value), `=`, ptr-eq or `distinct`, or an order
+(bvult, bvule, bvugt, bvuge, bvslt, bvsle, bvsgt, bvsge; `bevOrd`); any
+other node is a leaf: a Boolean node is the atom of the node (`BKey.n`),
+another node itself. An order whose two arguments (read) have one value,
+one node or two equal numerals (`valOf`; the arguments are not
+evaluated), is false when strict and true otherwise (`ordRefl`); any
+other order is the atom of the node, as a leaf. `=` on two Booleans is
+`==`; on two other values (ptr-eq too) true when they are one value,
+false on two numerals, else decided by a
 cited fact, else by the atom of the pair of values when the assignment
 has it (`BKey.eq`, looked up either way round), else by the linear form
 d of the difference of the two values' nodes (`cmpv`, `cmpForm`; a node
@@ -558,8 +563,11 @@ non-deciding value under I, `PrefOk`) whatever assignment it was found
 under, and every result of `bev` (a value or a needed atom) returns a
 memo that holds. A compare decided by linear forms is the compare of the
 values (`cmpv_ok`: `vnode_ok` gives the node of each value its meaning,
-`linDecideV_sound` the decision). `explore_ok`: when the tree accepts, for each I follow
-the branch whose atom value I gives (`Cons` extends, the memo handed
+`linDecideV_sound` the decision). An order decided by `bevOrd` has two
+arguments of one meaning (`valOf_mean`), and x < x is false and x <= x
+true, unsigned and signed (`evalOp_ordRefl`, `bevOrd_ok`). `explore_ok`:
+when the tree accepts, for each I follow the branch whose atom value I
+gives (`Cons` extends, the memo handed
 down holds); it ends at a leaf that agrees, so a and b have one value
 under I. Neither proof
 depends on which nodes are opened, on D or on the bounds: those affect
@@ -846,7 +854,7 @@ theorem check_sound_vcheckWith (sat : String → SatOracle) (cfg : FbCfg) (F : T
     (log : Array (Nat × EStep)) (r : Result)
     (h : check (Procs.vcheckWith sat cfg) F byRef log = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
 The eval step in `step_ok` (`V/Sound.lean`): when the evaluator's two
