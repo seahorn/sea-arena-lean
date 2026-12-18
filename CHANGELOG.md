@@ -32,6 +32,13 @@
   on GitHub, attests its build provenance and publishes it with its
   `.sha256` file as assets of the release (`release.yml`,
   `docs/Release.md`). The binaries need glibc 2.27 or newer.
+- CI checks the certificate logs of the latest sea-mlir release: its
+  `sea-vc` writes logs for the programs of `tests/sea-mlir/programs`, and
+  the tools of the commit check them (`sea-mlir.yml`,
+  `scripts/sea-mlir-compat.py`); options a release lacks are skipped with
+  a notice. `just test` checks the logs of sea-mlir 0.11.1, committed in
+  `tests/sea-mlir/logs`.
+
 - `--version` states the formats the tools read: versions 1 and 2 of
   arena logs, term files and elaborated logs, and the layers `bv`,
   `ptr-erasure`, `arrays` (it said version 1 only).

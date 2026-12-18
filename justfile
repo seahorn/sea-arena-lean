@@ -42,12 +42,13 @@ spdx:
 spdx-fix:
     python3 scripts/spdx.py --fix
 
-# Unit logs (tests/logs) against expected.txt, the elaborator and checker tests, the back end's tests, the direct path's tests (tests/direct), the layer arrays (tests/arrays); the differential against arena-check.py when ARENA_CHECK or SEA_MLIR is set.
+# Unit logs (tests/logs) against expected.txt, the elaborator and checker tests, the back end's tests, the direct path's tests (tests/direct), the layer arrays (tests/arrays), the logs of a sea-mlir release (tests/sea-mlir); the differential against arena-check.py when ARENA_CHECK or SEA_MLIR is set.
 test: require-lake build axioms
     python3 scripts/run-tests.py
     python3 scripts/run-elab-tests.py
     python3 scripts/run-solve-tests.py
     python3 scripts/run-direct-tests.py
+    python3 scripts/sea-mlir-compat.py --fixtures
     python3 scripts/run-array-tests.py
 
 # Time the replay against the Python checker (M0 scope, then full classes + binding) on one log.

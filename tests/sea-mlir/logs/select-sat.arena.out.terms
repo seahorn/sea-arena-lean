@@ -1,0 +1,16 @@
+sea-terms 1
+0 atom bool "^bb0_0"
+1 atom bv16 "nd.1_0"
+12 extract bv12 15 4 1
+13 num bv12 0
+14 = bool 12 13
+15 extract bv4 3 0 1
+16 num bv4 9
+17 bvult bool 15 16
+18 and bool 14 17
+19 num bv16 65535
+20 = bool 1 19
+22 or bool 18 20
+10 not bool 22
+11 and bool 0 10
+assert 11

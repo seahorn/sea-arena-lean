@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# The tools of this commit against a sea-mlir binary release
+# (docs/Release.md, "Testing against sea-mlir"): download the release's
+# Linux tarball (the latest release, or the tag given by hand), check its
+# SHA-256 file, install the runtime packages of sea-mlir's docs/Release.md,
+# and run scripts/sea-mlir-compat.py: the release's sea-vc writes
+# certificate logs for the programs of tests/sea-mlir/programs, and the
+# freshly built tools check them. What a release cannot write (an option
+# its sea-vc does not list) is skipped with a notice.
+#
+# By hand, to test a release candidate:
+#   gh workflow run sea-mlir.yml -f sea-mlir-tag=v<version>
+name: sea-mlir release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      sea-mlir-tag:
+        description: Tag of the seahorn/sea-mlir release (default the latest)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SEA_MLIR_TAG: ${{ inputs.sea-mlir-tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the sea-mlir release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ -z "$SEA_MLIR_TAG" || "$SEA_MLIR_TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $SEA_MLIR_TAG"; exit 1; }
+          tag=${SEA_MLIR_TAG:-$(gh release view --repo seahorn/sea-mlir --json tagName -q .tagName)}
+          echo "sea-mlir release: $tag"
+          gh release download "$tag" --repo seahorn/sea-mlir --dir "$RUNNER_TEMP/sea-mlir" \
+            --pattern 'sea-mlir-[0-9]*-linux-x86_64.*'
+          cd "$RUNNER_TEMP/sea-mlir"
+          ls -l
+          sha256sum -c sea-mlir-*-linux-x86_64.tar.gz.sha256
+          mkdir root
+          tar -C root --strip-components=1 -xzf sea-mlir-*-linux-x86_64.tar.gz
+
+      # Only these packages count (sea-mlir's docs/Release.md, "Linux
+      # tarball"); the hosted image has others.
+      - name: Install the runtime packages of sea-mlir
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgmpxx4ldbl libmpfr6
+
+      - name: Cache the Lean toolchain
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.elan
+          key: elan-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}
+
+      - name: Install elan and the pinned toolchain
+        run: |
+          if [ ! -x "$HOME/.elan/bin/elan" ]; then
+            curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
+              | sh -s -- -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the Lean build
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .lake
+          key: lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-${{ hashFiles('**/*.lean', 'lakefile.toml') }}
+          restore-keys: |
+            lake-${{ runner.os }}-${{ hashFiles('lean-toolchain') }}-
+
+      - name: Build
+        run: lake build
+
+      - name: The release's logs, checked by the tools of this commit
+        run: |
+          "$RUNNER_TEMP/sea-mlir/root/bin/sea-vc" --version
+          python3 scripts/sea-mlir-compat.py --sea-mlir "$RUNNER_TEMP/sea-mlir/root" --out "$RUNNER_TEMP/compat"
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sea-mlir-compat
+          path: ${{ runner.temp }}/compat
+          if-no-files-found: ignore

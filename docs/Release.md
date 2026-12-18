@@ -110,3 +110,37 @@ toolchain elan downloaded, and the workflow. The attestation and the
 manifest name the commit and the toolchain, so the build can be redone
 and compared. CaDiCaL stays untrusted: its answers are checked (a
 refutation by the LRAT checker, a model by evaluation).
+
+## Testing against sea-mlir
+
+`.github/workflows/sea-mlir.yml` runs on pushes to `main`, on pull
+requests and nightly. It builds the tools of the commit, downloads the
+latest sea-mlir release (`sea-mlir-<version>-linux-x86_64.tar.gz`; by
+hand, `-f sea-mlir-tag=v<version>` for another one), checks its `.sha256`
+file, installs the runtime packages sea-mlir's `docs/Release.md` lists
+(`libgmpxx4ldbl`, `libmpfr6`), and runs `scripts/sea-mlir-compat.py`:
+the release's `sea-vc` writes a certificate log for each program of
+`tests/sea-mlir/programs` in each mode it supports, and the new tools
+check it (`tests/sea-mlir/README.md`):
+
+- `sea-arena-vcheck --arena`, also with `--no-fallback`, must say
+  `checked` for the logs of `--solver=arena --arena-log` (no step needs
+  the SAT fallback);
+- `sea-arena-elab`, then `sea-arena-vcheck`, must say `checked` for
+  every log;
+- `sea-arena-solve` on the output term file must give the program's
+  answer, which `sea-vc` must give too.
+
+A mode whose options the release's `sea-vc --help-hidden` does not list
+is skipped with a printed notice; a run that checks no log fails. With
+sea-mlir 0.11.1 the mode `arena` runs (8 logs) and the modes
+`rewrite-log` and `rewrite-log-arrays` are skipped. `just test` checks the
+logs that 0.11.1 wrote, committed in `tests/sea-mlir/logs`.
+
+To run the job's script locally:
+
+```sh
+gh release download --repo seahorn/sea-mlir --pattern 'sea-mlir-[0-9]*-linux-x86_64.*' --dir sm
+(cd sm && sha256sum -c *.sha256 && mkdir root && tar -C root --strip-components=1 -xzf *.tar.gz)
+python3 scripts/sea-mlir-compat.py --sea-mlir sm/root --out build/compat
+```

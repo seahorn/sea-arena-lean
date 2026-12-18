@@ -206,7 +206,8 @@ version 2 with layers (`docs/Format.md`). The `sea-vc` of the sea-mlir
 --arena-log=P`); sea-mlir's simplifier logs (`--rewrite-log`, with the
 layers ptr-erasure and arrays) are not in a release yet. The logs in
 `tests/` and `docs/verso/examples/` are checked in, so every check here
-runs without sea-mlir.
+runs without sea-mlir; CI also checks the logs of the latest sea-mlir
+release (`tests/sea-mlir`, `docs/Release.md`).
 
 ## Documentation
 
@@ -214,7 +215,7 @@ The [manual](https://seahorn.github.io/sea-arena-lean/) (source in
 `docs/verso`) has a worked example, the formats, arrays and pointers,
 the theorems and the reference. Also `docs/`: `Format.md`, `Proof.md`,
 `Semantics.md`, `ElaboratedLog.md`, `Backend.md`, `Replay.md`, and
-`Release.md` (the binary release).
+`Release.md` (the binary release and the tests against sea-mlir).
 
 ## Authors and license
 
