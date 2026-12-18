@@ -4,11 +4,11 @@ bad-false-lin: direct e.class 7 | no-fallback outside fast.class 7 | elab e.clas
 bad-merge-head: direct outside fast.merge 9 | no-fallback outside fast.merge 9 | elab elab-rejected
 bad-merge-param: direct outside fast.merge 6 | no-fallback outside fast.merge 6 | elab elab-rejected
 bad-merge-sort: direct outside fast.merge 7 | no-fallback outside fast.merge 7 | elab elab-rejected
-cx-dup: direct checked | no-fallback outside fast.class 7 | elab checked
-cx-staled: direct checked | no-fallback outside fast.class 11 | elab checked
-cx-stalefact: direct checked | no-fallback outside fast.class 11 | elab checked
+cx-dup: direct checked | no-fallback checked | elab checked
+cx-staled: direct checked | no-fallback checked | elab checked
+cx-stalefact: direct checked | no-fallback checked | elab checked
 cx-substtwin: direct checked | no-fallback checked | elab checked
-cx-twinconst: direct checked | no-fallback outside fast.class 12 | elab checked
+cx-twinconst: direct checked | no-fallback checked | elab checked
 logs/bad-qsort-terms: direct d.sort 5 | no-fallback d.sort 5 | elab elab-rejected
 logs/bad-terms-dsort: direct d.sort 4 | no-fallback d.sort 4 | elab elab-rejected
 logs/bad-terms-format: direct terms.format - | no-fallback terms.format - | elab elab-rejected

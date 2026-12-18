@@ -15,6 +15,10 @@ coefficients, so two forms of one value written alike are equal as data.
 The meaning of a form is its value
 (`LForm.eval`); `form_ok` proves that a node's form is the node's value.
 
+Under the layer ptr-erasure the pointer operators of bit-vector value are
+read by their definitions (`ptrForm`), and ptr-eq is an equation
+(`isEqOp`, `ptrEq_val`: its meaning is `=` of the two bit-vectors).
+
 An e step: bit-vector sides with one form (their difference is 0); or a
 bit-vector equation l = r and b true (l - r is 0), false (l - r is a
 nonzero constant, or refuted by low zero bits: every term of l - r has z
@@ -1283,11 +1287,18 @@ end
 
 /-! ## The class lin -/
 
+/-- The equations: `=` and, of the layer ptr-erasure, `ptr-eq` (an
+equation of two bit-vectors, `Sem.ptrOp`). -/
+def isEqOp : Op → Bool
+  | .eq => true
+  | .ptr .eq _ => true
+  | _ => false
+
 section
 variable (S : Store) (V : View)
 
 /-- b against the equation l = r of width w whose l - r has the form da:
-b is an equation of width w with the form of l - r up to sign, or true
+b is an equation (`=` or ptr-eq) of width w with the form of l - r up to sign, or true
 and da is 0, or false and da is refuted (a nonzero constant, or its
 terms have z low zero bits and its constant does not). -/
 def linEqB {w : Nat} (K : Wd w) (fuel : Nat) (memo : LMemo w) (da : LForm w) (b : Nat) : Bool :=
@@ -1295,19 +1306,20 @@ def linEqB {w : Nat} (K : Wd w) (fuel : Nat) (memo : LMemo w) (da : LForm w) (b 
   | none => false
   | some eb =>
     match eb.term.op, eb.args.toList with
-    | .eq, [lb0, rb0] =>
+    | .true_, _ => da.isZero
+    | .false_, _ => da.const.toNat % 2 ^ (zMinT w (zl S V K fuel) da.terms {}).1 != 0
+    | o, [lb0, rb0] =>
+      isEqOp o &&
       match diffForm S V K fuel memo (rd V lb0) (rd V rb0) with
       | some (db, _) => da == db || da == db.neg K
       | none => false
-    | .true_, _ => da.isZero
-    | .false_, _ => da.const.toNat % 2 ^ (zMinT w (zl S V K fuel) da.terms {}).1 != 0
     | _, _ => false
 
 end
 
 /-- The class lin (arena-check.py `check_lin` on the view): bit-vector
 sides a and b (read) have one linear form; or a (read) is an equation
-l = r of bit-vectors (its arguments read) and b (read) decides it
+(`=` or ptr-eq) l = r of bit-vectors (its arguments read) and b (read) decides it
 (`linEqB`). -/
 def linProc (x : ClassIn) : Bool :=
   let S := x.store
@@ -1325,7 +1337,8 @@ def linProc (x : ClassIn) : Bool :=
       | none => false
     | _ =>
       match ea.term.op, ea.args.toList with
-      | .eq, [l0, r0] =>
+      | o, [l0, r0] =>
+        isEqOp o &&
         match S.term? (rd V l0) with
         | some (.node _ (.bv w) _) =>
           let K := Wd.of w
@@ -1376,6 +1389,33 @@ theorem eqn_val (I : Interp) (tl tr : Term) (hl : tl.srt = .bv w) (hr : tr.srt =
   rw [as_mk, as_mk]
   exact Iff.rfl
 
+/-- ptr-eq of two bit-vectors of width w is their equality (`Sem.ptrOp`:
+the meaning of ptr-eq is the equality of the addresses). -/
+theorem ptrEq_val (I : Interp) (ints : List Int) (tl tr : Term) (hl : tl.srt = .bv w) :
+    Arg.bool (val I (.node (.ptr .eq ints) .bool [tl, tr])) = decide (Arg.bv w (val I tl) = Arg.bv w (val I tr)) := by
+  rw [val_node]
+  have e : Sem.evalOp I.atom I.fn (.ptr .eq ints) .bool ([tl, tr].map (val I)) =
+      decide (Arg.bv tl.srt.width (val I tl) = Arg.bv tl.srt.width (val I tr)) := rfl
+  rw [e, hl, Arg.bool_mk]
+  rfl
+
+/-- An equation (`isEqOp`: `=` or ptr-eq) of two bit-vectors of width w
+is Boolean, its value the equality of its arguments' values. -/
+theorem eqop_val {o : Op} {s : Srt} {tl tr : Term} (ho : isEqOp o = true) (hwf : (Term.node o s [tl, tr]).wf = true)
+    (hl : tl.srt = .bv w) (hr : tr.srt = .bv w) :
+    s = .bool ∧ ∀ I, Arg.bool (val I (.node o s [tl, tr])) = decide (Arg.bv w (val I tl) = Arg.bv w (val I tr)) := by
+  unfold isEqOp at ho
+  split at ho
+  · simp only [Term.wf, opOk, Bool.and_eq_true, List.map, beq_iff_eq] at hwf
+    have hs : s = .bool := hwf.1.2.1
+    subst hs
+    exact ⟨rfl, fun I => eqn_val I tl tr hl hr⟩
+  · next ints =>
+    simp only [Term.wf, opOk, ptrOk, Bool.and_eq_true, List.map, beq_iff_eq] at hwf
+    obtain ⟨⟨-, ⟨rfl, -⟩, -⟩, -⟩ := hwf
+    exact ⟨rfl, fun I => ptrEq_val I ints tl tr hl⟩
+  · simp at ho
+
 theorem sub_zero_iff (x y : BitVec w) : decide (x = y) = decide (x - y = 0) := by
   by_cases h : x = y
   · subst h; simp
@@ -1390,7 +1430,7 @@ theorem term_rd_eq {x : Nat} {t t' : Term} (hV : ViewOk S V) (hx : S.term? x = s
 /-- An equation node l = r read through its arguments: its value is
 whether the form of l - r is 0. -/
 theorem eqn_ok (hS : StoreOk S) (hV : ViewOk S V) {a : Nat} {ea : Node} (he : S[a]? = some ea)
-    (hop : ea.term.op = .eq) {l0 r0 : Nat} (hargs : ea.args.toList = [l0, r0]) {fuel : Nat} {memo memo' : LMemo w}
+    (hop : isEqOp ea.term.op = true) {l0 r0 : Nat} (hargs : ea.args.toList = [l0, r0]) {fuel : Nat} {memo memo' : LMemo w}
     {d : LForm w} (hm : LMemoOk S w memo) (h : diffForm S V K fuel memo (rd V l0) (rd V r0) = some (d, memo')) :
     LMemoOk S w memo' ∧ ea.term.srt = .bool ∧ ∀ I, Arg.bool (val I ea.term) = decide (d.eval S I = 0) := by
   obtain ⟨hm', tx, ty, htx, hty, hsx, hsy, hd⟩ := diffForm_ok hS hV hm h
@@ -1399,18 +1439,17 @@ theorem eqn_ok (hS : StoreOk S) (hV : ViewOk S V) {a : Nat} {ea : Node} (he : S[
   rw [hargs] at ha
   rcases het : ea.term with ⟨o, s, ts⟩
   rw [het] at ha hwf hop
-  simp only [Term.op] at hop; subst hop
+  simp only [Term.op] at hop
   simp only [Term.args] at ha
   cases ha with | @cons _ tl _ _ hl ha2 =>
   cases ha2 with | @cons _ tr _ _ hr hnil =>
   cases hnil
   have el := term_rd_eq hV hl htx
   have er := term_rd_eq hV hr hty
-  simp only [Term.wf, opOk, Bool.and_eq_true, List.map, beq_iff_eq] at hwf
-  have hs : s = .bool := hwf.1.2.1
+  obtain ⟨hs, hv⟩ := eqop_val hop hwf (by rw [el.srt]; exact hsx) (by rw [er.srt]; exact hsy)
   subst hs
   refine ⟨hm', rfl, fun I => ?_⟩
-  rw [eqn_val I tl tr (by rw [el.srt]; exact hsx) (by rw [er.srt]; exact hsy), el I, er I, hd I, sub_zero_iff]
+  rw [hv I, el I, er I, hd I, sub_zero_iff]
 
 theorem lit_val (I : Interp) (o : Op) (s : Srt) (ts : List Term) (hs : s = .bool) (ho : o = .true_ ∨ o = .false_) :
     Arg.bool (val I (.node o s ts)) = decide (o = .true_) := by
@@ -1426,19 +1465,6 @@ theorem linEqB_ok (hS : StoreOk S) (hV : ViewOk S V) {fuel : Nat} {memo : LMemo 
   simp only at h
   have hwf := (hS b eb hb).1
   split at h
-  · next lb0 rb0 hop hargs =>
-    split at h
-    · next db m' hdb =>
-      obtain ⟨-, hs, hv⟩ := eqn_ok hS hV hb hop hargs hm hdb
-      refine ⟨hs, fun I => ?_⟩
-      rw [hv I]
-      simp only [Bool.or_eq_true, beq_iff_eq] at h
-      rcases h with rfl | rfl
-      · rfl
-      · rw [LForm.eval_neg]
-        simp only [decide_eq_decide]
-        constructor <;> intro h0 <;> grind
-    · simp at h
   · next hop =>
     rcases het : eb.term with ⟨o, s, ts⟩
     rw [het] at hop hwf
@@ -1460,6 +1486,21 @@ theorem linEqB_ok (hS : StoreOk S) (hV : ViewOk S V) {fuel : Nat} {memo : LMemo 
     have hz := (zMinT_ok (fun m y hm => zl_ok (K := K) hS hV fuel m y hm) da.terms {} (fun n z hn => by simp at hn)).2 I
     have := ZL_refute hz h
     simp only [LForm.eval]; exact (decide_eq_false this).symm ▸ rfl
+  · next _ _ lb0 rb0 hargs _ _ =>
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨heq, h⟩ := h
+    split at h
+    · next db m' hdb =>
+      obtain ⟨-, hs, hv⟩ := eqn_ok hS hV hb heq hargs hm hdb
+      refine ⟨hs, fun I => ?_⟩
+      rw [hv I]
+      simp only [Bool.or_eq_true, beq_iff_eq] at h
+      rcases h with rfl | rfl
+      · rfl
+      · rw [LForm.eval_neg]
+        simp only [decide_eq_decide]
+        constructor <;> intro h0 <;> grind
+    · simp at h
   · simp at h
 
 /-- The class lin is sound. -/
@@ -1489,12 +1530,14 @@ theorem lin_sound : ClassSound linProc := by
         exact bv_inj w I _ _ hsx hsy (by grind)
       · simp at h
     · split at h
-      · next l0 r0 hop hargs =>
+      · next _ _ l0 r0 hargs =>
+        simp only [Bool.and_eq_true] at h
+        obtain ⟨heq, h⟩ := h
         split at h
         · next o' w ts hl =>
           split at h
           · next da memo hda =>
-            obtain ⟨hm1, hsa, hva⟩ := eqn_ok hS hV hea' hop hargs (hm0 w) hda
+            obtain ⟨hm1, hsa, hva⟩ := eqn_ok hS hV hea' heq hargs (hm0 w) hda
             obtain ⟨eb, heb'⟩ : ∃ eb, x.store[rd x.view x.b]? = some eb := by
               simp only [Store.term?, Option.map_eq_some_iff] at htb'
               obtain ⟨eb, h1, -⟩ := htb'; exact ⟨eb, h1⟩
@@ -1525,6 +1568,87 @@ theorem fdiff_ok (hS : StoreOk S) (hV : ViewOk S V) {a0 b0 : Nat} {d : LForm w}
     exact ⟨ta, tb, hta, htb, by rw [e1.srt]; exact hsx, by rw [e2.srt]; exact hsy,
       fun I => by rw [hv I, e1 I, e2 I]⟩
   · simp at h
+
+end
+
+/-- The form of x - y for a compare (both nodes defined): `fdiff`. -/
+def cmpForm (S : Store) (V : View) (x y : Nat) : Option ((w : Nat) × LForm w) :=
+  if !((S.term? x).isSome && (S.term? y).isSome) then none else fdiff S V x y
+
+/-- The decision of a form d of x - y: true when d is 0, false when its
+constant has a one in the low t bits, t the least trailing-zero count of
+its coefficients (w without terms). -/
+def linDecideF {w : Nat} (d : LForm w) : Option Bool :=
+  if d.isZero then some true
+  else if d.const.toNat % 2 ^ (zMinT w (fun m _ => (0, m)) d.terms {}).1 != 0 then some false
+  else none
+
+/-- The index decision by linear forms, reading through view V (the
+class array reads its indices through the step's view). -/
+def linDecideV (S : Store) (V : View) (x y : Nat) : Option Bool :=
+  match cmpForm S V x y with
+  | some ⟨_, d⟩ => linDecideF d
+  | none => none
+
+theorem bv_val_eq {I : Interp} {t u : Term} {w : Nat} (ht : t.srt = .bv w) (hu : u.srt = .bv w) :
+    val I t = val I u ↔ Arg.bv w (val I t) = Arg.bv w (val I u) := by
+  constructor
+  · intro h; rw [h]
+  · intro h
+    rw [← sigma_as (val I t) ht, ← sigma_as (val I u) hu]
+    simp only [Arg.bv] at h
+    rw [h]
+
+/-- `cmpForm`: the compare of x and y is whether the form is 0. -/
+theorem cmpForm_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {x y w : Nat} {d : LForm w}
+    (h : cmpForm S V x y = some ⟨w, d⟩) :
+    ∃ tx ty, S.term? x = some tx ∧ S.term? y = some ty ∧ tx.srt = .bv w ∧ ty.srt = .bv w ∧
+      ∀ I, (val I tx = val I ty ↔ d.eval S I = 0) := by
+  unfold cmpForm at h
+  by_cases hxy : ((S.term? x).isSome && (S.term? y).isSome) = true
+  · simp only [hxy, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
+    simp only [Bool.and_eq_true] at hxy
+    obtain ⟨tx, ty, htx, hty, hsx, hsy, hv⟩ := fdiff_ok hS hV h hxy.1 hxy.2
+    refine ⟨tx, ty, htx, hty, hsx, hsy, fun I => ?_⟩
+    rw [bv_val_eq hsx hsy, hv I]
+    exact decide_eq_decide.mp (sub_zero_iff _ _)
+  · simp only [Bool.not_eq_true] at hxy
+    simp [hxy] at h
+
+/-- `linDecideF`: a decision of d = 0. -/
+theorem linDecideF_ok {S : Store} {w : Nat} {d : LForm w} {b : Bool} (h : linDecideF d = some b) (I : Interp) :
+    (d.eval S I = 0 ↔ b = true) := by
+  unfold linDecideF at h
+  split at h
+  · next hz =>
+    simp only [Option.some.injEq] at h; subst h
+    simp only [iff_true]
+    exact LForm.eval_isZero (S := S) (I := I) hz
+  · split at h
+    · next hc =>
+      simp only [Option.some.injEq] at h; subst h
+      simp only [Bool.false_eq_true, iff_false]
+      intro h0
+      simp only [bne_iff_ne, ne_eq] at hc
+      have hz := (zMinT_ok (S := S) (w := w) (rec := fun m _ => (0, m))
+        (fun m y hm => ⟨hm, fun I => ZL_zero_bits _⟩) d.terms {} (fun n z hn => by simp at hn)).2 I
+      exact ZL_refute hz hc (by simpa [LForm.eval] using h0)
+    · simp at h
+
+/-- Some true only for nodes of one value under every interpretation,
+some false only for nodes of two values under every one. -/
+theorem linDecideV_sound {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {x y : Nat} {b : Bool}
+    (h : linDecideV S V x y = some b) :
+    ∃ tx ty, S.term? x = some tx ∧ S.term? y = some ty ∧ tx.srt = ty.srt ∧ ∀ I, (val I tx = val I ty ↔ b = true) := by
+  unfold linDecideV at h
+  split at h
+  · next w d hd =>
+    obtain ⟨tx, ty, htx, hty, hsx, hsy, hv⟩ := cmpForm_ok hS hV hd
+    exact ⟨tx, ty, htx, hty, by rw [hsx, hsy], fun I => (hv I).trans (linDecideF_ok h I)⟩
+  · simp at h
+
+section
+variable {S : Store} {V : View} {w : Nat} {K : Wd w}
 
 theorem termsOf_two {a b : Nat} {ta tb : Term} (ha : S.term? a = some ta) (hb : S.term? b = some tb) :
     termsOf S [a, b] = some [ta, tb] := by

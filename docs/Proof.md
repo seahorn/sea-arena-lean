@@ -21,17 +21,17 @@ executable's checker needs no hypothesis (`check_sound_vcheck_all`).
 | `V/Checked.lean` | `Procs.restrict`, the verdict `checked` (`check_sound_checked`) |
 | `V/AC.lean` | the class ac(op) and `ac_sound` |
 | `V/Slice.lean` | the class slice and `slice_sound` |
-| `V/Lin.lean` | the class lin of e and f steps, `lin_sound` and `linF_sound` |
+| `V/Lin.lean` | the class lin of e and f steps, `lin_sound` and `linF_sound`; the decision of a compare by linear forms `linDecideV`, `linDecideV_sound` |
 | `V/Bool.lean` | the class bool (ite-push and the decision tree), `bool_sound` |
 | `V/Subst.lean` | the class subst (substitution of a defining conjunct), `subst_sound` |
 | `V/Cmp.lean` | the class cmp (comparisons of one base term with numerals), `cmp_sound` |
 | `V/Drop.lean` | the w step (drop-def): `pw_ok`, `drop_sound` |
-| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide` (`linDecideV` through a view), `linDecide_sound`, `linDecideV_sound`; the theorem `check_sound` |
+| `V/Ack.lean` | the ack step (Ackermann): `ack_sound`, the index decision `linDecide` (`linDecideV` without a view), `linDecide_sound`; the theorem `check_sound` |
 | `V/Arr.lean` | the class array (read over write, write over write), `arrProc_sound` |
 | `V/BVEnc.lean` | the fallback's encoding: a node as a `bv_decide` variable (sort `other` a bit-vector of width K), its operator as a constraint (`opDef`), `opDef_iff`, the encoding of an interpretation (`agreeAll_exists`) |
 | `V/Fallback.lean` | the fallback (M5): constraints, Ackermann's constraints of foreign nodes, formula, Std's bit-blaster and LRAT checker, `fallback_sound`, `fallbackF_sound` |
 | `V/Complete.lean` | the fallback's completeness, `formula_complete`, `fallback_complete`, `fallbackF_complete`, `vcheckWith_complete`, `step_e_complete` |
-| `V/Procs.lean` | `Procs.vcheck` (the class procedures alone), `Procs.vcheckWith` (with the fallback; what the executable runs), `check_sound_vcheckWith`, `check_sound_vcheck_all` |
+| `V/Procs.lean` | the class lin as run (`linOrBool`: lin, else bool), `Procs.vcheck` (the class procedures alone), `Procs.vcheckWith` (with the fallback; what the executable runs), `check_sound_vcheckWith`, `check_sound_vcheck_all` |
 | `V/Log.lean` | the reader of elaborated logs into `V.EStep` (untrusted) |
 | `DirectModel.lean` | direct checking, the abstract model: `run_sound`, `curVal_eq`, `arena_complete` (no dependency on `V/`) |
 | `V/Direct.lean` | the direct checker of arena logs, `checkD` ("Direct checking") |
@@ -341,7 +341,10 @@ on the view: a node read is a list of segments, most significant first:
 n). A numeral is a constant; concat is its arguments' lists in order;
 extract hi..lo cuts its argument's list (`cut`); zero_extend puts a zero
 constant in front; sign_extend puts w - wx copies of the argument's top
-bit in front; any other node of sort bv w is `t n (w-1) 0`. Lists are
+bit in front; a pointer marker of the layer ptr-erasure (addr,
+ptr-to-int, ptr-from-int, ptr-to-bits, ptr-from-bits: its value is its
+argument's, `Sem.ptrOp`) is its argument's list (`isMarker`,
+`ptrOp_marker'`); any other node of sort bv w is `t n (w-1) 0`. Lists are
 normalized (`norm`: a constant of width 0, from an extension by 0, is
 dropped; adjacent constants merge by `++`, adjacent slices of one node
 with contiguous bits merge). The sides are equal when their
@@ -402,7 +405,13 @@ bvadd, bvsub, bvneg, bvnot and bvmul with at most one argument that is not
 a numeral are read through (their arguments read; the numerals of a bvmul
 multiply the other argument's form; bvnot x is -x - 1, two's complement:
 `LForm.not`, `LForm.eval_not` by core's `BitVec.not_eq_neg_add`); any
-other node of sort bv w is a leaf of coefficient 1. A node of another
+other node of sort bv w is a leaf of coefficient 1. Under the layer
+ptr-erasure the pointer operators of bit-vector value are read by their
+definitions (`ptrForm`, `Sem.ptrOp`): a pointer index is its base plus
+the indices times their strides plus the constant and K, offset the same
+without a base, ptr-diff the difference, a marker (addr, ptr-to-int,
+ptr-from-int, ptr-to-bits, ptr-from-bits) its argument; ptr-segment and
+overlap are leaves. A node of another
 sort makes the procedure reject (none occurs below a bv w node of a well-sorted store). The forms are
 compared as data, so the sorting and the dropped zeros matter for
 completeness only; soundness needs `LForm.eval` (Σ coef·value + const)
@@ -423,6 +432,18 @@ da the form of l - r, and b (read) is
   trailing zeros of a coefficient, zl the `zero_low` bound of a node).
   This covers both refutations of the reference: no terms (z = w, c is
   not 0), and the low-zero-bits argument.
+
+An equation is `=` or ptr-eq (`isEqOp`): the meaning of ptr-eq is the
+equality of its two bit-vectors (`Sem.ptrOp`), so either has the value
+`decide (l = r)` (`eqop_val`; `ptrEq_val` for ptr-eq). So
+ptr-eq(p + c, q + c) = ptr-eq(p, q) is a lin step like its `=` form.
+
+The class lin as run (`linOrBool`, `Procs.vcheck` and
+`Procs.vcheckWith`): `linProc`, else bool's procedure (below) on the
+same step. A lin step can rest on Boolean structure that the forms do
+not read, e.g. an ite under the equation whose arms bool splits and
+then decides by linear forms; `linOrBool_sound` is the disjunction of
+`lin_sound` and `boolD_sound`.
 
 `zl` (`zero_low`) bounds the low zero bits of a node's value (`ZL z x`:
 x.toNat % 2^z = 0, equivalently its low z bits are 0, `ZL_iff_bits`): a
@@ -450,12 +471,15 @@ As arena-check.py's `check_bool` and `ite_push` on the view. The step is
 accepted by ite-push (a = b, then b = a), else by the decision tree at
 depth D = 1, ..., 6.
 
-ite-push (`pushTop`, `pgo`): a (read) is `=` or `iff` of l and r (read),
-and b (read) is their push, checked top-down on (l, r, n), n from b:
-n is a leaf when it is `=` or `iff` of l and r in either order
-(`isEq`), or the literal true / false that the compare of l and r is
-decided to (`pdec`: true when l and r are one node; two literals, true
-when equal and false when not; a cited fact, below). Otherwise, when n
+ite-push (`pushTop`, `pgo`): a (read) is `=`, ptr-eq or `iff` of l and r
+(read, `isEqI`), and b (read) is their push, checked top-down on (l, r,
+n), n from b: n is a leaf when it is `=`, ptr-eq or `iff` of l and r in
+either order (`isEq`), or the literal true / false that the compare of l
+and r is decided to (`pdec`: true when l and r are one node; two
+literals, true when equal and false when not; a cited fact, below; else
+the linear forms of l and r, `linDecideV`: their difference is 0, or a
+constant with a one below the terms' low zero bits). The decision is
+computed only when n is a literal (`pdecK`). Otherwise, when n
 is an ite over condition c (read), the arms of l and r over c (`arms`:
 an ite over the same node c gives its branches, any other node itself
 twice) are pushed into n's branches; when n is a literal and the compare
@@ -465,8 +489,10 @@ Memoized on (l, r, n), at most 100,000 entries, fuel bounds the depth.
 Proof (`pgo_ok`): an accepted (l, r, n) is the compare, `Arg.bool (val
 I n) = Arg.beq (val I l) (val I r)` under every I (`GoOk`); the three
 identities are `two_ok` with `arms_ok` and `iteOf_ok` (the value of an
-ite is its chosen branch's); `eqnode_ok` reads `=` as `Arg.beq` and `iff`
-as `Arg.beq` of two Booleans. The arena-check.py lookup of an equation
+ite is its chosen branch's); `eqnode_ok` reads `=` as `Arg.beq`, ptr-eq
+as `Arg.beq` of two bit-vectors of one width (`ptrEq_beq`) and `iff` as
+`Arg.beq` of two Booleans; `pdec_ok` takes a linear decision from
+`linDecideV_sound`. The arena-check.py lookup of an equation
 node in the signature table (`is_eq`) has no counterpart on a view
 (docs/ElaboratedLog.md); no corpus step needs it.
 
@@ -477,11 +503,28 @@ of atoms: a literal is its constant; a node within depth D of a or b
 (`openSet`, breadth first over read arguments) is interpreted when it
 is not, and, or, xor (with the short cut of the reference: and stops
 at the first false, or at the first true), =>, iff, ite (of any sort:
-its chosen branch's value), `=` or `distinct`; any other node is a leaf:
-a Boolean node is the atom of the node (`BKey.n`), another node itself.
-`=` on two Booleans is `==`; on two other values true when they are one
-value, false on two numerals, else decided by a cited fact, else the
-atom of the pair of values (`BKey.eq`, looked up either way round). An
+its chosen branch's value), `=`, ptr-eq or `distinct`; any other node is
+a leaf: a Boolean node is the atom of the node (`BKey.n`), another node
+itself. `=` on two Booleans is `==`; on two other values (ptr-eq too)
+true when they are one value, false on two numerals, else decided by a
+cited fact, else by the atom of the pair of values when the assignment
+has it (`BKey.eq`, looked up either way round), else by the linear form
+d of the difference of the two values' nodes (`cmpv`, `cmpForm`; a node
+value is its node, a numeral the argument node it was read from,
+`vnode`): decided when d is 0 or refuted by low zero bits
+(`linDecideF`, as `linDecideV`); else each term of d whose node is an
+ite (an ite under a pointer index or another linear operator, which the
+tree does not open) is replaced by the form of its chosen branch, its
+condition known as a literal, a value of the memo or an atom of the
+assignment (`iteSub`, `condOf`; at most 8 rounds), and when a condition
+is not known its node is the atom the leaf needs (`BKey.n`); the form
+after the replacement is decided again, else it is the atom
+(`BKey.lin`, `linKey`: d or -d, the one whose first coefficient is the
+smaller number). When
+the two nodes have no form of one width, the atom of the pair is needed.
+So ptr-eq(x, y) and ptr-eq(y, x) are one atom, a compare of x + 1 and
+1 + x is true without an atom, and x + k = y + k, x = y and y = x are
+one atom. An
 atom not in the assignment stops the leaf (`need`); the tree splits on
 it, false then true, and every leaf must give a and b one value; at
 most 4096 leaves per try. Each depth has up to two tries (`boolTree`):
@@ -500,7 +543,12 @@ assignment is the value under every extension, so the tree, its splits
 and its leaves are those of an evaluation from scratch at every node.
 
 Proof: an interpretation I gives every atom a value (`KeyOk`: a node
-its Boolean value, a pair whether the values' meanings are equal), and
+its Boolean value, a pair whether the values' meanings are equal, a
+linear atom whether its form evaluates to 0; `linKey_ok`: the atom of d
+holds iff d evaluates to 0; `iteSub_ok`: the replacement keeps the
+form's value under I, since the condition's known value is its value
+under I, `condOf_ok`, and an ite's value is its chosen branch's,
+`iteOf_ok`), and
 an assignment that agrees with it is `Cons`. `bev_ok`: under a `Cons`
 assignment and true decided compares, the value of a node is its
 meaning (`EvOk`: `val I t = mean v`, a numeral below 2^w, from the
@@ -508,7 +556,9 @@ store's `wf`). The memo holds under I (`BMemoOk`: each value is the
 node's meaning, each recorded prefix of an and / or has the
 non-deciding value under I, `PrefOk`) whatever assignment it was found
 under, and every result of `bev` (a value or a needed atom) returns a
-memo that holds. `explore_ok`: when the tree accepts, for each I follow
+memo that holds. A compare decided by linear forms is the compare of the
+values (`cmpv_ok`: `vnode_ok` gives the node of each value its meaning,
+`linDecideV_sound` the decision). `explore_ok`: when the tree accepts, for each I follow
 the branch whose atom value I gives (`Cons` extends, the memo handed
 down holds); it ends at a leaf that agrees, so a and b have one value
 under I. Neither proof
@@ -1145,8 +1195,13 @@ rejects it (`d.sort`); M0 checks the same rule (`Sem.ptrOk`) in its d
 step. The fallback encodes the
 operators by their definitions: `ptrBv_eq` and `ptrBool_ok` prove the
 encodings exact (both directions, `opDef_iff`), and the completeness
-statement covers them (`opDef_some`). The class procedures read pointer
-nodes as opaque leaves; a step they reject goes to the fallback.
+statement covers them (`opDef_some`). The class procedures read the
+pointer operators by the same definitions: lin reads the operators of
+bit-vector value through and ptr-eq as an equation (`ptrForm`,
+`isEqOp`); bool interprets ptr-eq as `=` and decides compares by linear
+forms (`ptrEq_beq`, `cmpv`); slice reads the markers through
+(`isMarker`); overlap and ptr-segment are leaves, and a step they reject
+goes to the fallback.
 
 ### The conflict limit
 
@@ -1207,9 +1262,16 @@ false, and what M5 does:
 
 ### Cost
 
-On the development corpus the fallback makes no SAT call: every class
-step is decided by its class procedure, so the checked code path is the
-procedures'. With a class procedure turned off (`--fast-off`), its steps
+On the development corpus every class step is decided by its class
+procedure. On 80 logs with the layers arrays and ptr-erasure (sea-mlir's
+arena rewriter with the Ackermann reduction of arrays), the fallback
+decides no class step: every one is decided by its class procedure.
+Before the classes read the pointer operators (ptr-eq as an equation,
+the markers in slice) and bool decided compares by linear forms (keyed
+undecided ones by them, and split the ites under linear operators), 945
+steps went to the fallback (583 lin, 338 bool, 24 slice; about 71 s of
+SAT and LRAT time; 118 s of check time over the 80 logs, against 11 s
+with these readings). With a class procedure turned off (`--fast-off`), its steps
 go to the fallback: most formulas are small (tens of clauses for a
 Boolean ac step) and cost the solver's process start; the steps over
 64-bit `bvmul` (ac(bvmul), lin with products) bit-blast to CNFs of
@@ -1571,7 +1633,8 @@ merges bottom-up and through forward edges (checked), top-down and with
 a skipped inner merge (`fast.merge`); a q pair of duplicates
 (`fast.q`); the counterexample logs of the no-congruence experiment
 (duplicates, stale handles and facts, an unmerged twin's constant:
-checked with the fallback, `fast.class` with the classes alone); false
+checked, with the classes alone too since bool decides compares by
+linear forms); false
 steps, a cycle, a wrong output file, merges of nodes with other
 operators, parameters or sorts (`fast.merge`).
 
@@ -1605,6 +1668,20 @@ rej-bool-shared-open-wrong (false steps around a shared node), and
 fb-bool-shared-wide (true only by the structure of a 22-way shared node:
 the class rejects it, the fallback decides it). An ok- log of tests/elab
 is decided by the classes alone (`--no-fallback` gives its verdict).
+
+The classes on pointer operators (tests/arrays, the `nofb-` lines give
+the classes alone): ptr-eq-cancel (lin: ptr-eq(p + c, q + c) =
+ptr-eq(p, q)), ptr-eq-order and ptr-eq (bool: ptr-eq as a compare),
+ptr-eq-in-and (bool's tree: a compare decided by linear forms),
+ptr-ite-push-lin and ptr-ite-push-deep (ite-push with compares decided
+by linear forms; the deep one nests its ites below the tree's depth),
+ptr-lin-by-bool (a lin step over an ite that bool decides),
+ptr-eq-shift-bool and ptr-eq-shift-ite (compares equal up to a constant
+shift and sign as one linear atom), ptr-load-resolve and
+ptr-slice-marker (slice through the markers), ptr-ite-under-index (an
+ite under a pointer index, its condition split) and ptr-ite-cond-known
+(the condition known from the other side's ite), each with a false twin `bad-...`
+that both the classes and the fallback reject.
 
 ## Open
 

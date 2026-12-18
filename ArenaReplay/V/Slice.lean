@@ -8,8 +8,9 @@ sides a and b have one list of segments (arena-check.py `check_slice`,
 
 A node read through the view is a list of segments, most significant
 first: constants (`k`, a bit-vector) and slices of a node (`t n hi lo`,
-bits hi..lo of node n), read through concat, extract, zero_extend and
-sign_extend; any other node is the slice of all its bits. Adjacent
+bits hi..lo of node n), read through concat, extract, zero_extend,
+sign_extend and the pointer markers of the layer ptr-erasure; any other
+node is the slice of all its bits. Adjacent
 constants merge, adjacent slices of one node with contiguous bits merge.
 The meaning of a list is the bit function `bits`; `segs_ok` proves that
 the list of a node has the node's width and its bits.
@@ -276,11 +277,19 @@ end
 a node met again while it is read is a cycle of the view). -/
 abbrev SMemo := HashMap Nat (Option (List Seg))
 
+/-- The markers of the layer ptr-erasure: addr, ptr-to-int, ptr-from-int,
+ptr-to-bits, ptr-from-bits (`Sem.ptrOp`: the value of a marker is its
+argument's). -/
+def isMarker : PtrOp → Bool
+  | .addr | .toInt | .fromInt | .toBits | .fromBits => true
+  | _ => false
+
 section
 variable (S : Store) (V : View)
 
 /-- The segment list of an op node m of sort bv w over its arguments ys
-(terms targs), `rec` reading an argument (read through the view). -/
+(terms targs), `rec` reading an argument (read through the view); a
+pointer marker is its argument. -/
 def segsOp (rec : SMemo → Nat → Option (List Seg × SMemo)) (m w : Nat) (o : Op) (ys : List Nat)
     (targs : List Term) (memo1 : SMemo) : Option (List Seg × SMemo) :=
   match o, ys, targs with
@@ -293,11 +302,12 @@ def segsOp (rec : SMemo → Nat → Option (List Seg × SMemo)) (m w : Nat) (o :
   | .sign_extend, [y], [ty] =>
     (rec memo1 (rd V y)).map fun p =>
       ((List.replicate (w - ty.srt.width) (cut p.1 (ty.srt.width - 1) (ty.srt.width - 1))).flatten ++ p.1, p.2)
+  | .ptr p _, [y], _ => if isMarker p then rec memo1 (rd V y) else some ([.t m (w - 1) 0], memo1)
   | _, _, _ => some ([.t m (w - 1) 0], memo1)
 
 /-- The segment list of node m (read already): a numeral is a constant;
-concat, extract, zero_extend and sign_extend are read through (their
-arguments read through the view); any other node of sort bv w is the
+concat, extract, zero_extend, sign_extend and the pointer markers are
+read through (their arguments read through the view); any other node of sort bv w is the
 slice w-1..0 of itself. Memoized per step; fuel bounds the depth. -/
 def segs : Nat → SMemo → Nat → Option (List Seg × SMemo)
   | 0, _, _ => none
@@ -638,6 +648,28 @@ theorem segsOp_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V)
         by_cases hw : i < w
         · simp [hw, h1, show i - wx < w - wx by omega]
         · simp [hw, show ¬ i - wx < w - wx by omega]
+  · -- a pointer marker
+    next _ p ints y =>
+    split at h
+    · next hp =>
+      cases hargs with | cons hy hnil =>
+      rename_i ty _
+      cases hnil
+      obtain ⟨hmm, hseg⟩ := hrec _ _ _ _ hm h
+      obtain ⟨wx, hwx, hsw, hbits⟩ := arg_seg hV hy hseg
+      have hpm : p = .addr ∨ p = .toInt ∨ p = .fromInt ∨ p = .toBits ∨ p = .fromBits := by
+        cases p <;> simp_all [isMarker]
+      have hwe : wx = w := by
+        simp only [opOk, ptrOk, List.map, hwx, Bool.and_eq_true] at hwf
+        rcases hpm with rfl | rfl | rfl | rfl | rfl <;>
+          (simp only [Bool.and_eq_true, beq_iff_eq, List.cons.injEq, Srt.bv.injEq, and_true] at hwf;
+           exact hwf.2.2)
+      subst hwe
+      refine ⟨hmm, _, wx, he, rfl, hsw, fun I i => ?_⟩
+      rw [hbits, ptr_val, List.map, List.map, ptrOp_marker' p hpm]
+    · simp only [Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      exact ⟨hm, leaf_ok hS he rfl⟩
   · -- any other node
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, rfl⟩ := h

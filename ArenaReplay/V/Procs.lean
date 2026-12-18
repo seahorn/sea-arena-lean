@@ -20,9 +20,21 @@ set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem
 
+/-- The class lin: its procedure, else bool's at depth d (a lin step that
+rests on Boolean structure, e.g. a compare pushed into an ite, or a
+compare bool decides by linear forms). Both are sound, so is either. -/
+def linOrBool (d : Nat) (x : ClassIn) : Bool := linProc x || boolProcD d x
+
+theorem linOrBool_sound (d : Nat) : ClassSound (linOrBool d) := by
+  intro x hS hF hV hh hab h
+  simp only [linOrBool, Bool.or_eq_true] at h
+  rcases h with h | h
+  · exact lin_sound x hS hF hV hh hab h
+  · exact boolD_sound d x hS hF hV hh hab h
+
 /-- The verified class procedures (without the fallback: `Procs.vcheckWith`). -/
 def Procs.vcheck : Procs :=
-  { ac := acProc, lin := linProc, slice := sliceProc, bool := boolProc,
+  { ac := acProc, lin := linOrBool boolDepth, slice := sliceProc, bool := boolProc,
     linF := linFProc, subst := substProc, cmp := cmpProc, array := fun x => if arrProc x then some true else Option.none,
     verified := fun | .ac _ => true | .lin => true | .slice => true | .bool => true | .eval => true
                     | .subst => true | .cmp => true | .array => true,
@@ -46,7 +58,7 @@ theorem Procs.vcheck_restrict_sound : Procs.vcheck.restrict.Sound := by
     exact ac_sound o x hS hF hV hh hab h
   · intro x hS hF hV hh hab h
     simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
-    exact lin_sound x hS hF hV hh hab h
+    exact linOrBool_sound boolDepth x hS hF hV hh hab h
   · intro x hS hF hV hh hab h
     simp only [Procs.restrict, Procs.vcheck, Bool.true_and] at h
     exact slice_sound x hS hF hV hh hab h
@@ -79,7 +91,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
 
 /-- Every class procedure of `Procs.vcheck` is sound. -/
 theorem Procs.vcheck_sound : Procs.vcheck.Sound :=
-  ⟨fun o => ac_sound o, lin_sound, slice_sound, bool_sound, linF_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h,
+  ⟨fun o => ac_sound o, linOrBool_sound boolDepth, slice_sound, bool_sound, linF_sound, fun _ _ _ _ _ _ h => by simp [Procs.vcheck] at h,
     subst_sound, cmp_sound, arrProc_sound.tag, linDecide_sound⟩
 
 /-- Every log `sea-arena-vcheck` accepts: no hypothesis, whatever the
@@ -115,7 +127,7 @@ one oracle, the executable counts its calls per class). -/
 def Procs.vcheckWith (sat : String → SatOracle) (cfg : FbCfg := {}) : Procs :=
   let fb := fun (k : String) x => cfg.fallback && fallback (sat k) x
   { ac := fun o x => (cfg.fast (.ac o) && acProc o x) || fb "ac" x,
-    lin := fun x => (cfg.fast .lin && linProc x) || fb "lin" x,
+    lin := fun x => (cfg.fast .lin && linOrBool cfg.boolDepth x) || fb "lin" x,
     slice := fun x => (cfg.fast .slice && sliceProc x) || fb "slice" x,
     bool := fun x => (cfg.fast .bool && boolProcD cfg.boolDepth x) || fb "bool" x,
     linF := fun x => (cfg.fastF && linFProc x) || (cfg.fallback && fallbackF (sat "fact") x),
@@ -141,7 +153,7 @@ theorem ClassSound.or_fallback {p : ClassIn → Bool} (hp : ClassSound p) (sat :
 /-- Every procedure of `Procs.vcheckWith` is sound, for every oracle and
 configuration. -/
 theorem Procs.vcheckWith_sound (sat : String → SatOracle) (cfg : FbCfg) : (Procs.vcheckWith sat cfg).Sound := by
-  refine ⟨fun o => (ac_sound o).or_fallback _ _ _, lin_sound.or_fallback _ _ _,
+  refine ⟨fun o => (ac_sound o).or_fallback _ _ _, (linOrBool_sound _).or_fallback _ _ _,
     slice_sound.or_fallback _ _ _, (boolD_sound _).or_fallback _ _ _, ?_, ?_,
     subst_sound.or_fallback _ _ _, cmp_sound.or_fallback _ _ _, ?_, linDecide_sound⟩
   · intro x hS hF hV hh hs hw h

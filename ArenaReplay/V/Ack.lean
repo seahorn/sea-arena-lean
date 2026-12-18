@@ -4,7 +4,8 @@
 /-
 The ack step (the Ackermann reduction of base arrays, docs/Proof.md
 "Ackermann"): soundness of its check (`ackCheck`) under a sound index
-decision, and the index decision by linear forms (`linDecide`).
+decision, and the index decision by linear forms (`linDecide`, which is
+`linDecideV` of V/Lin.lean without a view).
 
 The decision (arena_arrays.py `decide`, `_lin`): the form of x - y
 (`fdiff`, pointer index operators read by their definitions); equal when
@@ -15,66 +16,6 @@ import ArenaReplay.V.Drop
 set_option autoImplicit false
 namespace ArenaReplay.V
 open Sem Std
-
-/-- The index decision by linear forms, reading through view V (the
-class array reads its indices through the step's view). -/
-def linDecideV (S : Store) (V : View) (x y : Nat) : Option Bool :=
-  if !((S.term? x).isSome && (S.term? y).isSome) then none else
-  match fdiff S V x y with
-  | some ⟨w, d⟩ =>
-    if d.isZero then some true
-    else if d.const.toNat % 2 ^ (zMinT w (fun m _ => (0, m)) d.terms {}).1 != 0 then some false
-    else none
-  | none => none
-
-theorem bv_val_eq {I : Interp} {t u : Term} {w : Nat} (ht : t.srt = .bv w) (hu : u.srt = .bv w) :
-    val I t = val I u ↔ Arg.bv w (val I t) = Arg.bv w (val I u) := by
-  constructor
-  · intro h; rw [h]
-  · intro h
-    rw [← sigma_as (val I t) ht, ← sigma_as (val I u) hu]
-    simp only [Arg.bv] at h
-    rw [h]
-
-/-- Some true only for nodes of one value under every interpretation,
-some false only for nodes of two values under every one. -/
-theorem linDecideV_sound {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {x y : Nat} {b : Bool}
-    (h : linDecideV S V x y = some b) :
-    ∃ tx ty, S.term? x = some tx ∧ S.term? y = some ty ∧ tx.srt = ty.srt ∧ ∀ I, (val I tx = val I ty ↔ b = true) := by
-  unfold linDecideV at h
-  by_cases hxy : ((S.term? x).isSome && (S.term? y).isSome) = true
-  · simp only [hxy, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at h
-    simp only [Bool.and_eq_true] at hxy
-    obtain ⟨hx, hy⟩ := hxy
-    split at h
-    · next w d hd =>
-      obtain ⟨tx, ty, htx, hty, hsx, hsy, hv⟩ := fdiff_ok hS hV hd hx hy
-      refine ⟨tx, ty, htx, hty, by rw [hsx, hsy], fun I => ?_⟩
-      rw [bv_val_eq hsx hsy]
-      split at h
-      · next hz =>
-        simp only [Option.some.injEq] at h; subst h
-        have := LForm.eval_isZero (S := S) (I := I) hz
-        rw [hv I] at this
-        simp only [iff_true]
-        have e := congrArg (· + Arg.bv w (val I ty)) this
-        simp only [BitVec.sub_add_cancel] at e
-        rw [e]; exact BitVec.zero_add _
-      · split at h
-        · next hc =>
-          simp only [Option.some.injEq] at h; subst h
-          simp only [Bool.false_eq_true, iff_false]
-          intro heq
-          simp only [bne_iff_ne, ne_eq] at hc
-          have hz := (zMinT_ok (S := S) (w := w) (rec := fun m _ => (0, m))
-            (fun m y hm => ⟨hm, fun I => ZL_zero_bits _⟩) d.terms {} (fun n z hn => by simp at hn)).2 I
-          apply ZL_refute hz hc
-          have : d.eval S I = 0 := by rw [hv I, heq]; simp
-          simpa [LForm.eval] using this
-        · simp at h
-    · simp at h
-  · simp only [Bool.not_eq_true] at hxy
-    simp [hxy] at h
 
 /-- The index decision of ack steps by linear forms (no view). -/
 def linDecide (S : Store) (x y : Nat) : Option Bool := linDecideV S {} x y

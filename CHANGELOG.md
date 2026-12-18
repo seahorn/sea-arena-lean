@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- The classes lin and bool read the pointer operators natively. lin reads
+  ptr-eq as an equation (`isEqOp`, `eqop_val`: ptr-eq is the equality of
+  its two bit-vectors), as it reads the pointer operators of bit-vector
+  value by their definitions. bool interprets ptr-eq as `=` in ite-push
+  and in its tree, and decides a compare the cited facts and the
+  assignment leave open by linear forms (`linDecideV`, moved to
+  `V/Lin.lean`; `cmpv`, `pdec`); a compare they leave open is the atom of
+  its normalized linear form (`BKey.lin`), so x + k = y + k and y = x are
+  one atom; an ite under a linear operator (e.g. a pointer index) in such
+  a compare is replaced by its chosen branch when its condition is known,
+  else its condition is split (`iteSub`). The class lin as run is lin,
+  else bool (`linOrBool`). slice reads the pointer markers (addr,
+  ptr-to-int, ptr-from-int, ptr-to-bits, ptr-from-bits) as their
+  argument. On 80 logs with the layers arrays and ptr-erasure the class
+  steps left to the fallback go from 945 to 0.
 - Class `array` has a decision procedure of its own (`V/Arr.lean`,
   `arrProc`, `arrProc_sound`): read over write (`row.store-hit`,
   `row.store-skip`, `row.store`, `row.ite`, a read of a const-array) and
