@@ -1,0 +1,13 @@
+sea-terms 2 bv ptr-erasure
+0 atom bool "b"
+1 atom bv64 "i"
+2 atom bv64 "j"
+3 atom bv64 "p"
+4 atom other "1"
+5 atom other "0"
+6 app bv64 "ptr-index" 3 1 4 5 5
+7 app bv64 "ptr-index" 3 2 4 5 5
+8 = bool 6 7
+9 not bool 8
+10 and bool 0 9
+assert 10

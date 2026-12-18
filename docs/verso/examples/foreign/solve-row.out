@@ -1,0 +1,8 @@
+$ sea-arena-solve row.terms
+solve.nodes: file=7 roots=1 formula=7 constraints=0 expanded=0 expanded-bool=2 bool-share=16 expand-depth=2 atoms=3 apps=2 terms=1 free-defs=0 free-def-passes=0
+solve.size: aig=48 cnf-vars=47 cnf-clauses=51 cnf-clauses-blasted=86 units=1 equivs=16 rounds=2
+solve.uninterpreted: function "select"
+solve.uninterpreted: function "store"
+solve.uninterpreted: atom other "a"
+claim: the roots of row.terms are true under the model, the foreign functions and values uninterpreted (V.solve_sat_sound, the format's semantics)
+verdict: uninterpreted-sat

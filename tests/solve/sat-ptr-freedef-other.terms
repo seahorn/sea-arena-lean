@@ -1,0 +1,7 @@
+sea-terms 2 bv ptr-erasure
+0 atom bool "b"
+1 atom other "1"
+2 atom other "0"
+3 = bool 1 2
+4 and bool 0 3
+assert 4

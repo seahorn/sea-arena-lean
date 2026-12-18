@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- `sea-arena-solve`: a checked model of roots that reach a foreign
+  function (`app`; the pointer operators of the layer `ptr-erasure` are
+  not foreign) or an atom of sort `other` read other than as a pointer
+  operator's integer argument (every node reachable from the roots,
+  free definitions included, so the verdict does not depend on
+  `--free-defs`) is the new verdict `uninterpreted-sat`,
+  exit status 11, after one line `solve.uninterpreted: function "f"` or
+  `solve.uninterpreted: atom other "u"` per name (the term format's
+  quoting). Its claim is `V.solve_sat_sound` under the format's
+  semantics, in which those are any functions and values:
+  `select(store(a, i, v), i) != v` is `uninterpreted-sat`, unsat under
+  the array axioms. A formula without them is `sat` (exit 10) as
+  before; the other exit codes keep their meaning.
+- `sea-arena-solve`: a `sat` model of a file with foreign functions
+  (`app`) or values of sort `other` passes the model check. The model
+  was `other` = `Unit` with every foreign function constant, so a
+  satisfiable file that needs two values of sort `other` or two values
+  of one function (two `select`s of one memory atom that differ, as
+  sea-mlir writes before the Ackermann reduction of arrays) got
+  `unknown` (`solve.model`). The carrier of `other` is now the
+  bit-vectors of the width of its variables, and each foreign function
+  is read off the formula's foreign nodes (`appTable`). Untrusted code
+  only; `V.solve_sat_sound` holds for every interpretation.
 - `--version` states the formats the tools read: versions 1 and 2 of
   arena logs, term files and elaborated logs, and the layers `bv`,
   `ptr-erasure`, `arrays` (it said version 1 only).

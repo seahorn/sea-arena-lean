@@ -23,6 +23,14 @@ unsat-dupatom.terms unsat
 unsat-dupatom-self.terms unsat
 sat-chainrev.terms sat
 sat-ptr.terms sat 700
+sat-app-other.terms uninterpreted-sat
+sat-app-nested.terms uninterpreted-sat
+row.terms uninterpreted-sat
+sat-other-atoms.terms uninterpreted-sat
+sat-ptr-otheruse.terms uninterpreted-sat
+sat-ptr-nofree.terms sat
+sat-ptr-freedef-other.terms uninterpreted-sat
+sat-freedef-app.terms uninterpreted-sat
 unsat-ptr.terms unsat 10
 unsat-ptr-overlap.terms unsat 900
 unsat-ptr-segment.terms unsat

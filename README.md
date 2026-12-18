@@ -32,7 +32,9 @@ In short:
   executable runs and has no hypothesis.
 - `sea-arena-solve` decides the rewritten query and checks its own
   answer: `unsat` by an LRAT proof that Lean's verified checker accepts,
-  `sat` by evaluating every node under the model.
+  `sat` by evaluating every node under the model (`uninterpreted-sat`
+  when the model relies on foreign functions or values, such as
+  `select` and `store` without the array axioms).
 - Together they certify that the original query is unsatisfiable when
   the rewritten one is: a lemma (`V.unsat_of_claimUpTo2`) composes the two results, with the
   rewriters, the elaborator and the SAT solver outside the trusted base.

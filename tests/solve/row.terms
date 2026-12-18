@@ -1,0 +1,11 @@
+sea-terms 1
+0 atom bool "b"
+1 atom other "a"
+2 atom bv8 "i"
+3 atom bv8 "v"
+4 app other "store" 1 2 3
+5 app bv8 "select" 4 2
+6 = bool 5 3
+7 not bool 6
+8 and bool 0 7
+assert 8

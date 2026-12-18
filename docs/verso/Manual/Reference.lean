@@ -150,7 +150,7 @@ refused (`terms.layer`, exit status `2`).
 $ sea-arena-solve
 usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--free-defs P] [--no-units] [--units-rounds R] [--no-equivs] [--keep-cnf PATH] [--test-corrupt] FILE.terms
        sea-arena-solve --version
-  verdict unsat (exit 20), sat (exit 10), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)
+  verdict unsat (exit 20), sat (exit 10), uninterpreted-sat (exit 11: true with foreign functions or values of sort other uninterpreted), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)
 ```
 
 * `--sat-limit SECONDS`: CaDiCaL's time limit; `0` for none.
@@ -172,7 +172,11 @@ usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand
 * `--test-corrupt`: corrupt the model or the proof, to test that the
   checks reject them.
 
-Exit status: `20` unsat (proof checked), `10` sat (model checked), `0`
+Exit status: `20` unsat (proof checked), `10` sat (model checked), `11`
+uninterpreted-sat (model checked, the roots reach foreign functions or
+atoms of sort `other` other than as pointer integers, which the model
+interprets as any functions and values: sat under the format's
+semantics, not necessarily under their SMT-LIB meaning), `0`
 unknown (the time limit), `1` a failed proof or model check (a bug in an
 untrusted part, never a wrong verdict), `2` usage error or unreadable
 file. The status codes `10` and `20` are those of SAT solvers.

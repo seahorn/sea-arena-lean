@@ -116,6 +116,8 @@ RUNS = [
     ('arrays', 'bad-vcheck.out', 'sea-arena-vcheck',
      ['--input', 'q.in.terms', '--output', 'bad.out.terms', 'bad.elab'], 1),
     ('arrays', 'solve-bad.out', 'sea-arena-solve', ['bad.out.terms'], 10),
+    # Foreign functions: sat with them uninterpreted.
+    ('foreign', 'solve-row.out', 'sea-arena-solve', ['row.terms'], 11),
 ] + [
     run for c in ['eval', 'slice', 'bool', 'cong'] for run in [
         ('classes', f'{c}-elab.out', 'sea-arena-elab',

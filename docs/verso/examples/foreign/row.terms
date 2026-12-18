@@ -1,0 +1,11 @@
+sea-terms 1
+; select(store(a, i, v), i) != v: unsat under the array axioms,
+; satisfiable with select and store uninterpreted
+0 atom other "a"
+1 atom bv8 "i"
+2 atom bv8 "v"
+3 app other "store" 0 1 2
+4 app bv8 "select" 3 1
+5 = bool 4 2
+6 not bool 5
+assert 6

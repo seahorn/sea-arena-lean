@@ -29,9 +29,7 @@ in `ArenaReplay/V/Solve.lean`):
    the pointer operators are `Op.ptr` (`Sem.ptrConv`, as for
    sea-arena-vcheck), encoded by their definitions (`ptrBvDef`,
    `ptrBoolDef`) and evaluated by them in the model check (`Sem.ptrOp`);
-   `ptr-segment` stays a foreign operator (Ackermann's constraints; the
-   model interprets every foreign operator as a constant, so a `sat`
-   answer that needs two different values of one is `unknown`). A file
+   `ptr-segment` stays a foreign operator (Ackermann's constraints). A file
    that uses arrays (an array operator, or a node with an argument of
    array sort) is refused (`terms.layer`): the encoding has no
    constraints for them and the model check no array values. An array
@@ -62,16 +60,62 @@ in `ArenaReplay/V/Solve.lean`):
    `bv_decide`), Std's `LRAT.check` against the CNF of step 3;
    sat: the model's bits of each atom's variable (DIMACS variable = AIG
    atom + AIG size + 1; a variable that a unit or an equivalence
-   replaced gets its value from it) give an interpretation (`other` = `Unit`), extended by
-   the free definitions, and
+   replaced gets its value from it) give an interpretation: the carrier
+   of `other` is the bit-vectors of width `kOf S` (the width of the
+   variables of the nodes of sort `other`), an atom is its variable's
+   value, and a foreign function is read off the formula's foreign
+   nodes, the value of the first node of the symbol at its arguments'
+   values (`appTable` in `SolveMain.lean`, untrusted; Ackermann's
+   constraints make the others agree), the default elsewhere. It is
+   extended by the free definitions, and
    `evalNodes` evaluates every node of the file (`Sem.evalOp` per node,
    memoized by id) and the roots.
 
-Verdicts: `unsat` (exit 20), `sat` (10), `unknown` (0: the SAT limit;
+Verdicts: `unsat` (exit 20), `sat` (10), `uninterpreted-sat` (11,
+below), `unknown` (0: the SAT limit;
 1: a failed LRAT or model check, which is a bug in an untrusted part,
 never a wrong verdict), usage error or unreadable file (2). Phase times
 and sizes are printed as `time.*` and `solve.*` lines, flushed as they
 come.
+
+A model-checked `sat` is plain `sat` (exit 10) only when the roots
+rely on nothing foreign. Otherwise it is the verdict
+`uninterpreted-sat` (exit 11), when the nodes reachable from the roots
+(through the arguments; the free definitions included, whatever
+`--free-defs` drops, so the verdict does not depend on the options)
+include
+
+- a foreign function: an `app` node (the pointer operators of the layer
+  `ptr-erasure` are not foreign; `ptr-segment` is), or
+- an atom of sort `other` read by a node that is not a pointer
+  operator. A pointer operator reads its `other` arguments (the strides,
+  c and K of `ptr-index`, `offset`) only as integers, by their names
+  (`Sem.ptrConv`), so an atom that only pointer operators read is
+  interpreted; the same atom also read by `=`, `ite` or an `app` is not.
+
+This is conservative: a free definition `x = f(y)` with x of sort bv
+makes the answer `uninterpreted-sat`, though any f gives x a value
+(`foreignUse` in `SolveMain.lean`).
+
+Before the claim, one line per function and per atom, functions first,
+each group sorted by name:
+
+    solve.uninterpreted: function "select"
+    solve.uninterpreted: atom other "u,1"
+
+The name is always in the term format's quoting (docs/Format.md): `"`,
+the name with `"` as `\"`, `\` as `\\` and each byte outside printable
+ASCII as `\xHH` (lowercase hex), then `"`; the term reader reads it
+back, so a name with a comma, a space or a quote stays one field. The
+claim is the one of `sat`, `V.solve_sat_sound`: the roots are true under
+the model, an interpretation of the format, in which a foreign function
+is any function and U any nonempty set. It is not a model of the
+SMT-LIB query: `select(store(a, i, v), i) != v` (tests/solve/row.terms)
+is `uninterpreted-sat`, while it is unsat under the array axioms, and
+`u != v` over two atoms of sort `other` (tests/solve/sat-other-atoms.terms)
+needs a foreign sort with two values. A sat answer for the SMT-LIB query
+needs more (that the functions and values read can be given their
+meaning, as for `select` alone over distinct atoms).
 
 Options: `--no-expand` (constants only, no expansions), `--expand-depth
 D`, `--bool-share T`, `--free-defs P`, `--no-units`, `--units-rounds R`, `--no-equivs` (below), `--no-trim` (check the untrimmed proof),
@@ -403,11 +447,23 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   unsat-dupatom, unsat-dupatom-self (a repeated atom line), sat-chainrev
   (definitions chained against the file order).
 - sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment: the layer
-  `ptr-erasure` (every pointer operator of the table, integer
-  arguments in decimal and `0x` with a sign, an unused array atom;
-  `ptr-segment` through Ackermann's constraints). bad-ptr-arrays (a
-  `select`) and bad-arrays-eq (`=` of two arrays) are refused
-  (`terms.layer`).
+  `ptr-erasure` (every pointer operator of the table, integer arguments
+  in decimal and `0x` with a sign, an unused array atom; `ptr-segment`
+  through Ackermann's constraints). sat-app-other (two `select`s of an
+  atom of sort `other` at two pointer indices) and sat-app-nested (a
+  foreign function of sort `other` read by another, at expanded
+  arguments; two distinct atoms of sort `other`): the model of the
+  foreign layer; with row (`select(store(a, i, v), i) != v`),
+  sat-other-atoms (`u != v` over atoms of sort `other`, names with a
+  comma, a space, quotes, a backslash and a non-ASCII byte) and
+  sat-ptr-otheruse (the stride atoms also compared) they are
+  `uninterpreted-sat`, with their `solve.uninterpreted` lines compared
+  exactly, with and without `--free-defs 0`; so are
+  sat-ptr-freedef-other (`"1" = "0"` over atoms of sort `other` as a
+  free definition) and sat-freedef-app (`x = f(y)` as a free
+  definition); sat-ptr-nofree (atoms of sort `other` that only pointer
+  operators read) is `sat`. bad-ptr-arrays (a `select`) and
+  bad-arrays-eq (`=` of two arrays) are refused (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal
   `V.simplify` of the recorded steps, the CNF that
   `solve_unsat_sound_units` is about.
