@@ -7,6 +7,7 @@ import Manual.Walk
 import Manual.Formats
 import Manual.Certification
 import Manual.Solve
+import Manual.Layers
 import Manual.Reference
 
 open Verso.Genre Manual
@@ -26,14 +27,17 @@ answer, and the solver has no way to notice.
 sea-arena-lean takes the rewriter out of the trusted base. The rewriter
 writes a certificate while it works. sea-arena-lean checks the certificate
 with a checker whose soundness is a theorem in Lean, and reports whether
-the rewritten query is equivalent to the original one. A wrong rule then
-yields a rejected certificate, not a wrong answer.
+the rewritten query is equivalent to the original one, up to the atoms the
+rewrite hides. A wrong rule then yields a rejected certificate, not a
+wrong answer.
 
 The rewriter is the arena rewriter of
 [sea-mlir](https://github.com/seahorn/sea-mlir), a DAG-aware term rewriter
 for bit-vector queries, written in C++ and not trusted; it will be in a
-later sea-mlir release. sea-arena-lean has
-three tools for its certificates and one for the queries themselves:
+later sea-mlir release. sea-mlir's simplifier, the term rewriter of its
+verifier, writes the same certificates for queries with pointers and
+arrays. sea-arena-lean has three tools for the certificates and one for
+the queries themselves:
 
 * `sea-arena-vcheck`, the verified checker, reads the rewriter's log and
   checks each line against the current structure (`--arena`), deciding
@@ -47,10 +51,14 @@ three tools for its certificates and one for the queries themselves:
   verified bit-blaster and LRAT checker, and checks satisfying assignments
   against the semantics.
 
+Together they certify that a query is unsatisfiable: the rewrite is
+checked, the rewritten query is decided, and a theorem composes the two.
+
 The manual starts with the reasons for all this, then follows one small
 rewrite through every tool. The middle chapters describe the file formats
-and what exactly is proved. The last two cover the back end and the
-command-line reference.
+and what exactly is proved. Then come the back end, the layers of arrays
+and pointers with the certified chain from a query with arrays to an
+answer, and the command-line reference.
 
 {include 1 Manual.Overview}
 
@@ -61,5 +69,7 @@ command-line reference.
 {include 1 Manual.Certification}
 
 {include 1 Manual.Solve}
+
+{include 1 Manual.Layers}
 
 {include 1 Manual.Reference}

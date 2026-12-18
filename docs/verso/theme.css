@@ -49,8 +49,8 @@ img[alt="The sea-arena-lean logo: a seahorse in an arena"] {
  * Step kinds of the certificate logs: the role {step} in prose and the
  * fixture blocks of .log and .elab files use one color per kind. Colors are
  * dark enough for the light background and differ in hue and in lightness
- * (blue, orange, grey, magenta, green, purple, olive, teal); the letter
- * itself is always shown, in bold.
+ * (blue, orange, grey, magenta, green, purple, olive, teal, red, brown);
+ * the letter itself is always shown, in bold.
  */
 :root {
   --step-d: #0b5fa5;
@@ -61,6 +61,8 @@ img[alt="The sea-arena-lean logo: a seahorse in an arena"] {
   --step-v: #6a3fb0;
   --step-c: #8a6a00;
   --step-t: #00808a;
+  --step-w: #a33a3a;
+  --step-ack: #6b4b1f;
 }
 .step-d { --step: var(--step-d); }
 .step-e { --step: var(--step-e); }
@@ -70,6 +72,8 @@ img[alt="The sea-arena-lean logo: a seahorse in an arena"] {
 .step-v { --step: var(--step-v); }
 .step-c { --step: var(--step-c); }
 .step-t { --step: var(--step-t); }
+.step-w { --step: var(--step-w); }
+.step-ack { --step: var(--step-ack); }
 
 code.step {
   color: var(--step);
@@ -96,6 +100,8 @@ pre.fixture-json .jl-q { --step: var(--step-q); }
 pre.fixture-json .jl-v { --step: var(--step-v); }
 pre.fixture-json .jl-c { --step: var(--step-c); }
 pre.fixture-json .jl-t { --step: var(--step-t); }
+pre.fixture-json .jl-w { --step: var(--step-w); }
+pre.fixture-json .jl-ack { --step: var(--step-ack); }
 pre.fixture-json .jk { color: #1c6f91; }
 pre.fixture-json .js { color: #8a4b0f; }
 pre.fixture-json .jn { color: #6a3fb0; }
@@ -112,8 +118,8 @@ code.term .tn { color: #6a3fb0; }
 code.term .to { color: #b84f00; }
 code.term .tp { color: #8b919b; }
 
-/* The pipeline picture scales down on narrow screens. */
-img[src="pipeline.svg"] {
+/* The pictures scale down on narrow screens. */
+img[src="pipeline.svg"], img[src="chain.svg"], img[src="trust.svg"] {
   display: block;
   width: 100%;
   max-width: 760px;

@@ -46,7 +46,7 @@ checker ignores them and checks each equality by its _certificate class_,
 a decision procedure for one kind of step.
 
 If the checker accepts the log, the output query is equivalent to the
-input query. This holds whatever the rewriter's code does: the claim rests
+input query (up to the atoms a step hides, below). This holds whatever the rewriter's code does: the claim rests
 on the checker alone. A wrong rule produces a step that the checker
 rejects.
 
@@ -101,17 +101,41 @@ same truth value under every interpretation of their variables. This is
 equivalence, not only equisatisfiability: the output has exactly the
 models of the input, so a model of the output is a model of the input.
 
+Two kinds of steps hide atoms, and the claim says which:
+
+:::table +header
+*
+  * the log has
+  * claim
+*
+  * equalities only
+  * `Claim`: input and output agree under every interpretation
+*
+  * drops ({stepKind}`w`: a definition `x = t` replaced by `true`)
+  * `ClaimUpTo`: the output holds iff the input holds for some value of
+    the dropped atoms
+*
+  * Ackermann's reduction ({stepKind}`ack`, with arrays)
+  * `ClaimUpTo2`: the output holds for some values of the cells iff the
+    input holds for some values of the arrays and dropped atoms
+:::
+
+Each claim holds in both directions, so the input and the output are
+equisatisfiable; `sea-arena-vcheck` prints the hidden atoms on lines
+`hidden:` and `hidden-out:`.
+
 `sea-arena-vcheck` prints `verdict: checked` when a theorem guarantees this
 claim with no hypothesis. The theorem is about the same Lean function
 that the executable runs; there is no separate model of the checker.
 
 # The pipeline
 
-![The pipeline. The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and the certificate log q.log. sea-arena-vcheck --arena (verified) checks q.log line by line and concludes q.in.terms equals q.out.terms, verdict checked. The general path, for a log that relies on an equality it does not state (exit 5): sea-arena-elab (untrusted) makes q.elab from the log, and sea-arena-vcheck (verified) checks it. sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked.](pipeline.svg)
+![The pipeline. The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and the certificate log q.log. sea-arena-vcheck --arena (verified) checks q.log line by line and concludes that q.in.terms equals q.out.terms, up to hidden atoms, verdict checked. The general path, for a log that relies on an equality it does not state (exit 5) or has the layers arrays or ptr-erasure: sea-arena-elab (untrusted) makes q.elab from the log, and sea-arena-vcheck (verified) checks it. sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked. The halves compose: a checked rewrite and an unsat output give an unsat input (unsat_of_claimUpTo2).](pipeline.svg)
 
 The two halves compose. If the rewrite is checked and the output is
-unsatisfiable, the input is unsatisfiable (a theorem, `unsat_of_claim`,
-in the chapter on the back end).
+unsatisfiable, the input is unsatisfiable (theorems `unsat_of_claim`,
+`unsat_of_claimUpTo` and `unsat_of_claimUpTo2`, one per claim, in the
+chapters on the back end and on arrays).
 
 A Lean tactic, `sea_bv_decide`, would join the halves inside a proof: it
 would turn a bit-vector goal into a term file, run the arena and the back

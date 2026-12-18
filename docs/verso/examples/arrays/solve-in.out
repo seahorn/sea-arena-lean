@@ -1,0 +1,2 @@
+$ sea-arena-solve q.in.terms
+error: [terms.layer] q.in.terms:5: node 3 uses arrays, which this tool does not decide

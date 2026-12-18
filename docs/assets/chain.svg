@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 680" role="img" aria-labelledby="t d">
+  <title id="t">The certified chain with arrays and pointers</title>
+  <desc id="d">sea-mlir's rewriter (untrusted) simplifies a query with arrays and pointers and reduces its arrays by Ackermann's reduction; it writes q.in.terms, q.log and q.out.terms with the layers bv, ptr-erasure and arrays. Left: sea-arena-elab (untrusted) turns the log into q.elab, and sea-arena-vcheck (verified: the classes, among them array, the pointer operators read by their definitions, the check of the Ackermann step, the SAT fallback) concludes: exists Y. out is equivalent to exists X. in, where X are the arrays and dropped atoms and Y the cell values (check_sound_vcheckWith). Right: sea-arena-solve (verified) bit-blasts q.out.terms, which has no arrays left, CaDiCaL (untrusted) answers, and the LRAT proof or the model is checked (verified): q.out.terms unsat (solve_unsat_sound). The two compose: q.in.terms is unsat (unsat_of_claimUpTo2). Trusted: the term reader and ofFile, the semantics with arrays and the pointer meaning, the claims, Lean's kernel, compiler and runtime.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#0a2f45"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: Inter, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #16191e; font-size: 14px; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+    .small { font-size: 12px; fill: #4a515c; }
+    .onv { fill: #ffffff; }
+    .onvs { font-size: 12px; fill: #d6e6ee; }
+    .head { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; fill: #12597a; }
+    .file { fill: #f1f3f5; stroke: #8b919b; stroke-width: 1.5; }
+    .ver { fill: #12597a; stroke: #0a2f45; stroke-width: 1.5; }
+    .unt { fill: #ffffff; stroke: #6b7480; stroke-width: 1.8; stroke-dasharray: 6 4; }
+    .tru { fill: #e8f5ec; stroke: #2f8f4e; stroke-width: 1.5; }
+    .badge { font-size: 11px; font-weight: 700; fill: #ffb347; }
+    .bad2 { font-size: 11px; font-weight: 700; fill: #6b7480; }
+    .flow { fill: none; stroke: #0a2f45; stroke-width: 2; marker-end: url(#arr); }
+  </style>
+  <rect x="1" y="1" width="758" height="678" rx="10" fill="#fbfdfe" stroke="#e4e6ea" stroke-width="2"/>
+
+  <!-- the rewriter and its files -->
+  <text class="head" x="20" y="28">REWRITE</text>
+  <rect class="unt" x="20" y="45" width="300" height="64" rx="8"/>
+  <text x="170" y="69" text-anchor="middle" font-weight="700">sea-mlir rewriter</text>
+  <text class="small" x="170" y="89" text-anchor="middle">simplification, array rules, Ackermann</text>
+  <text class="bad2" x="312" y="60" text-anchor="end">UNTRUSTED</text>
+  <path class="flow" d="M320 77 H380"/>
+  <rect class="file" x="380" y="42" width="360" height="70" rx="6"/>
+  <text class="mono" x="560" y="70" text-anchor="middle">q.in.terms &#183; q.log &#183; q.out.terms</text>
+  <text class="small" x="560" y="94" text-anchor="middle">layers: bv, ptr-erasure, arrays</text>
+
+  <!-- left: check the rewrite -->
+  <text class="head" x="20" y="146">CHECK THE REWRITE</text>
+  <path class="flow" d="M440 112 V128 H195 V160"/>
+  <rect class="unt" x="40" y="160" width="310" height="50" rx="8"/>
+  <text class="mono" x="195" y="182" text-anchor="middle">sea-arena-elab</text>
+  <text class="bad2" x="195" y="200" text-anchor="middle">UNTRUSTED</text>
+  <path class="flow" d="M195 210 V232"/>
+  <rect class="file" x="135" y="232" width="120" height="34" rx="6"/>
+  <text class="mono" x="195" y="254" text-anchor="middle">q.elab</text>
+  <path class="flow" d="M195 266 V288"/>
+  <rect class="ver" x="20" y="288" width="350" height="88" rx="8"/>
+  <text class="mono onv" x="195" y="310" text-anchor="middle">sea-arena-vcheck</text>
+  <text class="onvs" x="195" y="329" text-anchor="middle">classes, array among them; pointer</text>
+  <text class="onvs" x="195" y="345" text-anchor="middle">operators by their definitions; ack check</text>
+  <text class="badge" x="195" y="366" text-anchor="middle">&#10003; VERIFIED</text>
+  <path class="flow" d="M195 376 V398"/>
+  <rect class="file" x="20" y="398" width="350" height="66" rx="6"/>
+  <text x="195" y="420" text-anchor="middle" font-weight="700">&#8707;Y. out <tspan style="font-size:20px">&#8660;</tspan> &#8707;X. in</text>
+  <text class="small" x="195" y="438" text-anchor="middle">X: arrays, dropped atoms; Y: cell values</text>
+  <text class="mono" x="195" y="456" text-anchor="middle" style="font-size:12px">check_sound_vcheckWith</text>
+
+  <!-- right: decide the output -->
+  <text class="head" x="400" y="146">DECIDE THE OUTPUT</text>
+  <path class="flow" d="M680 112 V160"/>
+  <text class="small" x="688" y="140">no arrays left</text>
+  <rect class="ver" x="400" y="160" width="340" height="64" rx="8"/>
+  <text class="mono onv" x="570" y="182" text-anchor="middle">sea-arena-solve</text>
+  <text class="onvs" x="570" y="199" text-anchor="middle">bit-blast (Std), pointers by their definitions</text>
+  <text class="badge" x="570" y="216" text-anchor="middle">&#10003; VERIFIED</text>
+  <path class="flow" d="M570 224 V244"/>
+  <text class="small" x="578" y="239">CNF</text>
+  <rect class="unt" x="480" y="244" width="180" height="44" rx="8"/>
+  <text class="mono" x="570" y="264" text-anchor="middle">CaDiCaL</text>
+  <text class="bad2" x="570" y="280" text-anchor="middle">UNTRUSTED</text>
+  <path class="flow" d="M570 288 V312"/>
+  <text class="small" x="578" y="305">LRAT proof or model</text>
+  <rect class="ver" x="400" y="312" width="340" height="64" rx="8"/>
+  <text class="onv" x="570" y="335" text-anchor="middle" font-weight="700">LRAT check (Std) or model check</text>
+  <text class="onvs" x="570" y="352" text-anchor="middle">every node evaluated by the semantics</text>
+  <text class="badge" x="570" y="368" text-anchor="middle">&#10003; VERIFIED</text>
+  <path class="flow" d="M570 376 V398"/>
+  <rect class="file" x="400" y="398" width="340" height="66" rx="6"/>
+  <text x="570" y="423" text-anchor="middle" font-weight="700">q.out.terms is unsat</text>
+  <text class="mono" x="570" y="448" text-anchor="middle" style="font-size:12px">solve_unsat_sound</text>
+
+  <!-- composition -->
+  <path class="flow" d="M195 464 V490"/>
+  <path class="flow" d="M570 464 V490"/>
+  <rect x="170" y="490" width="420" height="54" rx="8" fill="#fff4e0" stroke="#d9731a" stroke-width="1.5"/>
+  <text x="380" y="512" text-anchor="middle" font-weight="700">q.in.terms is unsat</text>
+  <text class="mono" x="380" y="532" text-anchor="middle" style="font-size:12px">unsat_of_claimUpTo2</text>
+
+  <!-- trusted base -->
+  <rect class="tru" x="20" y="566" width="720" height="52" rx="8"/>
+  <text x="34" y="587" font-weight="700" style="fill:#1f6b39">Trusted:</text>
+  <text class="small" x="100" y="587" style="fill:#16191e">the term reader and ofFile; the semantics, with arrays and the pointer meaning;</text>
+  <text class="small" x="100" y="605" style="fill:#16191e">the claims Claim, ClaimUpTo, ClaimUpTo2; Lean's kernel, compiler and runtime.</text>
+
+  <!-- legend -->
+  <rect class="file" x="20" y="642" width="22" height="14" rx="3"/>
+  <text class="small" x="50" y="654">file or result</text>
+  <rect class="ver" x="150" y="642" width="22" height="14" rx="3"/>
+  <text class="small" x="180" y="654">verified (proved in Lean)</text>
+  <rect class="unt" x="340" y="642" width="22" height="14" rx="3"/>
+  <text class="small" x="370" y="654">untrusted (its output is checked)</text>
+  <rect class="tru" x="580" y="642" width="22" height="14" rx="3"/>
+  <text class="small" x="610" y="654">trusted</text>
+</svg>

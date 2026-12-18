@@ -19,8 +19,11 @@ wrong. The usage messages below are the tools' own.
 
 # sea-arena-elab
 
-Elaborates a certificate log. With the term files, they fix the sorts of
-the log's foreign nodes; the elaborated log has no unknown sort.
+Elaborates a certificate log, of version 1 or of version 2 with its
+layers, which the elaborated log keeps. With the term files, they fix
+the sorts of the log's foreign nodes; the elaborated log has no unknown
+sort. It checks an {stepKind}`ack` step as the reference checker does and
+writes it to the elaborated log.
 
 ```fixture "usage/sea-arena-elab.out"
 $ sea-arena-elab
@@ -108,7 +111,13 @@ The output lines:
   procedure decided (`array.fast`) and those that went to the fallback
   (`array.fallback`);
 * `binding:` the term files and the number of roots;
-* `claim:` what the verdict means, and the theorem behind it;
+* `hidden:` (a log with drops or an Ackermann step) the atoms hidden on
+  the input side, `name:sort`; `hidden-out:` (an Ackermann step) those
+  hidden on the output side, the cells;
+* `claim:` what the verdict means, and the theorem behind it: `IN is
+  equivalent to OUT`, `OUT is equivalent to exists hidden . IN`
+  (`ClaimUpTo`) or `exists hidden-out . OUT is equivalent to exists
+  hidden . IN` (`ClaimUpTo2`);
 * `verdict:` `checked`, `rejected`, `unbound` or `partial`;
 * `error: [kind] line N step: ...` on rejection;
 * `fallback:` the SAT calls: all, refuted (`unsat`), stopped by the
@@ -124,11 +133,18 @@ citation, congruence, chain or view entry that does not hold), `el.sort`
 inside itself), `d.sort` (a node that breaks its operator's sort rules),
 `q.bind-in` / `q.bind-out` (a root that is not the term file's root),
 `terms.format` (a malformed term file), `log.input-hash` (the input file
-is not the one the log was written for).
+is not the one the log was written for), `terms.layer` (a term file that
+uses a layer its header does not list, or lists one its log does not),
+`log.layer` (`--arena` and a log with the layers `arrays` or
+`ptr-erasure`: elaborate it), `w.walk`, the other `w.*` kinds and `q.hidden` (a drop that does
+not hold), `ack.pair`, `ack.lemma` and the other `ack.*` kinds (an
+Ackermann step that does not hold). `docs/Format.md` lists every kind.
 
 # sea-arena-solve
 
-The certified back end.
+The certified back end. It reads term files of version 1, and of version
+2 with the layers `ptr-erasure` and `arrays`; a file that uses arrays is
+refused (`terms.layer`, exit status `2`).
 
 ```fixture "usage/sea-arena-solve.out"
 $ sea-arena-solve

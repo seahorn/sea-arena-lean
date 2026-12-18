@@ -29,14 +29,14 @@ namespace SeaArena.Manual
 
 /-! ### Step kinds and JSON lines
 
-The step kinds of the logs (`d`, `e`, `x`, `f`, `q`, and `v`, `c`, `t` of the
-elaborated log) have one color each, defined in `theme.css` (`.step-d`, ...).
+The step kinds of the logs (`d`, `e`, `x`, `f`, `w`, `ack`, `q`, and `v`, `c`,
+`t` of the elaborated log) have one color each, defined in `theme.css` (`.step-d`, ...).
 The role `{stepKind}` names a kind in prose; the `fixture` block shows `.log` and
 `.elab` files with the same colors. This is rendering only: the check of a
 fixture compares the plain text. -/
 
 /-- The step kinds that have a color. -/
-def stepKinds : List String := ["d", "e", "x", "f", "q", "v", "c", "t"]
+def stepKinds : List String := ["d", "e", "x", "f", "q", "v", "c", "t", "w", "ack"]
 
 inline_extension Inline.step (kind : String) where
   data := ToJson.toJson kind
