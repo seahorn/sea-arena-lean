@@ -11,8 +11,9 @@ fallback"), with constants folded and nodes expanded into their readers.
 
 With a checked arena log (sea-arena-vcheck), it gives the
 unsatisfiability of a query from the rewritten query: the log's claim
-says the input and output are equivalent, and `V.unsat_of_claim`
-transfers the output's unsatisfiability to the input.
+says the input and output are equivalent (up to the hidden atoms), and
+`V.unsat_of_claim`, `V.unsat_of_claimUpTo` and `V.unsat_of_claimUpTo2`
+transfer the output's unsatisfiability to the input, one per claim.
 
 A tactic `sea_bv_decide` that would use this back end inside Lean
 proofs is planned; it does not exist. Its intended shape is at the end of
@@ -111,7 +112,10 @@ operators").
   is its node's `Sem.denote`; `evalG` is `Sem.evalOp` with a guard on
   huge left shifts, `evalG_eq`).
 - `V.unsat_of_claim`: `Claim tin tout` (a checked arena log,
-  `check_sound`) and the output's unsatisfiability give the input's.
+  `check_sound_claim`) and the output's unsatisfiability give the input's;
+  `V.unsat_of_claimUpTo` (a log with drops, `ClaimUpTo`) and
+  `V.unsat_of_claimUpTo2` (a log with an ack step, `ClaimUpTo2`) the
+  same.
 
 The executable passes the values the theorems are about (the same `φ`,
 the same CNF); that glue (`SolveMain.lean`) is not verified, as
@@ -354,7 +358,8 @@ thousands of clauses remain here).
 - The semantics `Sem` and the term reader `Terms.readL` (not proved).
 - The executables' glue (`SolveMain.lean`, `VCheckMain.lean`) and, for
   now, the composition of two runs by hand: sea-arena-vcheck's claim and
-  sea-arena-solve's verdict, joined by `unsat_of_claim`.
+  sea-arena-solve's verdict, joined by `unsat_of_claim` (or its `UpTo`,
+  `UpTo2` forms).
 
 Untrusted: CaDiCaL, `LRAT.trim`, the search for units and equivalences
 (`bcpTrail`, `findEquivs`; each step is checked), the model reading
