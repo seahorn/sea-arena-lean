@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 name = "sea-arena-lean"
-version = "0.1.0"
+version = "0.2.0"
 defaultTargets = ["ArenaReplay", "sea-arena-replay", "sea-arena-elab", "sea-arena-echeck", "sea-arena-vcheck", "sea-arena-solve"]
 
 [[lean_lib]]

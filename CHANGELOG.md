@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - `sea-arena-solve`: a checked model of roots that reach a foreign
   function (`app`; the pointer operators of the layer `ptr-erasure` are
