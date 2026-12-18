@@ -41,9 +41,10 @@ a model that the semantics evaluates to true.
 4. runs CaDiCaL on the CNF (unless unit propagation already refuted it);
 5. on `unsat`: trims CaDiCaL's LRAT proof and checks it with Lean's
    verified LRAT checker against the CNF of step 3;
-6. on `sat`: reads the values of the atoms from CaDiCaL's model and
-   evaluates every node of the file with the semantics; every root must
-   come out true.
+6. on `sat`: reads the values of the atoms and of the foreign nodes
+   from CaDiCaL's model and evaluates every node of the file with the
+   semantics; every root must come out true. When the formula reads a
+   foreign function, the verdict is `uninterpreted-sat` (below).
 
 Where the trust lies, step by step:
 
@@ -155,6 +156,44 @@ satisfies such a root, so it is not encoded (`free-defs=2`); the formula
 is empty, and the model gets `x = 5` and `y = 2` by evaluating the right
 sides. The model check then evaluates every node as always. The claim
 names the theorem that the verdict rests on.
+
+# Foreign functions
+
+A foreign function (an `app`, such as `select` and `store` before the
+Ackermann reduction of arrays, or `ptr-segment`) has no meaning in the
+format beyond congruence. A model gives it some function: the values
+the formula's nodes of that function take. When the formula reads one,
+a checked model is the verdict `uninterpreted-sat`, exit status `11`,
+and the line `solve.uninterpreted` names the functions:
+
+```fixture "foreign/row.terms"
+sea-terms 1
+; select(store(a, i, v), i) != v: unsat under the array axioms,
+; satisfiable with select and store uninterpreted
+0 atom other "a"
+1 atom bv8 "i"
+2 atom bv8 "v"
+3 app other "store" 0 1 2
+4 app bv8 "select" 3 1
+5 = bool 4 2
+6 not bool 5
+assert 6
+```
+
+```fixture "foreign/solve-row.out"
+$ sea-arena-solve row.terms
+solve.nodes: file=7 roots=1 formula=7 constraints=0 expanded=0 expanded-bool=2 bool-share=16 expand-depth=2 atoms=3 apps=2 terms=1 free-defs=0 free-def-passes=0
+solve.size: aig=48 cnf-vars=47 cnf-clauses=51 cnf-clauses-blasted=86 units=1 equivs=16 rounds=2
+solve.uninterpreted: select,store
+claim: the roots of row.terms are true under the model, the foreign functions uninterpreted (V.solve_sat_sound, the format's semantics)
+verdict: uninterpreted-sat
+```
+
+The claim is the one of `sat`, `V.solve_sat_sound`: the roots are true
+under an interpretation of the format. It is not a model of the SMT-LIB
+query: under the array axioms this query is unsat. A formula without
+foreign functions (the pointer operators of the layer `ptr-erasure` are
+not foreign) gets `sat`, exit status `10`.
 
 # An unsatisfiable query
 

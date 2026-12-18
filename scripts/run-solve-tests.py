@@ -18,7 +18,10 @@ atom of sort other at two pointer indices, the strides atoms of sort other) and 
 foreign function of sort other read by another one, at arguments that are expanded sums, and two
 distinct atoms of sort other) pin the model of the foreign layer: the carrier of other is the
 bit-vectors of the variables' width and a foreign function is read off the formula's foreign
-nodes; with one constant function and one value of sort other the model check fails. The array refusals (bad-ptr-arrays,
+nodes; with one constant function and one value of sort other the model check fails. Their
+formulas read foreign functions, so the verdict is uninterpreted-sat (exit 11), as for row
+(select(store(a, i, v), i) != v: true with select and store uninterpreted, unsat under the array
+axioms); every app-free sat test expects plain sat (exit 10). The array refusals (bad-ptr-arrays,
 bad-arrays-eq) are refused at the line of the node.
 
 The clause bound pins the encoding's use of constants and expansions
@@ -60,6 +63,8 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 EXE = os.path.join(ROOT, ".lake", "build", "bin", "sea-arena-solve")
 DIR = os.path.join(ROOT, "tests", "solve")
+# the verdicts and their exit codes
+VERDICTS = {"sat": 10, "uninterpreted-sat": 11, "unsat": 20}
 
 
 def verdict(f, extra):
@@ -76,11 +81,11 @@ for l in open(os.path.join(DIR, "expected.txt")):
     if not w:
         continue
     f, exp = w[0], w[1]
-    refused = exp not in ("sat", "unsat")
+    refused = exp not in VERDICTS
     most = int(w[2]) if len(w) > 2 and not refused else None
     most_noexp = int(w[3]) if len(w) > 3 and not refused else None
     n += 1
-    if exp not in ("sat", "unsat"):
+    if refused:
         # a file the reader refuses: `error: [<kind>]`, exit 2, no verdict
         p = subprocess.run(["timeout", "60", EXE, "--self-check", os.path.join(DIR, f)], capture_output=True, text=True)
         good = p.returncode == 2 and p.stdout.startswith(f"error: [{exp}]") and "verdict: " not in p.stdout
@@ -89,14 +94,14 @@ for l in open(os.path.join(DIR, "expected.txt")):
         print(f"{'ok ' if good else 'BAD'} {f}: refused with {exp} (rc {p.returncode})")
         continue
     v, rc, cl = verdict(f, [])
-    ok = v == exp and rc == {"sat": 10, "unsat": 20}[exp] and (most is None or (cl is not None and cl <= most))
+    ok = v == exp and rc == VERDICTS[exp] and (most is None or (cl is not None and cl <= most))
     vn, rcn, cln = verdict(f, ["--no-expand"])
     okn = vn == exp and rcn == rc and (most_noexp is None or (cln is not None and cln <= most_noexp))
     # expansions at most one deep: the same verdict
     p1 = subprocess.run(["timeout", "60", EXE, "--self-check", "--expand-depth", "1", os.path.join(DIR, f)],
                         capture_output=True, text=True).stdout
     m1 = re.search(r"expand-depth=(\d+)", p1)
-    okn = okn and ("verdict: " + exp) in p1 and m1 is not None and int(m1.group(1)) <= 1
+    okn = okn and ("verdict: " + exp) in p1.splitlines() and m1 is not None and int(m1.group(1)) <= 1
     for extra in (["--bool-share", "0"], ["--bool-share", "1000000"], ["--free-defs", "0"], ["--no-equivs"], ["--no-units"]):
         vb, rcb, _ = verdict(f, extra)
         okn = okn and vb == exp and rcb == rc

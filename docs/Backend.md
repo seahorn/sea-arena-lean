@@ -71,11 +71,26 @@ in `ArenaReplay/V/Solve.lean`):
    `evalNodes` evaluates every node of the file (`Sem.evalOp` per node,
    memoized by id) and the roots.
 
-Verdicts: `unsat` (exit 20), `sat` (10), `unknown` (0: the SAT limit;
+Verdicts: `unsat` (exit 20), `sat` (10), `uninterpreted-sat` (11,
+below), `unknown` (0: the SAT limit;
 1: a failed LRAT or model check, which is a bug in an untrusted part,
 never a wrong verdict), usage error or unreadable file (2). Phase times
 and sizes are printed as `time.*` and `solve.*` lines, flushed as they
 come.
+
+A model-checked `sat` of a formula that reads a foreign function (an
+`app` node among the nodes encoded: after the free definitions are
+dropped; the pointer operators of the layer `ptr-erasure` are not
+foreign, `ptr-segment` is) is the verdict `uninterpreted-sat` (exit 11),
+after a line `solve.uninterpreted: f,g` with the functions' names. Its
+claim is the one of `sat`, `V.solve_sat_sound`: the roots are true
+under the model, an interpretation of the format, in which a foreign
+function is any function. It is not a model of the functions' SMT-LIB
+meaning: `select(store(a, i, v), i) != v` (tests/solve/row.terms) is
+`uninterpreted-sat`, while it is unsat under the array axioms. A sat
+answer for the SMT-LIB query needs more (that the functions read can be
+given their meaning, as for `select` alone over distinct atoms). A
+formula without foreign functions gets `sat` (exit 10) as before.
 
 Options: `--no-expand` (constants only, no expansions), `--expand-depth
 D`, `--bool-share T`, `--free-defs P`, `--no-units`, `--units-rounds R`, `--no-equivs` (below), `--no-trim` (check the untrimmed proof),
@@ -413,7 +428,8 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   `select`s of an atom of sort `other` at two pointer indices) and
   sat-app-nested (a foreign function of sort `other` read by another,
   at expanded arguments; two distinct atoms of sort `other`): the
-  model of the foreign layer. bad-ptr-arrays (a
+  model of the foreign layer; with row (`select(store(a, i, v), i) !=
+  v`) they are `uninterpreted-sat`. bad-ptr-arrays (a
   `select`) and bad-arrays-eq (`=` of two arrays) are refused
   (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal

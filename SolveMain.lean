@@ -30,6 +30,12 @@ checks each step; `--no-units`: off), runs CaDiCaL (untrusted), and
   dropped free definitions
   (`extendModel`), and evaluates every node (`V.evalNodes`, `Sem.evalOp`
   per node). Accepted: `V.solve_sat_sound` (the roots are true under it).
+  When the formula reads a foreign function (`app`; the pointer operators
+  are not foreign), the verdict is `uninterpreted-sat` (exit 11), with
+  the functions' names (`solve.uninterpreted`): the roots are true under
+  an interpretation of the format, in which those functions are any
+  functions, not necessarily their SMT-LIB meaning (`select` over `store`
+  without the array axioms).
 
 A failed LRAT check or model check is reported as such (verdict
 `unknown`, exit 1): either is a bug in an untrusted part (solver,
@@ -413,7 +419,7 @@ structure Opts where
 
 def usage : String :=
   "usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--free-defs P] [--no-units] [--units-rounds R] [--no-equivs] [--keep-cnf PATH] [--test-corrupt] FILE.terms\n       sea-arena-solve --version\n" ++
-  "  verdict unsat (exit 20), sat (exit 10), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)\n"
+  "  verdict unsat (exit 20), sat (exit 10), uninterpreted-sat (exit 11: true with the foreign functions uninterpreted), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)\n"
 
 def parseArgs : Opts → List String → Option (Opts × String)
   | o, "--sat-limit" :: n :: r => n.toNat?.bind fun k => parseArgs { o with satLimit := if k == 0 then none else some k } r
@@ -638,9 +644,21 @@ def main (argv : List String) : IO UInt32 := do
         | none => false
       let t7 ← IO.monoNanosNow
       say s!"time.model: {secs t6 t7}"
-      if ok then
+      -- the foreign functions the formula reads (pointer operators are `Op.ptr`, not foreign):
+      -- the model gives them some functions, which need not be those of their SMT-LIB meaning
+      let ufSet := g.apps.foldl (init := (∅ : Std.HashSet String)) fun acc m => match S[m]? with
+        | some e => match e.term with
+          | .node (.app name) _ _ => acc.insert name
+          | _ => acc
+        | none => acc
+      let ufs := ufSet.toList.mergeSort (· < ·)
+      if ok && ufs.isEmpty then
         say s!"claim: the roots of {path} are true under the model (V.solve_sat_sound)\nverdict: sat"
         rc := 10
+      else if ok then
+        say s!"solve.uninterpreted: {",".intercalate ufs}"
+        say s!"claim: the roots of {path} are true under the model, the foreign functions uninterpreted (V.solve_sat_sound, the format's semantics)\nverdict: uninterpreted-sat"
+        rc := 11
       else
         say "error: [solve.model] the model does not satisfy the roots\nverdict: unknown"
         rc := 1
