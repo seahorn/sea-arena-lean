@@ -1,0 +1,10 @@
+$ sea-arena-vcheck --input q.in.terms --output q.out.terms q.elab
+steps: ack=1 d=17
+classes:
+unchecked:
+binding: 1 roots; input q.in.terms, output q.out.terms
+hidden: m:array<bv8,bv8>
+hidden-out: v0:bv8 v1:bv8
+claim: exists hidden-out . q.out.terms is equivalent to exists hidden . q.in.terms (V.check_sound_vcheckWith: every step checked, no hypothesis)
+verdict: checked
+fallback: sat-calls=0 unsat=0 limit-hit=0 max-conflicts=0 time=0.000 by-class: ac=0 lin=0 slice=0 bool=0 subst=0 cmp=0 eval=0 array=0 fact=0

@@ -1,13 +1,14 @@
 # The formats
 
-Format version 1: the term files and arena logs as produced by sea-mlir's
-arena rewriter, the elaborated log as written by `sea-arena-elab`.
-The tools reject any other version; `<tool> --version` prints the release
-and these versions.
+Format versions 1 and 2: the term files and arena logs as produced by
+sea-mlir's rewriters, the elaborated log as written by `sea-arena-elab`.
+Version 2 adds layers to version 1 ("Versions and layers"). The tools
+reject any other version; `<tool> --version` prints the release, these
+versions and the layers.
 
 This document specifies the three inputs that the tools of this
-repository accept: the term format `sea-terms 1`, the arena certificate
-log version 1 and the elaborated log version 1. It is the reference for
+repository accept: the term format `sea-terms 1` / `sea-terms 2`, the
+arena certificate log and the elaborated log, each of version 1 or 2. It is the reference for
 what the tools accept; where a tool does less than a format allows, the
 section "Limits of these tools" says so.
 
@@ -20,9 +21,9 @@ repository.
 
 | input | header | read by |
 |---|---|---|
-| term file | `sea-terms 1` | `sea-arena-elab`, `sea-arena-echeck`, `sea-arena-vcheck`, `sea-arena-solve`, `sea-arena-replay` |
-| arena log | `{"t":"arena","version":1,...}` | `sea-arena-elab`, `sea-arena-replay` |
-| elaborated log | `{"t":"arena-elab","version":1,...}` | `sea-arena-vcheck`, `sea-arena-echeck` |
+| term file | `sea-terms 1`, `sea-terms 2 bv <layers>` | `sea-arena-elab`, `sea-arena-echeck`, `sea-arena-vcheck`, `sea-arena-solve`, `sea-arena-replay` |
+| arena log | `{"t":"arena","version":1,...}`, `{"t":"arena","version":2,"layers":[...],...}` | `sea-arena-elab`, `sea-arena-replay`, `sea-arena-vcheck --arena` (layer `bv` only) |
+| elaborated log | `{"t":"arena-elab","version":1,...}`, version 2 with `layers` | `sea-arena-vcheck`, `sea-arena-echeck` |
 
 The tools reject any other version. A rejection names a kind, a short
 stable tag such as `terms.format` or `d.sort`. The kinds below are those
@@ -60,8 +61,9 @@ SMT-LIB meaning (an array is a function from bvI to bvE,
 layer, the sort is `d.sort` (`terms.format` in a term file), the
 operators `d.arity` (`d.op` in an elaborated log) and the class
 `e.rule-unknown` (`el.class`). M0 counts the class `array` and does not
-check it; `sea-arena-vcheck` decides it with the fallback, read-over-write
-instances and extensionality included (docs/Proof.md, "Arrays").
+check it; `sea-arena-vcheck` decides it with its procedure (docs/Proof.md,
+"The class array"), else with the fallback, read-over-write instances
+and extensionality included (docs/Proof.md, "Arrays").
 
 The layer `ptr-erasure` gives the pointer operators of sea-mlir, foreign
 operators in the files (`app` in a term file, `opaque` in a log), the
@@ -98,7 +100,7 @@ encodes each pointer operator by its definition (`V/BVEnc.lean`,
 `ptrBvDef`, `ptrBoolDef`). Without the layer the class is
 `e.rule-unknown`.
 
-## 1. The term format, `sea-terms 1`
+## 1. The term format, `sea-terms 1` (and `sea-terms 2`)
 
 A term file holds one query: a DAG of nodes and the list of its asserted
 roots. A certificate claims that two term files, the input and the
@@ -144,8 +146,9 @@ assert 8
 ### Lines
 
 The first line that is not empty or a comment is the header, exactly the
-two words `sea-terms 1`. A file without it is `terms.format`; so is an
-empty file.
+two words `sea-terms 1`, or `sea-terms 2` followed by the file's layers,
+`bv` among them ("Versions and layers"). A file without it is
+`terms.format`; so is an empty file.
 
 Every other line is a node line or an assert line:
 
@@ -306,7 +309,7 @@ parameters and arguments, recursively. Ids and sharing do not matter.
 The Lean statement of this section is `ArenaReplay/Sem`
 (docs/Semantics.md).
 
-## 2. The arena log, version 1
+## 2. The arena log, version 1 (and 2)
 
 The arena rewriter writes the log while it rewrites. It is DRUP-like:
 it states facts, and a checker re-derives what follows from them by
@@ -665,7 +668,7 @@ sea-arena-vcheck, "outside the fast path": the elaborated path
 written by the arena rewriter satisfy these rules (bottom-up merges with
 identical current arguments, a hash-consed import).
 
-## 3. The elaborated log, version 1
+## 3. The elaborated log, version 1 (and 2)
 
 The elaborated log states what a checker of the arena log works out: every
 equality by congruence, every chain of equalities and every patch. It is

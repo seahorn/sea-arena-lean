@@ -1,8 +1,8 @@
 # The term language and its meaning
 
 `ArenaReplay/Sem/` defines, in Lean, what a certificate claims: the terms
-of the arena term format (docs/Format.md, section 1, format version
-1), their meaning, the meaning of a term file and the claim that two files
+of the arena term format (docs/Format.md, section 1, format versions
+1 and 2 with the layers `arrays` and `ptr-erasure`), their meaning, the meaning of a term file and the claim that two files
 are equivalent. These definitions are trusted: they are the
 statement of the certified checker's theorem (docs/Proof.md, `V.check_sound`),
 so they follow docs/Format.md
@@ -12,13 +12,14 @@ is total (no `partial def`), so proofs can unfold them.
 | file | content |
 |---|---|
 | `Sem/Term.lean` | `Srt`, `Op`, `Term`, the sort rules `opOk` and the typing judgment `Term.wf` |
-| `Sem/Denote.lean` | values, interpretations, `evalOp`, `denote`, `meaning`, `TermFile.wf`, `Claim`, `ClaimUpTo` |
+| `Sem/Denote.lean` | values, interpretations, `evalOp`, `ptrOp`, `denote`, `meaning`, `TermFile.wf`, `Claim`, `ClaimUpTo`, `ClaimUpTo2` |
 | `Sem/OfFile.lean` | the conversion of a parsed term file (`Terms.read`) to its roots' terms |
 | `Sem/Examples.lean` | pinned cases, decided by evaluation in the build |
 
 ## Sorts
 
-`Srt` is `bool`, `bv w` or `other` (`Sort` is a Lean keyword). `bv 0` is
+`Srt` is `bool`, `bv w`, `other` or, with the layer `arrays`, `array i e`
+(`Sort` is a Lean keyword). `bv 0` is
 a value of the Lean type but not a sort of the format: `Srt.ok` excludes
 it, and the sort rules require it. The values of a sort (`Srt.Val U`) are
 `Bool`, `BitVec w` and the carrier `U` of `other`.
@@ -140,6 +141,8 @@ it matters only for terms that are not `wf`, which the claim excludes.
 | `bvult` .. `bvsge` | `BitVec.ult`, `ule`, `slt`, `sle`, the `gt` / `ge` ones with the arguments swapped |
 | `atom n` | `I.atom n s` |
 | `app n` | `I.fn n s (the arguments with their sorts)` |
+| `select`, `store`, `const-array` (layer `arrays`) | `arrOp`: an array of sort `array i e` is a function `BitVec i → BitVec e`; read, update at one index, constant function |
+| pointer operators (layer `ptr-erasure`) | `ptrOp`: the bit-vector erasure of docs/Format.md, "Versions and layers" (`Op.ptr p ints`, the integer arguments' values) |
 
 Division: SMT-LIB 2.7's (hardware
 semantics: bvudiv x 0 = all ones, bvurem x 0 = x, the signed ones through

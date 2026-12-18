@@ -1,0 +1,7 @@
+$ sea-arena-elab --input q.in.terms --output q.out.terms q.log -o q.elab
+input: steps d=17 e=0 x=0 merges=0 f=0 bytes=1185
+elab.all: d=17 v=0 e=0 c=0 t=0 f=0 q=1
+elab.kept: d=17 v=0 e=0 c=0 t=0 f=0 q=1
+elab.views: steps=0 entries=0
+elab.bytes: 1180
+verdict: elaborated

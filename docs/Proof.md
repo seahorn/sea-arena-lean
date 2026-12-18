@@ -1544,9 +1544,10 @@ Proved (`check_sound`): every step kind d, v, c (with `-1`), t, e with
 class eval, view entries, f steps as facts cited by classes, w steps
 (`drop_sound`), q's chains and the checks of the hidden atoms,
 and the binding (input by tree or by id, output by tree), from the two
-files' conversion by `ofFile` to the claim. The classes ac(op), slice,
-lin, bool, subst and cmp (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
-`bool_sound`, `subst_sound`, `cmp_sound`).
+files' conversion by `ofFile` to the claim. The ack steps (`ack_sound`, with the index decision
+`linDecide`, `linDecide_sound`). The classes ac(op), slice,
+lin, bool, subst, cmp and array (`ac_sound`, `slice_sound`, `lin_sound`, `linF_sound`,
+`bool_sound`, `subst_sound`, `cmp_sound`, `arrProc_sound`).
 
 Assumed: nothing, for the executable's checker (`Procs.vcheckWith_sound`,
 `check_sound_vcheckWith`, for every SAT oracle; `Procs.vcheck_sound`,

@@ -6,7 +6,8 @@ Usage (from any directory):
 
 Each example directory holds a hand-written query (`<name>.terms`), the
 arena's certificate log and term files for it, and the outputs of the
-tools on them. The manual's `fixture` blocks must equal these files, so
+tools on them. `arrays/` holds a hand-written log of the Ackermann step
+and its term files instead (no rewriter run). The manual's `fixture` blocks must equal these files, so
 every term file, log and command output in the manual is one that the
 tools wrote.
 
@@ -57,6 +58,14 @@ FORGERIES = [
     ('walk/q.log', 'walk/bad.log',
      '"id":12,"op":"num","sort":"bv8","val":"2"', '"id":12,"op":"num","sort":"bv8","val":"3"'),
     ('walk/q.out.terms', 'walk/bad.out.terms', '\n12 num bv8 2\n', '\n12 num bv8 3\n'),
+    # The Ackermann example's reduction without its lemma: the elaborated
+    # log (the committed q.elab, which sea-arena-elab writes below) and the
+    # output file with the lemma left out.
+    ('arrays/q.elab', 'arrays/bad.elab', '"b":17,', '"b":14,'),
+    ('arrays/bad.elab', 'arrays/bad.elab', '"lemmas":[16]', '"lemmas":[]'),
+    ('arrays/bad.elab', 'arrays/bad.elab', '"out":[17]', '"out":[14]'),
+    ('arrays/q.out.terms', 'arrays/bad.out.terms',
+     '\n15 not bool 7\n16 or bool 15 12\n17 and bool 14 16\nassert 17\n', '\nassert 14\n'),
 ]
 
 
@@ -95,6 +104,18 @@ RUNS = [
      ['--input', 'q.in.terms', '--output', 'q.out.terms', 'q.elab'], 0),
     ('contra', 'solve-in.out', 'sea-arena-solve', ['q.in.terms'], 20),
     ('contra', 'solve-out.out', 'sea-arena-solve', ['q.out.terms'], 20),
+    # Arrays: a hand-written log of the Ackermann step (layer arrays).
+    ('arrays', 'arena.out', 'sea-arena-vcheck',
+     ['--arena', 'q.log', '--input', 'q.in.terms', '--output', 'q.out.terms'], 1),
+    ('arrays', 'elab.out', 'sea-arena-elab',
+     ['--input', 'q.in.terms', '--output', 'q.out.terms', 'q.log', '-o', 'q.elab'], 0),
+    ('arrays', 'vcheck.out', 'sea-arena-vcheck',
+     ['--input', 'q.in.terms', '--output', 'q.out.terms', 'q.elab'], 0),
+    ('arrays', 'solve-out.out', 'sea-arena-solve', ['q.out.terms'], 20),
+    ('arrays', 'solve-in.out', 'sea-arena-solve', ['q.in.terms'], 2),
+    ('arrays', 'bad-vcheck.out', 'sea-arena-vcheck',
+     ['--input', 'q.in.terms', '--output', 'bad.out.terms', 'bad.elab'], 1),
+    ('arrays', 'solve-bad.out', 'sea-arena-solve', ['bad.out.terms'], 10),
 ] + [
     run for c in ['eval', 'slice', 'bool', 'cong'] for run in [
         ('classes', f'{c}-elab.out', 'sea-arena-elab',

@@ -6,7 +6,7 @@ import Manual
 
 open Verso Doc Genre Manual
 
--- The pipeline picture (docs/assets/pipeline.svg) is copied the same way.
+-- The pictures (docs/assets/pipeline.svg, chain.svg, trust.svg) are copied the same way.
 -- The logo (docs/assets/logo.svg) is copied next to index.html, shown in the
 -- header and used as the favicon; theme.css, copied the same way and linked
 -- last in <head>, gives the manual the colors and fonts of the sea-mlir
@@ -16,7 +16,8 @@ def main := manualMain (%doc Manual) (config := {
   emitTeX := false
   emitHtmlSingle := .immediately
   emitHtmlMulti := .no
-  extraFilesHtml := [("../assets/logo.svg", "logo.svg"), ("../assets/pipeline.svg", "pipeline.svg"), ("theme.css", "theme.css")]
+  extraFilesHtml := [("../assets/logo.svg", "logo.svg"), ("../assets/pipeline.svg", "pipeline.svg"), ("../assets/chain.svg", "chain.svg"),
+    ("../assets/trust.svg", "trust.svg"), ("theme.css", "theme.css")]
   logo := some "logo.svg"
   logoLink := some "./"
   extraHead := #[

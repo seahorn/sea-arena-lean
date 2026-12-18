@@ -120,27 +120,39 @@ elaborated log.
 
 # Trusted and proved
 
+![Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing, the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file). Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask.](trust.svg)
+
 Proved, with no hypothesis: every step kind of the arena log ({stepKind}`d`,
-{stepKind}`e`, {stepKind}`x`, {stepKind}`f`, {stepKind}`q`) on the direct path and of the elaborated log
-({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`, `w`, `ack`, {stepKind}`q`) on the general path, every
+{stepKind}`e`, {stepKind}`x`, {stepKind}`f`, {stepKind}`w`, {stepKind}`q`) on the direct path and of the elaborated log
+({stepKind}`d`, {stepKind}`v`, {stepKind}`c`, {stepKind}`t`, {stepKind}`e`, {stepKind}`f`, {stepKind}`w`, {stepKind}`ack`, {stepKind}`q`) on the general path, every
 certificate class, the fallback, and the binding of the log's roots to
 the term files.
 
 Trusted:
 
 * The statement. That is the semantics of the term format (`Sem`: terms,
-  their meaning, `Claim`, `ClaimUpTo`, `ClaimUpTo2`), the reader of term files, and the conversion of
-  a file to terms. These are the definitions a reader must agree with.
+  their meaning, arrays as functions, the pointer operators by their
+  bit-vector erasure, `Claim`, `ClaimUpTo`, `ClaimUpTo2`), the reader of
+  term files with its version 2 headers, and the conversion of a file to
+  terms. These are the definitions a reader must agree with.
 * Lean's kernel and its three standard axioms (below, "The axiom check").
 * Lean's compiler and runtime. The executable runs the compiled code of
   `V.checkD` and `V.check`, as `bv_decide` and `native_decide` run compiled code through
   `Lean.ofReduceBool`. The theorems themselves do not use native
   evaluation.
 * The executable's plumbing: reading the files from disk, passing them to
-  `V.checkD` or `V.check`, printing the verdict.
+  `V.checkD` or `V.check`, printing the verdict and the hidden atoms.
+* The composition of a checked log and a `sea-arena-solve` answer, which
+  is applied by hand: that the file `sea-arena-solve` decided is the
+  checked output file.
 
-Not trusted: the arena rewriter, its rule names, the elaborator, the log
-reader, the SAT solver (CaDiCaL) and the parser of its proofs.
+Not trusted: sea-mlir's rewriters and their rule names, the elaborator,
+the readers of arena logs and elaborated logs, the SAT solver (CaDiCaL)
+and the parser of its proofs.
+
+Tested, not proved: that the meaning of the pointer operators is the
+erasure sea-mlir's verifier performs (the chapter on arrays and
+pointers). Not covered: that the input file is the query its user meant.
 
 # The class interface
 
@@ -169,8 +181,9 @@ the current structure (each patched node mapped to its version); on the
 general path the elaborator writes one per step. A class proof uses only
 that each view entry is a true equality, so one proof covers both.
 
-Each section below gives a class's job, a few lines of a real elaborated
-log, and its theorem.
+Each section below gives a class's job, most of them a few lines of a
+real elaborated log, and its theorem. The class `array` is in the
+chapter on arrays and pointers.
 
 # cong: congruence
 
@@ -244,10 +257,12 @@ _Theorem._
 _What it decides._ The procedure reads each side as a linear form,
 `c₁·x₁ + … + cₙ·xₙ + c`, modulo 2^w, through `bvadd`, `bvsub`, `bvneg`,
 `bvnot` (two's complement: `bvnot x` is `-x - 1`, so `bvnot (bvnot x)` is
-`x`) and multiplication by constants. Two terms are equal when their
-forms are. An equation {term}`l = r` equals another equation with the
+`x`), multiplication by constants and, with the layer `ptr-erasure`, the
+pointer operators of bit-vector value by their definitions (`ptr-index`
+is a sum). Two terms are equal when their forms are. An equation {term}`l = r` equals another equation with the
 same form of {term}`l - r` (up to sign), equals `true` when that form is zero, and equals `false` when
-the low bits rule out a solution. For {stepKind}`f` steps it decides the atoms
+the low bits rule out a solution; `ptr-eq` is such an equation. A step
+that `lin` rejects is tried by `bool` before the fallback. For {stepKind}`f` steps it decides the atoms
 `diff` (the difference of two terms is a constant) and `ne`.
 
 _Example._ From the walk-through: {term}`5 + y = 7` (node 9), read as
@@ -281,7 +296,9 @@ _Theorems._
 _What it decides._ The procedure reads each side as a list of segments,
 most significant first: constants, and bit ranges `n[hi:lo]` of other
 nodes. It reads through `concat`, `extract`, `zero_extend` and
-`sign_extend`, merges adjacent pieces, and compares the lists. Boolean
+`sign_extend`, and the pointer markers (`addr`, `ptr-to-int`,
+`ptr-from-int`, `ptr-to-bits`, `ptr-from-bits`) as their argument,
+merges adjacent pieces, and compares the lists. Boolean
 sides are `true`, `false` or equations with a constant side; an equation is
 read bit by bit through the other side's segments as literals "bit j of
 node n is v" (or false, at a constant bit that differs or a bit required
@@ -308,9 +325,14 @@ _What it decides._ Two procedures, tried in turn. The first checks an
 _ite-push_: an equation over `ite`s equals the `ite` of the equations of
 the branches. The second is a decision tree of small depth: it splits on
 the Boolean atoms near the two sides and evaluates both under each
-assignment. A comparison of two terms counts as an atom unless a cited
-`ne` or `diff` fact decides it. An order (`bvult`, `bvsle` and the other
-six) of two arguments with one value, one class or one numeral, is false
+assignment. An equation of two bit-vector terms (`ptr-eq` included) is
+decided by the cited `ne` and `diff` facts and the assignment so far, and
+else by linear forms; one it leaves open is the atom of its normalized
+linear form, so {term}`x + k = y + k` and {term}`x = y` are one atom. An
+`ite` under a linear operator in such a compare is replaced by its
+branch when its condition is known, and its condition is split
+otherwise. An order (`bvult`, `bvsle` and the other six) whose two
+arguments read as one value (one node, or two equal numerals) is false
 when strict and true otherwise; any other order is an atom. A subterm
 that both sides share, such as a wide condition, is first kept as one
 atom; the tree opens it only when the step needs its structure.
@@ -352,6 +374,21 @@ _Theorem._
 
 {docstring ArenaReplay.V.subst_sound}
 
+# cmp: comparisons with constants, bit by bit
+
+_What it decides._ Two Boolean combinations (`not`, `and`, `or`) of
+comparisons of one base term with numerals: orders, `=` and `distinct`,
+where the compared side may be a slice of the base (`extract`) or the
+base plus a constant. An automaton reads the base's bits from the least
+significant up, tracking the carries and the result of each comparison,
+and visits every reachable state; the two sides must agree in each final
+state. So {term}`bvult(x + 1, 4)` and {term}`bvult(x, 3) ∨ x = 255` are
+decided without a SAT call.
+
+_Theorem._
+
+{docstring ArenaReplay.V.cmp_sound}
+
 # The fallback
 
 The class procedures are fast and incomplete by design: each decides the
@@ -360,8 +397,10 @@ procedure, the fallback. When a class rejects a step, or the evaluator
 cannot fold one, the fallback:
 
 1. encodes the step as a bit-vector formula: one variable per node, one
-  constraint per operator, Ackermann constraints for uninterpreted
-  functions, the cited facts, and the negated equality;
+  constraint per operator (a pointer operator by its definition),
+  Ackermann constraints for uninterpreted functions, read-over-write
+  instances and extensionality for arrays, the cited facts, and the
+  negated equality;
 2. bit-blasts it with Lean's verified bit-blaster (the one under
   `bv_decide`);
 3. runs CaDiCaL on the CNF, with a limit of 100,000 conflicts per call;

@@ -27,7 +27,11 @@ a model that the semantics evaluates to true.
 
 `sea-arena-solve q.terms`:
 
-1. reads the file and converts it to terms, as the checker does;
+1. reads the file and converts it to terms, as the checker does. A file
+   of version 2 may list the layers `ptr-erasure` and `arrays`: the
+   pointer operators are read by their definitions, and a file that
+   still uses arrays is refused (`terms.layer`; the chapter on arrays
+   and pointers);
 2. encodes "all roots hold" as one formula in the language of Lean's
    verified bit-blaster (`Std.Tactic.BVDecide`, the bit-blaster under the
    `bv_decide` tactic);
@@ -106,6 +110,10 @@ has directly, such as `bvadd`, `concat` or `extract`, gets no variable and
 no constraint. Its readers read its expression over its arguments instead.
 An `ite` becomes a bitwise select: {term}`(d & m) | (e & ~m)`, where `m` is the
 condition's bit repeated. Boolean nodes become Boolean gates the same way.
+A pointer operator of bit-vector value is expanded into its definition
+(a pointer index into its sum), and `ptr-eq` and `overlap` into Boolean
+gates, so the CNF is about the size of the one for the same query with
+the pointers erased before it was written.
 
 Expansions have one cost. The bit-blaster in Lean 4.35 caches bit-vector
 expressions but walks Boolean expressions as trees, so a Boolean node
@@ -227,6 +235,10 @@ The two halves compose. A checked rewrite and an unsatisfiable output
 give an unsatisfiable input:
 
 {docstring ArenaReplay.V.unsat_of_claim}
+
+A log with drops claims `ClaimUpTo`, and one with an Ackermann step
+`ClaimUpTo2`; `unsat_of_claimUpTo` and `unsat_of_claimUpTo2` compose
+those the same way (the chapter on arrays and pointers shows the second).
 
 Today this composition is done by hand: one run of `sea-arena-vcheck`,
 one run of `sea-arena-solve`, and the theorem above applied by the reader.

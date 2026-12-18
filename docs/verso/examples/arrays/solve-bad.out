@@ -1,0 +1,5 @@
+$ sea-arena-solve bad.out.terms
+solve.nodes: file=8 roots=1 formula=4 constraints=0 expanded=0 expanded-bool=4 bool-share=16 expand-depth=3 atoms=2 apps=0 terms=1 free-defs=1 free-def-passes=1
+solve.size: aig=48 cnf-vars=47 cnf-clauses=51 cnf-clauses-blasted=86 units=1 equivs=16 rounds=2
+claim: the roots of bad.out.terms are true under the model (V.solve_sat_sound)
+verdict: sat

@@ -4,7 +4,8 @@ A [Verso](https://github.com/leanprover/verso) manual for sea-arena-lean,
 published at https://seahorn.github.io/sea-arena-lean/ by
 `.github/workflows/pages.yml`. It covers why a rewriter's certificates matter, one rewrite followed through every
 tool, the three formats, what is proved and trusted, the certified back
-end, and the command-line reference.
+end, arrays and pointers with the certified chain, and the command-line
+reference.
 
 The manual is a Lake package of its own. It requires sea-arena-lean by the
 relative path `../..`, so `lake build` at the repository root neither
@@ -90,7 +91,10 @@ python3 docs/verso/examples/run.py --check                    # compare with a f
 python3 docs/verso/examples/run.py --sea-terms PATH/sea-terms # also rerun the rewriter
 ```
 
-The hand-written queries are the files `<name>.terms`. The rewriter's
+The hand-written queries are the files `<name>.terms`. In `arrays/` the
+log of the Ackermann step and its two term files are written by hand in
+the form sea-mlir writes them; the tools run on them as on the others.
+The rewriter's
 logs and term files, and the transcripts `*-sea-terms.out`, come from
 sea-mlir's `sea-terms` driver, a development build: the arena rewriter
 will be in a later sea-mlir release. They are committed, so the Lean
@@ -113,14 +117,15 @@ fixture blocks that the build reports.
 - A `leanOutput` block (the axioms of the checker's theorem) is compared
   with what Lean prints.
 - A `fixture` block is compared with its file under `examples/`.
-- Plain code blocks (the query in mathematical notation, the pipeline
-  picture, the fact table of the walk-through) are written by hand.
+- Plain code blocks (the query in mathematical notation, the fact table
+  of the walk-through) and the pictures (`docs/assets/pipeline.svg`,
+  `chain.svg`, `trust.svg`) are written by hand.
 
 ## Maintain
 
 - `Manual.lean` is the title page and the order of the chapters;
   `Manual/*.lean` are the chapters, written by hand.
-- `Main.lean` copies `../assets/logo.svg` and `theme.css` into the site;
-  the logo is the header image and the favicon.
+- `Main.lean` copies `../assets/logo.svg`, the pictures and `theme.css`
+  into the site; the logo is the header image and the favicon.
 - `theme.css` sets only Verso's `--verso-*` properties, the color of
   links and the size of the title-page logo.

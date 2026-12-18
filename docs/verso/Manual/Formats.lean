@@ -14,8 +14,11 @@ tag := "formats"
 
 Three formats carry a rewrite from the rewriter to the checker: the term
 format for the queries, the certificate log that the rewriter writes, and
-the elaborated log that the checker reads. All three are format version
-1, the first two as produced by sea-mlir's arena rewriter. This chapter
+the elaborated log that the checker reads. Each has format version 1,
+the bit-vector core, or version 2, which lists _layers_ on top of it
+(`arrays`, `ptr-erasure`; the chapter on arrays and pointers). The
+examples of this chapter are version 1, as produced by sea-mlir's arena
+rewriter. This chapter
 shows what a reader needs to follow the examples. The precise
 specification of all three, every line, step, sort and check that the
 tools accept, is [`docs/Format.md`](https://github.com/seahorn/sea-arena-lean/blob/main/docs/Format.md)
@@ -23,7 +26,9 @@ in the repository.
 
 # The term format
 
-A term file is plain text, one node per line, after a header line:
+A term file is plain text, one node per line, after a header line,
+`sea-terms 1`, or `sea-terms 2` followed by its layers
+(`sea-terms 2 bv ptr-erasure arrays`):
 
 ```fixture "walk/q.in.terms"
 sea-terms 1
@@ -44,7 +49,7 @@ A node line is `<id> <op> <sort> <parameters> <arguments>`:
   increasing, but a line names as arguments only ids defined above it. So
   a file is a DAG: a node used twice is written once.
 * `<sort>` is always written: `bool`, `bv<w>` for a bit-vector of width
-  `w`, or `other`.
+  `w`, `other`, or, with the layer `arrays`, `array<bvI,bvE>`.
 * The parameters depend on the operator: the value of a `num`, the bounds
   of an `extract`, the name of an `atom`.
 * `assert <id>` makes a Boolean node a root. A file means the conjunction
@@ -75,6 +80,12 @@ is total, shifts by the width or more give zero or the sign fill.
 *
   * foreign
   * `atom` (a variable) and `app` (an uninterpreted function)
+*
+  * arrays (layer `arrays`)
+  * `select` `store` `const-array`
+*
+  * pointers (layer `ptr-erasure`)
+  * `ptr-index` `ptr-index-nusw` `ptr-index-nuw` `offset` `ptr-diff` `ptr-eq` `overlap` `addr` `ptr-to-int` `ptr-from-int` `ptr-to-bits` `ptr-from-bits`, written as `app` nodes
 :::
 
 `and`, `or`, `xor`, `bvadd`, `bvmul`, `bvand`, `bvor` and `bvxor` take one
@@ -83,11 +94,14 @@ width.
 
 Everything the format does not interpret is foreign. An `atom` is a
 variable, identified by its name and sort. An `app` applies an
-uninterpreted function; arrays appear as `app "select"` and `app "store"`
-over atoms of sort `other`. A checker may use only congruence on them.
-That is sound for arrays, since what holds for every function holds for
-SMT-LIB's arrays too; it only loses the rewrites that need the array
-axioms.
+uninterpreted function. Without the layer `arrays`, arrays appear as
+`app "select"` and `app "store"` over atoms of sort `other`, and a
+checker may use only congruence on them. That is sound for arrays, since
+what holds for every function holds for SMT-LIB's arrays too; it only
+loses the rewrites that need the array axioms. With the layer, arrays
+are interpreted: the sort `array<bvI,bvE>` is the functions from `bvI` to
+`bvE`. With the layer `ptr-erasure`, an `app` of a pointer operator's
+name means the operator's bit-vector erasure.
 
 Two files are _equivalent_ when they have the same truth value under
 every interpretation: every value of every atom, every function for every
@@ -121,16 +135,26 @@ first line is a header; the steps follow.
   * `id atom args ints class rule`, and `hints`
   * fact `id`: an atom over bit-vectors, `ne`, `diff` or `range`
 *
+  * {stepKind}`w`
+  * `a b`, and `e var` or `defs` (a list of `[e, var]`)
+  * drop definitions: `b` is `a` with each definition `e` (`var = t`) replaced by `true` at positive positions; each `var` becomes hidden
+*
+  * {stepKind}`ack`
+  * `a b body arrays reads lemmas` (layer `arrays`)
+  * Ackermann's reduction of the arrays: `b` is the body, with every read replaced by its cell, and the lemmas
+*
   * {stepKind}`q`
   * `in out`
-  * the claim: each input root equals its output root
+  * the claim: each input root equals its output root, up to the hidden atoms
 :::
 
 Fields that matter to a checker:
 
 * `class` is how to check an {stepKind}`e` or {stepKind}`f` step: `cong`, `eval`, `ac(op)`,
-  `lin`, `slice`, `bool` or `subst`. The next chapter has one section for
-  each.
+  `lin`, `slice`, `bool`, `subst`, `cmp`, with the layer `arrays` also
+  `array`, and with the layer `ptr-erasure` `ptr(c)`, checked as class
+  `c`. The next chapter has one section for each, and the chapter on
+  arrays and pointers covers `array` and `ptr(c)`.
 * `rule` and `rid` name the rewriter's rule. They are labels; no checker
   trusts them.
 * `adv` is advice for the class: for `subst`, the index of the defining
@@ -187,7 +211,8 @@ most of the log.
 # The elaborated log
 
 The elaborated log states what the checker of the arena log had to work
-out. Its header is `{"t":"arena-elab","version":1}`.
+out. Its header is `{"t":"arena-elab","version":1}`, or version 2 with
+the layers of its arena log.
 
 :::table +header
 *
@@ -226,9 +251,19 @@ out. Its header is `{"t":"arena-elab","version":1}`.
   * the class `lin` decides the atom
   * the atom
 *
+  * {stepKind}`w`
+  * `a b`, and `e var` or `defs`
+  * as in the arena log, on the {stepKind}`d` and {stepKind}`v` structure
+  * a weak fact from `a` to `b`, hiding the defined atoms
+*
+  * {stepKind}`ack`
+  * `a b body arrays reads lemmas`
+  * as in the arena log (the chapter on arrays)
+  * a weak fact from `a` to `b`, hiding the arrays and the cells
+*
   * {stepKind}`q`
   * `in out by`
-  * `by[i]` proves `in[i] = out[i]`; the roots are the files' roots
+  * `by[i]` proves `in[i] = out[i]`, or a weak fact from `in[i]` to `out[i]`; the roots are the files' roots
   * the claim
 :::
 

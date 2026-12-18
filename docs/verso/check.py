@@ -28,6 +28,8 @@ RENDERED = [
     'ArenaReplay.V.bool_sound', 'ArenaReplay.V.subst_sound', 'ArenaReplay.V.fallback_sound',
     'ArenaReplay.V.fallback_complete', 'ArenaReplay.V.solve_unsat_sound',
     'ArenaReplay.V.solve_sat_sound', 'ArenaReplay.V.unsat_of_claim',
+    'ArenaReplay.V.checkD_sound_vcheckWith', 'ArenaReplay.V.cmp_sound', 'ArenaReplay.V.ack_sound',
+    'ArenaReplay.V.unsat_of_claimUpTo2',
 ]
 
 # Two documents that must not elaborate. They live under .lake so that the

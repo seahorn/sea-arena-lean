@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 660" role="img" aria-labelledby="t d">
   <title id="t">The pipeline: rewriting half and back-end half</title>
-  <desc id="d">The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and a certificate log q.log. sea-arena-vcheck --arena (verified) checks q.log line by line against the current structure and concludes q.in.terms is equivalent to q.out.terms, verdict checked. The general path, for a log that relies on an equality it does not state (exit 5, outside the fast path): sea-arena-elab (untrusted) turns the log into q.elab, and sea-arena-vcheck (verified) checks it, with the same verdict. Separately, sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked. The halves compose: a checked rewrite and an unsat output give an unsat input, the theorem unsat_of_claim.</desc>
+  <desc id="d">The arena rewriter (sea-mlir, untrusted) turns q.terms into q.in.terms, q.out.terms and a certificate log q.log. sea-arena-vcheck --arena (verified) checks q.log line by line against the current structure and concludes that q.in.terms is equivalent to q.out.terms, up to the atoms that drops hide, verdict checked. The general path, for a log that relies on an equality it does not state (exit 5, outside the fast path) or that has the layers arrays or ptr-erasure: sea-arena-elab (untrusted) turns the log into q.elab, and sea-arena-vcheck (verified) checks it; its claim may also hide the cell values of an Ackermann step on the output side. Separately, sea-arena-solve (verified) reads q.out.terms and answers sat, with the model checked against the semantics, or unsat, with the LRAT proof checked. The halves compose: a checked rewrite and an unsat output give an unsat input, the theorems unsat_of_claim, unsat_of_claimUpTo and unsat_of_claimUpTo2.</desc>
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
       <path d="M0 0 L10 5 L0 10 Z" fill="#0a2f45"/>
@@ -55,13 +55,14 @@
   <path class="flow" d="M440 192 H500"/>
   <rect class="file" x="500" y="167" width="240" height="50" rx="6"/>
   <text class="mono" x="620" y="188" text-anchor="middle">q.in.terms &#8801; q.out.terms</text>
-  <text class="small" x="620" y="207" text-anchor="middle">verdict: checked</text>
+  <text class="small" x="620" y="207" text-anchor="middle">up to hidden atoms; verdict: checked</text>
 
   <!-- general path: exit 5 -> elab -> vcheck -->
   <text class="head" x="82" y="262">GENERAL PATH</text>
   <path class="aux" d="M300 219 V285"/>
-  <text class="small" x="310" y="252">exit 5: a step relies on an equality</text>
-  <text class="small" x="310" y="267">the log does not state</text>
+  <text class="small" x="310" y="246">exit 5: a step relies on an equality</text>
+  <text class="small" x="310" y="261">the log does not state; or a log with</text>
+  <text class="small" x="310" y="276">the layers arrays, ptr-erasure</text>
   <path class="flow" d="M70 214 V312 H160"/>
   <rect class="unt" x="160" y="285" width="170" height="54" rx="8"/>
   <text class="mono" x="245" y="308" text-anchor="middle">sea-arena-elab</text>
@@ -96,7 +97,7 @@
   <!-- composition note -->
   <rect x="20" y="576" width="720" height="38" rx="8" fill="#fff4e0" stroke="#d9731a" stroke-width="1.5"/>
   <text x="380" y="600" text-anchor="middle">The halves compose: checked rewrite + unsat output &#8658; unsat input
-    <tspan class="mono">(unsat_of_claim)</tspan></text>
+    <tspan class="mono">(unsat_of_claim, …UpTo, …UpTo2)</tspan></text>
 
   <!-- legend -->
   <rect class="file" x="20" y="630" width="22" height="14" rx="3"/>
