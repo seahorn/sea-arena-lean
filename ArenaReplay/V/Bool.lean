@@ -838,7 +838,6 @@ theorem iteOf_ok {S : Store} {V : View} (hS : StoreOk S) (hV : ViewOk S V) {n c 
     · simp at h
   · simp at h
 
-
 section
 variable {X : BCtx} {I : Interp}
 
