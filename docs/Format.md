@@ -3,7 +3,8 @@
 Format versions 1 and 2: the term files and arena logs as produced by
 sea-mlir's rewriters, the elaborated log as written by `sea-arena-elab`.
 Version 2 adds layers to version 1 ("Versions and layers"). The tools
-reject any other version.
+reject any other version; `<tool> --version` prints the release, these
+versions and the layers.
 
 This document specifies the three inputs that the tools of this
 repository accept: the term format `sea-terms 1` / `sea-terms 2`, the

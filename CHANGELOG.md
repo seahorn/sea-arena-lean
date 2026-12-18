@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `--version` states the formats the tools read: versions 1 and 2 of
+  arena logs, term files and elaborated logs, and the layers `bv`,
+  `ptr-erasure`, `arrays` (it said version 1 only).
 - Documentation: the README shows how the tools fit, the certified
   chain with arrays and pointers, and the trust base, as diagrams; the
   manual has a chapter on arrays and pointers (layers, the class array,
