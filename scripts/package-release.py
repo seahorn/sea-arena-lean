@@ -17,7 +17,9 @@ file. The tarball holds:
 - lib/: the shared libraries of the toolchain that CaDiCaL loads (its
   RUNPATH is $ORIGIN/../lib); the executables need only glibc;
 - LICENSE, NOTICE, README.md, licenses/ (CaDiCaL's license, Lean's
-  license and the toolchain's third-party licenses);
+  license, the toolchain's third-party licenses, and from
+  packaging/licenses the GPL-3 that GMP's LGPL-3 incorporates, libuv's
+  license, and the GCC Runtime Library Exception of libatomic);
 - SHA256SUMS (sha256sum -c format) and MANIFEST.json: version, commit,
   toolchain, the --version text of every tool, the theorems of
   scripts/axioms.lean with their axioms, the glibc the files need, the
@@ -143,19 +145,45 @@ NOTICE = """sea-arena-lean {version}
 Copyright 2026 The sea-mlir Authors (see AUTHORS in the source).
 Licensed under the Apache License v2.0 with LLVM Exceptions (LICENSE).
 
-The executables in bin/ are compiled by the Lean {lean} toolchain and
-contain its runtime and standard library; their licenses are in
-licenses/Lean-LICENSE and licenses/Lean-THIRD-PARTY (the LICENSES file of
-the toolchain, which also covers the libraries in lib/). The toolchain
-links GMP (GNU LGPL v3) into them statically; to link them with another
-GMP, build them from the source of the tag below with the same toolchain.
+The executables in bin/sea-arena-* are compiled by the Lean {lean}
+toolchain and contain its runtime and standard library (licenses/Lean-LICENSE;
+licenses/Lean-THIRD-PARTY is the LICENSES file of the toolchain). The
+toolchain links two libraries into them statically:
+
+- GMP {gmp} (https://gmplib.org/download/gmp/gmp-{gmp}.tar.xz), under the
+  GNU LGPL v3 (in licenses/Lean-THIRD-PARTY), which incorporates the GNU
+  GPL v3 (licenses/GPL-3). To link the executables with another GMP,
+  replace the toolchain's lib/libgmp.a and rebuild them from the tag
+  below (docs/Release.md of the source).
+- libuv {libuv} (https://github.com/libuv/libuv/tree/v{libuv}), under the MIT
+  License (licenses/libuv).
 
 bin/cadical is CaDiCaL {cadical}, the binary shipped with the Lean
 toolchain, unchanged. It is under the MIT License (licenses/CaDiCaL).
-
+It loads the libraries in lib/, copied unchanged from the toolchain:
+{libs}
 The source of this release is the tag {tag} of
 https://github.com/seahorn/sea-arena-lean.
 """
+
+# The libraries of lib/ and the license of each: LLVM's (in the
+# toolchain's LICENSES) or GCC's (GPL-3 with the GCC Runtime Library
+# Exception, licenses/GPL-3 and licenses/GCC-RLE).
+LIB_LICENSES = {
+    "libc++.so.1": "LLVM's libc++, Apache-2.0 WITH LLVM-exception (licenses/Lean-THIRD-PARTY)",
+    "libc++abi.so.1": "LLVM's libc++abi, Apache-2.0 WITH LLVM-exception (licenses/Lean-THIRD-PARTY)",
+    "libunwind.so.1": "LLVM's libunwind, Apache-2.0 WITH LLVM-exception (licenses/Lean-THIRD-PARTY)",
+    "libatomic.so.1": "GCC's libatomic, GPL-3 with the GCC Runtime Library Exception 3.1 "
+                      "(licenses/GPL-3, licenses/GCC-RLE)",
+}
+
+
+def version_string(archive, what):
+    """The one string x.y.z in a static library (its version)."""
+    vs = sorted(set(re.findall(r"^\d+\.\d+\.\d+$", run(["strings", archive]), re.M)))
+    if len(vs) != 1:
+        die("cannot tell the version of %s from %s: %s" % (what, archive, vs or "none"))
+    return vs[0]
 
 
 def main():
@@ -224,6 +252,8 @@ def main():
             src = os.path.join(tc, "lib", n)
             if not os.path.exists(src):
                 die("%s loads %s, which the toolchain's lib/ does not have" % (rel, n))
+            if n not in LIB_LICENSES:
+                die("%s loads %s, whose license packaging/ does not name (LIB_LICENSES)" % (rel, n))
             dst = os.path.join(top, "lib", n)
             shutil.copyfile(os.path.realpath(src), dst)
             os.chmod(dst, 0o755)
@@ -237,9 +267,20 @@ def main():
     shutil.copyfile(os.path.join(tc, "LICENSES"), os.path.join(top, "licenses", "Lean-THIRD-PARTY"))
     with open(os.path.join(top, "licenses", "CaDiCaL"), "w") as fh:
         fh.write(cadical_license(os.path.join(tc, "LICENSES")))
+    gmp = version_string(os.path.join(tc, "lib", "libgmp.a"), "GMP")
+    libuv = version_string(os.path.join(tc, "lib", "libuv.a"), "libuv")
+    lic = os.path.join(ROOT, "packaging", "licenses")
+    if not open(os.path.join(lic, "libuv")).readline().startswith("libuv %s " % libuv):
+        die("packaging/licenses/libuv is not the license of the toolchain's libuv %s" % libuv)
+    shutil.copyfile(os.path.join(lic, "libuv"), os.path.join(top, "licenses", "libuv"))
+    shutil.copyfile(os.path.join(lic, "GPL-3"), os.path.join(top, "licenses", "GPL-3"))
+    if "libatomic.so.1" in seen:
+        shutil.copyfile(os.path.join(lic, "GCC-RLE"), os.path.join(top, "licenses", "GCC-RLE"))
     with open(os.path.join(top, "NOTICE"), "w") as fh:
         fh.write(NOTICE.format(version=version, lean=lean_pin.split(":")[-1],
-                               cadical=cad_version, tag=tag))
+                               cadical=cad_version, tag=tag, gmp=gmp, libuv=libuv,
+                               libs="".join("- lib/%s: %s\n" % (n, LIB_LICENSES[n])
+                                            for n in sorted(seen))))
     shutil.copyfile(os.path.join(ROOT, "packaging", "README.md"), os.path.join(top, "README.md"))
 
     files = {}
@@ -262,6 +303,7 @@ def main():
         "glibc_required": "%d.%d" % glibc,
         "built_on": os_release(),
         "tools": tools,
+        "static_libraries": {"gmp": gmp, "libuv": libuv},
         "cadical": {"version": cad_version, "path": "bin/cadical",
                     "source": "the Lean toolchain's bin/cadical, unchanged",
                     "license": "licenses/CaDiCaL"},

@@ -29,3 +29,11 @@ path = [
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The sea-mlir Authors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
+# The license texts shipped in the binary tarball (docs/Release.md): GPL-3
+# and the GCC Runtime Library Exception from GCC 7.3.0, libuv's license.
+[[annotations]]
+path = ["packaging/licenses/**"]
+precedence = "override"
+SPDX-FileCopyrightText = ["Free Software Foundation, Inc.", "libuv project contributors"]
+SPDX-License-Identifier = "LicenseRef-license-texts"
