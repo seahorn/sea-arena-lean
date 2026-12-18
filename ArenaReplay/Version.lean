@@ -11,7 +11,7 @@ every executable's `--version`. Keep `version` equal to lakefile.toml's.
 -/
 namespace ArenaReplay
 
-def version : String := "0.1.0"
+def version : String := "0.2.0"
 
 /-- The headers of an arena log, a term file and an elaborated log that the
 readers accept (`JsonLog.headerLayers`, `Terms.readL`): version 1, the
