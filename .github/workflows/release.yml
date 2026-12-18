@@ -35,6 +35,11 @@ on:
 permissions:
   contents: read
 
+# bash with -eo pipefail (the default shell has no pipefail).
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false

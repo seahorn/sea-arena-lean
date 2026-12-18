@@ -30,6 +30,11 @@ on:
 permissions:
   contents: read
 
+# bash with -eo pipefail (the default shell has no pipefail).
+defaults:
+  run:
+    shell: bash
+
 jobs:
   compat:
     runs-on: ubuntu-24.04
