@@ -35,7 +35,8 @@ variable of its own and no constraint, when it is
   (`bvExpr`: numerals, `bvnot`, `bvneg`, `bvadd`, `bvmul`, `bvand`,
   `bvor`, `bvxor`, `bvsub`, `bvurem`, the shifts, `concat`, `extract`,
   `zero_extend`, `sign_extend` as its sign bit's mask appended, and `ite`
-  as a bitwise select on its condition's bit);
+  as a bitwise select on its condition's bit), or a pointer operator of
+  sort bv (`ptrBvExpr`);
 - of sort bool and its operator is a connective or a predicate that
   `boolDef` expresses (`not`, `and`, `or`, `xor`, `implies`, `iff`,
   Boolean `ite`, `=` and `distinct`, the bv comparisons: a `BoolExpr` over
@@ -524,7 +525,7 @@ theorem rootsFormula_sound {S : Store} (hS : StoreOk S) {roots : List Nat} {tf :
   · simp at hφ
 
 /-- Soundness of an `unsat` verdict of `sea-arena-solve`. If the term
-file's node lines and roots (`Terms.read`) convert to terms
+file's node lines and roots (`Terms.readL`; with the layer ptr-erasure, steps marked `ptrLayer`) convert to terms
 (`Sem.ofFile`) and load into a store (`loadSteps`) whose roots are
 Boolean, and an LRAT proof checks (Std's `LRAT.check`) against the CNF of
 the bit-blasted formula of the roots (or of their conjuncts, any of them

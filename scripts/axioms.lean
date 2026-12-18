@@ -54,6 +54,7 @@ import ArenaReplay
 #print axioms ArenaReplay.V.vcheckWith_complete
 #print axioms ArenaReplay.V.step_e_complete
 #print axioms ArenaReplay.V.bvExpr_eval
+#print axioms ArenaReplay.V.ptrBvExpr_eval
 #print axioms ArenaReplay.V.expand_sound
 #print axioms ArenaReplay.V.keptRoots_ok
 #print axioms ArenaReplay.V.solve_unsat_sound

@@ -46,8 +46,11 @@ version `log.version` (`terms.format`). These tools read the layers
 `bv`, `ptr-erasure` and `arrays`; another layer is `log.layer`
 (`terms.layer`). A term file's layers are among its log's
 (`terms.layer`); it may list fewer, and its claim is read with the layers
-it lists, not with its log's. The direct path (`sea-arena-vcheck --arena`) and
-`sea-arena-solve` read the layer `bv` alone.
+it lists, not with its log's. The direct path (`sea-arena-vcheck --arena`)
+reads the layer `bv` alone. `sea-arena-solve` reads a term file with
+the layers `ptr-erasure` and `arrays`, but refuses one that uses arrays
+(an array operator, or a node with an argument of array sort:
+`terms.layer`).
 
 The layer `arrays` adds the sort `array<bvI,bvE>` (I, E > 0) and the
 operators `select : array<I,E> x bvI -> bvE`, `store : array<I,E> x bvI

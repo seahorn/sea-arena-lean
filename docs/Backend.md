@@ -1,7 +1,8 @@
 # The certified back end: `sea-arena-solve`
 
-`sea-arena-solve` decides one term file (`sea-terms 1`,
-docs/Format.md, section 1): is the conjunction of its
+`sea-arena-solve` decides one term file (`sea-terms 1`, or
+`sea-terms 2` with the layers `ptr-erasure` and `arrays`; docs/Format.md,
+section 1 and "Versions and layers"): is the conjunction of its
 Boolean roots satisfiable? Its answer is checked: an `unsat` verdict by
 Std's verified LRAT checker against the CNF of the encoded formula, a
 `sat` verdict by evaluating every node of the file under the model. The
@@ -22,8 +23,18 @@ this document.
 `sea-arena-solve [--sat-limit S] FILE.terms` (`SolveMain.lean`, proofs
 in `ArenaReplay/V/Solve.lean`):
 
-1. read: `Terms.read`, `Sem.ofFile`, `loadSteps` (the store), roots of
-   sort bool (`rootsBool`);
+1. read: `Terms.readL`, `Sem.ofFile`, `loadSteps` (the store), roots of
+   sort bool (`rootsBool`); with the layer `ptr-erasure` in the header,
+   the pointer operators are `Op.ptr` (`Sem.ptrConv`, as for
+   sea-arena-vcheck), encoded by their definitions (`ptrBvDef`,
+   `ptrBoolDef`) and evaluated by them in the model check (`Sem.ptrOp`);
+   `ptr-segment` stays a foreign operator (Ackermann's constraints; the
+   model interprets every foreign operator as a constant, so a `sat`
+   answer that needs two different values of one is `unknown`). A file
+   that uses arrays (an array operator, or a node with an argument of
+   array sort) is refused (`terms.layer`): the encoding has no
+   constraints for them and the model check no array values. An array
+   atom that nothing reads is accepted;
 2. encode: `rootsFormula`: the roots' conjuncts but the free
    definitions (`freeDefs`, below); from them, the fallback's `gather`
    (through the nodes' own arguments, no view, nothing free): a node
@@ -68,7 +79,12 @@ drops the proof's last step, so both checks must reject).
 
 ## Theorems
 
-In `just axioms`; standard axioms only.
+In `just axioms`; standard axioms only. They are about every list of
+steps: a step marked with the layer `ptr-erasure` (`ptrLayer`) reads its
+pointer operator by `ptrConv` in `ofFile` and in `loadSteps` alike, so
+the layer adds no theorem and no hypothesis; the encoding of the pointer
+operators is exact (`ptrBv_eq`, `ptrBool_ok`, docs/Proof.md, "Pointer
+operators").
 
 - `V.solve_unsat_sound`: if `ofFile steps roots = .ok tf`,
   `loadSteps {} steps.toList = .ok S`, `rootsBool S roots.toList`,
@@ -127,7 +143,15 @@ operators are numerals, `bvnot`, `bvneg`, `bvadd`, `bvmul`, `bvand`,
 `zero_extend`, `sign_extend` (the mask of the argument's sign bit,
 `replicate` of a 1-bit `extract`, appended to the argument) and `ite`,
 which becomes `(d &&& m) ||| (e &&& ~~~m)` with m the mask of the
-condition's bit. Expansions are built once per node in file order, so
+condition's bit. With the layer `ptr-erasure`, the pointer operators of
+sort bv are expanded too (`ptrBvExpr`, the right sides of `ptrBvDef`: a
+pointer index or offset as its sum, `ptr-diff` as a subtraction, a
+marker as its argument; `ptrBvExpr_eval`), and the Boolean ones (`ptr-eq`,
+`overlap`) are Boolean expansions (`ptrBoolDef`). So a pointer
+node has no variable and no constraint of its own, and the CNF is about
+the size of the one for the same query with the pointers erased by the
+writer.
+Expansions are built once per node in file order, so
 they share their arguments' expressions, and Std's bit-blaster caches a
 `BVExpr` by hash and structural equality, so a shared node is blasted
 once.
@@ -327,7 +351,7 @@ thousands of clauses remain here).
 - The compiler and runtime that run the compiled definitions
   (`LRAT.check`, `gather`, `bitblast`, `evalNodes`, and `V.check` in
   sea-arena-vcheck): the trust that `Lean.ofReduceBool` asks.
-- The semantics `Sem` and the term reader `Terms.read` (not proved).
+- The semantics `Sem` and the term reader `Terms.readL` (not proved).
 - The executables' glue (`SolveMain.lean`, `VCheckMain.lean`) and, for
   now, the composition of two runs by hand: sea-arena-vcheck's claim and
   sea-arena-solve's verdict, joined by `unsat_of_claim`.
@@ -373,6 +397,12 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   (`x = y` as the only root: the model comes from the extension alone),
   unsat-dupatom, unsat-dupatom-self (a repeated atom line), sat-chainrev
   (definitions chained against the file order).
+- sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment: the layer
+  `ptr-erasure` (every pointer operator of the table, integer
+  arguments in decimal and `0x` with a sign, an unused array atom;
+  `ptr-segment` through Ackermann's constraints). bad-ptr-arrays (a
+  `select`) and bad-arrays-eq (`=` of two arrays) are refused
+  (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal
   `V.simplify` of the recorded steps, the CNF that
   `solve_unsat_sound_units` is about.

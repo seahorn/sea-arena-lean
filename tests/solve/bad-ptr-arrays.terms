@@ -1,0 +1,9 @@
+sea-terms 2 bv ptr-erasure arrays
+0 atom array<bv8,bv8> "mem"
+1 atom bv8 "p"
+2 select bv8 0 1
+3 atom other "1"
+4 atom other "0"
+5 app bv8 "ptr-index" 1 2 3 4 4
+6 app bool "ptr-eq" 5 1
+assert 6

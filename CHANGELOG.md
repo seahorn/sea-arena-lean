@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `sea-arena-solve` reads term files with the layers `ptr-erasure` and
+  `arrays` (`sea-terms 2 bv ptr-erasure arrays`, as sea-mlir's rewriter
+  writes its output after the Ackermann reduction of arrays). The
+  pointer operators are read by their definitions (`Sem.ptrConv`, as in
+  sea-arena-vcheck), encoded by the fallback's exact encodings
+  (`ptrBvDef`, `ptrBoolDef`) and evaluated by `Sem.ptrOp` in the model
+  check; those of sort bv are expanded into their readers (`ptrBvExpr`,
+  `ptrBvExpr_eval`), so the CNF is about the size of the one for the
+  same query with the pointers erased by the writer. `ptr-segment` stays
+  a foreign operator. The soundness theorems
+  are unchanged: they hold for every list of steps, the layer's included.
+  A file that uses arrays (an array operator, or a node with an argument
+  of array sort) is refused (`terms.layer`); an array atom that nothing
+  reads is accepted.
 - The classes lin and bool read the pointer operators natively. lin reads
   ptr-eq as an equation (`isEqOp`, `eqop_val`: ptr-eq is the equality of
   its two bit-vectors), as it reads the pointer operators of bit-vector
@@ -34,9 +48,9 @@
   The layer reserves the operator names: a malformed pointer node (sort
   pattern, arity, an integer argument that is not an integer atom) is
   `d.sort`, in a log and in a term file; `ptr-segment` stays foreign.
-  The direct path (`sea-arena-vcheck --arena`) and `sea-arena-solve`
-  refuse logs with either layer (`log.layer`); they go through the
-  elaborator and `sea-arena-vcheck`.
+  The direct path (`sea-arena-vcheck --arena`) refuses logs with either
+  layer (`log.layer`); they go through the elaborator and
+  `sea-arena-vcheck`.
 - Term files declare the layer ptr-erasure (`sea-terms 2 bv ptr-erasure
   ...`, as sea-mlir's writers now do): a term file with a pointer
   operator (an `app` of a PTR_DEFS name or `ptr-segment`) and without the

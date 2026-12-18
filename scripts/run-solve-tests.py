@@ -8,7 +8,13 @@ given, the most CNF clauses, and the most under --no-expand), each again with --
 --free-defs 0 (no free definitions dropped), with --no-equivs (units only) and with --no-units (no
 simplification of the CNF; the same verdict) and with --test-corrupt (a flipped model, a proof without its
 last step): the checks must reject (verdict unknown, exit 1). An expected kind
-instead of a verdict (bad-wide: limit.width) is a term file the reader refuses: exit 2.
+instead of a verdict (bad-wide: limit.width) is a term file the reader refuses: exit 2; its optional third field is a substring
+the error line must contain (bad-ptr-arrays, bad-arrays-eq: `.terms:4:`, the node's line).
+
+The pointer tests (sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment) run the layer
+ptr-erasure: the pointer nodes are expanded, and the clause bounds (700, 10, 900) pin that a
+pointer node has no variable or constraint of its own. The array refusals (bad-ptr-arrays,
+bad-arrays-eq) are refused at the line of the node.
 
 The clause bound pins the encoding's use of constants and expansions
 (unsat-mulconst: x * 1 and x * 4 against x and x << 2 at 64 bits, a few
@@ -65,13 +71,15 @@ for l in open(os.path.join(DIR, "expected.txt")):
     if not w:
         continue
     f, exp = w[0], w[1]
-    most = int(w[2]) if len(w) > 2 else None
-    most_noexp = int(w[3]) if len(w) > 3 else None
+    refused = exp not in ("sat", "unsat")
+    most = int(w[2]) if len(w) > 2 and not refused else None
+    most_noexp = int(w[3]) if len(w) > 3 and not refused else None
     n += 1
     if exp not in ("sat", "unsat"):
         # a file the reader refuses: `error: [<kind>]`, exit 2, no verdict
         p = subprocess.run(["timeout", "60", EXE, "--self-check", os.path.join(DIR, f)], capture_output=True, text=True)
         good = p.returncode == 2 and p.stdout.startswith(f"error: [{exp}]") and "verdict: " not in p.stdout
+        good = good and (len(w) < 3 or w[2] in p.stdout)
         bad += 0 if good else 1
         print(f"{'ok ' if good else 'BAD'} {f}: refused with {exp} (rc {p.returncode})")
         continue
