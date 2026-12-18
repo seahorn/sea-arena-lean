@@ -25,6 +25,22 @@
   bit-vectors of the width of its variables, and each foreign function
   is read off the formula's foreign nodes (`appTable`). Untrusted code
   only; `V.solve_sat_sound` holds for every interpretation.
+- Binary releases: pushing a tag `v<version>` builds, tests and packages
+  `sea-arena-lean-<version>-linux-x86_64.tar.gz` (the five tools,
+  CaDiCaL from the toolchain, licenses and a manifest with the commit,
+  the toolchain, the theorems and their axioms, and the files' hashes)
+  on GitHub, attests its build provenance, uploads it with its `.sha256`
+  file to a draft release, tests the draft's assets and then publishes
+  the release; no asset is replaced without `overwrite` (`release.yml`,
+  `docs/Release.md`). The binaries need the glibc of `glibc_required`
+  in MANIFEST.json, measured per toolchain (2.27 with Lean v4.35.0).
+- CI checks the certificate logs of the latest sea-mlir release: its
+  `sea-vc` writes logs for the programs of `tests/sea-mlir/programs`, and
+  the tools of the commit check them (`sea-mlir.yml`,
+  `scripts/sea-mlir-compat.py`); options a release lacks are skipped with
+  a notice, except those of the committed logs (`--arena-log`), whose
+  loss fails. `just test` checks the logs of sea-mlir 0.11.1, committed
+  in `tests/sea-mlir/logs`.
 - `--version` states the formats the tools read: versions 1 and 2 of
   arena logs, term files and elaborated logs, and the layers `bv`,
   `ptr-erasure`, `arrays` (it said version 1 only).

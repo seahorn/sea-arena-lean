@@ -1,0 +1,18 @@
+sea-terms 1
+0 atom bool "^bb0_0"
+1 atom bv8 "nd.0_0"
+2 zero_extend bv32 1
+3 extract bv8 7 0 2
+4 sign_extend bv32 1
+5 extract bv8 7 0 4
+6 = bool 3 5
+7 num bv1 1
+8 num bv1 0
+9 ite bv1 6 7 8
+10 = bool 3 1
+11 ite bv1 10 7 8
+12 bvand bv1 9 11
+13 = bool 12 7
+14 not bool 13
+15 and bool 0 14
+assert 15

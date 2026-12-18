@@ -1,0 +1,20 @@
+sea-terms 1
+7 atom bool "^bb0_0"
+0 atom bv8 "nd.0_0"
+21 extract bv1 7 7 0
+3 num bv1 1
+22 = bool 21 3
+8 num bv8 0
+12 bvsub bv8 8 0
+13 ite bv8 22 12 0
+27 extract bv1 7 7 13
+4 num bv1 0
+29 = bool 27 4
+17 not bool 29
+1 num bv8 128
+19 = bool 0 1
+24 false bool
+25 true bool
+26 ite bool 19 24 25
+30 and bool 7 17 26
+assert 30

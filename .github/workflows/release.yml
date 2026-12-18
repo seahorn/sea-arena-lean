@@ -1,0 +1,288 @@
+# SPDX-FileCopyrightText: 2026 The sea-mlir Authors
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+# The binary release (docs/Release.md): build the tools of a tag on a
+# GitHub-hosted runner with the pinned toolchain, run the axioms check and
+# the tests, package the Linux tarball (scripts/package-release.py), smoke
+# it in a clean ubuntu:24.04 container, attest it, upload it with its
+# .sha256 to a draft release of the tag, download the draft's assets and
+# test them again as a user would, and only then publish the release.
+#
+# Publishes only from a tag ref: a pushed tag v*, or by hand on the tag
+#   gh workflow run release.yml --ref v<version> [-f overwrite=true]
+# By hand on a branch it is a trial that publishes nothing: the branch is
+# built, checked against the version of the tag input and packaged, and
+# the tarball is tested from the workflow artifact:
+#   gh workflow run release.yml --ref <branch> -f tag=v<version>
+# A release asset of the same name is never replaced, nor are assets added
+# to a release that is already published, unless overwrite=true; then the
+# release goes back to a draft (with its notes written again) until the
+# new assets pass release-test.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Trial on a branch, the tag to build for (v<version>); empty on a tag ref
+        required: false
+        type: string
+      overwrite:
+        description: Replace existing assets of the same name (a published release goes back to draft until tested)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# bash with -eo pipefail (the default shell has no pipefail).
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: release-${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+  TAG_INPUT: ${{ inputs.tag }}
+  PUBLISH: ${{ github.ref_type == 'tag' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check the tag
+        run: |
+          [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad or missing tag: '$TAG'"; exit 1; }
+          if [ "$PUBLISH" = true ] && [ -n "$TAG_INPUT" ] && [ "$TAG_INPUT" != "$TAG" ]; then
+            echo "the run is on the tag $TAG, the input names $TAG_INPUT"; exit 1
+          fi
+
+      # The full history, for the ancestor check against main.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The tag's commit is on main
+        if: env.PUBLISH == 'true'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main \
+            || { echo "$TAG ($(git rev-parse HEAD)) is not an ancestor of main"; exit 1; }
+
+      - name: Tag matches lakefile.toml
+        id: version
+        run: |
+          want=$(sed -n 's/^version = "\(.*\)"$/\1/p' lakefile.toml)
+          test "$TAG" = "v$want" || { echo "tag $TAG does not match lakefile.toml's version $want"; exit 1; }
+          echo "version=$want" >> "$GITHUB_OUTPUT"
+
+      # No cache: a release uses the toolchain elan downloads in this run,
+      # and builds from a clean tree.
+      - name: Install elan and the pinned toolchain
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/227caca133724d5516bee25c2aeb3e609478f2d8/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Install just
+        run: sudo apt-get update && sudo apt-get install -y just
+
+      - name: Show the toolchain
+        run: |
+          lean --version
+          test -x "$(dirname "$(elan which lean)")/cadical"
+
+      - name: Build
+        run: lake build
+
+      - name: Version of the tools
+        run: |
+          for t in replay elab echeck vcheck solve; do
+            got=$(.lake/build/bin/sea-arena-$t --version | head -1 | cut -d' ' -f2)
+            test "$got" = "${TAG#v}" || { echo "sea-arena-$t --version: $got, tag: $TAG"; exit 1; }
+          done
+
+      - name: SPDX headers
+        run: just spdx
+
+      - name: Axioms
+        run: just axioms | tee "$RUNNER_TEMP/axioms.txt"
+
+      - name: Tests
+        run: just test
+
+      - name: Package
+        run: python3 scripts/package-release.py --axioms "$RUNNER_TEMP/axioms.txt" --out dist --tag "$TAG"
+
+      - name: Smoke the tarball in a clean ubuntu:24.04 container
+        run: |
+          v=${TAG#v}
+          docker run --rm --network none \
+            -v "$PWD/dist:/assets:ro" -v "$PWD:/src:ro" ubuntu:24.04 sh -euc "
+              cd /assets && sha256sum -c sea-arena-lean-$v-linux-x86_64.tar.gz.sha256
+              mkdir /tmp/x && tar -C /tmp/x -xzf sea-arena-lean-$v-linux-x86_64.tar.gz
+              sh /src/scripts/release-smoke.sh /tmp/x/sea-arena-lean-$v-linux-x86_64 /src $v"
+
+      - name: Upload the tarball
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-dist
+          path: dist
+          if-no-files-found: error
+
+  # Attest the tarball and upload it to a draft release of the tag.
+  draft:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      OVERWRITE: ${{ inputs.overwrite || false }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the tarball
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-dist
+          path: dist
+
+      - name: Attest the build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/sea-arena-lean-*-linux-x86_64.tar.gz
+
+      - name: Release notes
+        run: |
+          # The section of the version in CHANGELOG.md, then how to verify.
+          awk -v v="## $VERSION" '$0 == v {on = 1; next} on && /^## / {exit} on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section '## $VERSION'"; exit 1; }
+          tgz=sea-arena-lean-$VERSION-linux-x86_64.tar.gz
+          glibc=$(tar -xzOf "dist/$tgz" "sea-arena-lean-$VERSION-linux-x86_64/MANIFEST.json" | jq -r .glibc_required)
+          cat >> notes.md <<EOF
+
+          ## Binaries
+
+          \`$tgz\`: the five tools and CaDiCaL for Linux x86-64, glibc
+          $glibc or newer (\`glibc_required\` in MANIFEST.json). Verify and unpack:
+
+          \`\`\`sh
+          sha256sum -c $tgz.sha256
+          gh attestation verify $tgz --repo $GITHUB_REPOSITORY --source-ref refs/tags/$TAG \\
+            --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml
+          tar -xzf $tgz
+          \`\`\`
+
+          docs/Release.md says what the tarball holds, how to rebuild it from
+          the tag, and what trusting it means.
+          EOF
+
+      - name: Upload to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tgz=dist/sea-arena-lean-$VERSION-linux-x86_64.tar.gz
+          clobber=""
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            draft=$(gh release view "$TAG" --json isDraft -q .isDraft)
+            names=$(gh release view "$TAG" --json assets -q '.assets[].name')
+            if [ "$draft" != true ] && [ "$OVERWRITE" != true ]; then
+              echo "the release $TAG is published already; rerun with -f overwrite=true to replace its assets"; exit 1
+            fi
+            if [ "$OVERWRITE" = true ]; then
+              # Back to a draft until release-test passes, with fresh notes.
+              gh release edit "$TAG" --draft=true --notes-file notes.md
+            fi
+            for f in "$tgz" "$tgz.sha256"; do
+              if grep -qxF "$(basename "$f")" <<< "$names"; then
+                [ "$OVERWRITE" = true ] || { echo "$TAG has an asset $(basename "$f") already; rerun with -f overwrite=true to replace it"; exit 1; }
+                clobber=--clobber
+              fi
+            done
+          else
+            pre=""
+            case "$VERSION" in *-*) pre="--prerelease" ;; esac
+            gh release create "$TAG" --draft --verify-tag $pre --title "sea-arena-lean $VERSION" --notes-file notes.md
+          fi
+          gh release upload "$TAG" $clobber "$tgz" "$tgz.sha256"
+
+  # The tarball as a user gets it: the draft's assets (or, in a trial, the
+  # workflow artifact), checked, extracted outside the checkout and run in
+  # a clean ubuntu:24.04 container, with no Lean toolchain. Then the draft
+  # is published. contents: write, because only a token with push access
+  # sees a draft release (permissions cannot depend on the ref, so a trial
+  # run has it too; a trial writes nothing).
+  release-test:
+    needs: [build, draft]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.draft.result == 'success' || needs.draft.result == 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Download the draft's assets
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/assets" \
+            --pattern "sea-arena-lean-$VERSION-linux-x86_64.tar.gz*"
+          ls -l "$RUNNER_TEMP/assets"
+
+      - name: Download the trial's tarball
+        if: env.PUBLISH != 'true'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-dist
+          path: ${{ runner.temp }}/assets
+
+      - name: Check the SHA-256 file
+        run: cd "$RUNNER_TEMP/assets" && sha256sum -c "sea-arena-lean-$VERSION-linux-x86_64.tar.gz.sha256"
+
+      - name: Verify the attestation
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify "$RUNNER_TEMP/assets/sea-arena-lean-$VERSION-linux-x86_64.tar.gz" \
+            --repo "$GITHUB_REPOSITORY" --source-ref "refs/tags/$TAG" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml"
+
+      - name: Run the extracted tarball in a clean ubuntu:24.04 container
+        run: |
+          docker run --rm --network none \
+            -v "$RUNNER_TEMP/assets:/assets:ro" -v "$PWD:/src:ro" ubuntu:24.04 sh -euc "
+              mkdir /tmp/x && tar -C /tmp/x -xzf /assets/sea-arena-lean-$VERSION-linux-x86_64.tar.gz
+              sh /src/scripts/release-smoke.sh /tmp/x/sea-arena-lean-$VERSION-linux-x86_64 /src $VERSION"
+
+      - name: Publish the release
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft -q .isDraft)" = true \
+            || { echo "$TAG is not a draft: the draft job should have left one"; exit 1; }
+          gh release edit "$TAG" --draft=false

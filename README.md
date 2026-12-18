@@ -72,6 +72,11 @@ $B/sea-arena-solve $A/q.out.terms                                               
 just test
 ```
 
+Linux x86-64 binaries are assets of each
+[GitHub release](https://github.com/seahorn/sea-arena-lean/releases):
+`sea-arena-lean-<version>-linux-x86_64.tar.gz` holds the five tools and
+CaDiCaL and needs only glibc (`docs/Release.md`).
+
 The SAT solver is CaDiCaL, found through `SEA_ARENA_CADICAL`, then next
 to the executable, then in the Lean toolchain, then on `PATH`.
 
@@ -83,10 +88,13 @@ to the executable, then in the Lean toolchain, then on `PATH`.
 | `sea-arena-echeck`, `sea-arena-replay` | untrusted differential references |
 
 The arena logs, term files and elaborated logs are format version 1 or
-version 2 with layers (`docs/Format.md`). sea-mlir's rewriters are not
-in a sea-mlir release yet; the logs in `tests/` and
-`docs/verso/examples/` are checked in, so every check here runs without
-them.
+version 2 with layers (`docs/Format.md`). The `sea-vc` of the sea-mlir
+0.11.1 release writes arena logs of the layer bv (`--solver=arena
+--arena-log=P`); sea-mlir's simplifier logs (`--rewrite-log`, with the
+layers ptr-erasure and arrays) are not in a release yet. The logs in
+`tests/` and `docs/verso/examples/` are checked in, so every check here
+runs without sea-mlir; CI also checks the logs of the latest sea-mlir
+release (`tests/sea-mlir`, `docs/Release.md`).
 
 ## 🐢 Why the result is certified
 
@@ -162,7 +170,8 @@ model of the input is built.
 The [manual](https://seahorn.github.io/sea-arena-lean/) (source in
 `docs/verso`) has a worked example, the formats, arrays and pointers,
 the theorems and the reference. Also `docs/`: `Format.md`, `Proof.md`,
-`Semantics.md`, `ElaboratedLog.md`, `Backend.md`, `Replay.md`.
+`Semantics.md`, `ElaboratedLog.md`, `Backend.md`, `Replay.md`, and
+`Release.md` (the binary release and the tests against sea-mlir).
 
 ## Authors and license
 

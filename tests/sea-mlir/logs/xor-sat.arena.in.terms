@@ -1,0 +1,12 @@
+sea-terms 1
+0 atom bool "^bb0_0"
+1 atom bv8 "nd.0_0"
+2 num bv8 5
+3 distinct bool 1 2
+4 num bv1 1
+5 num bv1 0
+6 ite bv1 3 4 5
+7 = bool 6 4
+8 not bool 7
+9 and bool 0 8
+assert 9

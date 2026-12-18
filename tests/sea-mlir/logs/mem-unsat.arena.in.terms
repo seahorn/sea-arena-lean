@@ -1,0 +1,20 @@
+sea-terms 1
+0 atom bv64 "nd.2_0"
+1 num bv64 16
+2 bvult bool 0 1
+3 atom bv64 "nd.3_0"
+4 bvult bool 3 1
+5 atom bv64 "nd.4_0"
+6 = bool 3 5
+7 atom bv8 "ack.nd.0_0.0"
+8 atom bv8 "ack.nd.0_0.1"
+9 = bool 7 8
+10 not bool 9
+11 num bv64 134512640
+12 bvadd bv64 11 0 3
+13 bvadd bv64 11 0 5
+14 = bool 12 13
+15 not bool 14
+16 or bool 15 9
+17 and bool 2 4 6 10 16
+assert 17
