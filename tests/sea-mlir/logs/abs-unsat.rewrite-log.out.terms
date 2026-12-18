@@ -1,0 +1,14 @@
+sea-terms 1
+7 atom bool "^bb0_0"
+0 atom bv8 "nd.0_0"
+1 num bv8 128
+19 = bool 0 1
+20 not bool 19
+8 num bv8 0
+9 bvslt bool 0 8
+12 bvsub bv8 8 0
+30 ite bv8 9 12 0
+31 bvsge bool 30 8
+41 not bool 31
+43 and bool 7 20 41
+assert 43

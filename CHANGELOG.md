@@ -5,9 +5,11 @@
 - Documentation: sea-mlir 0.12.0 ships the arena rewriter (`sea-terms`),
   the Python reference checker (`sea-arena-check`) and `sea-vc`'s
   simplifier logs (`--rewrite-log`, layers ptr-erasure and arrays); the
-  docs said these were in a later sea-mlir release. CI runs the modes
-  `rewrite-log` and `rewrite-log-arrays` from sea-mlir 0.12.0 on; the
-  committed logs in `tests/sea-mlir/logs` are still those of 0.11.1.
+  docs said these were in a later sea-mlir release.
+- CI against released sea-mlir uses 0.12.0: the committed logs in
+  `tests/sea-mlir/logs` are those of 0.12.0 (18 logs, the modes `arena`,
+  `rewrite-log` and `rewrite-log-arrays`), and a release that cannot
+  write one of these modes fails the job (before, only `arena`).
 
 ## 0.2.0
 

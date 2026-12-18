@@ -27,7 +27,7 @@ The header of a program names its sea-vc flags per mode and its answer:
 
 A mode runs only when `sea-vc --help-hidden` lists its options; otherwise
 the script prints `skip <mode>: <reason>` once (and a GitHub notice when
-GITHUB_ACTIONS is set), except for the modes of FIXTURE_MODES (arena),
+GITHUB_ACTIONS is set), except for the modes of FIXTURE_MODES (all three since sea-mlir 0.12.0),
 whose logs are committed: a release without one of them fails. Nothing
 is skipped silently, and a run in which no log is checked fails. With
 --fixtures, a program that names a mode of FIXTURE_MODES must have its
@@ -85,7 +85,7 @@ MODES = {
 # The modes whose logs are committed in tests/sea-mlir/logs: every program
 # that names one has its log there, and a release that cannot write it is
 # a failure, not a skip (a release lost what an earlier one had).
-FIXTURE_MODES = ("arena",)
+FIXTURE_MODES = ("arena", "rewrite-log", "rewrite-log-arrays")
 
 
 def notice(msg):

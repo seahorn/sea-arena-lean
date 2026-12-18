@@ -168,15 +168,14 @@ The job tests the latest release; while the latest has no Linux tarball
 yet (its assets are uploaded after the release is created), it tests the
 newest release that has one and says so in a notice. A mode whose
 options the release's `sea-vc --help-hidden` does not list is skipped
-with a printed notice, except the mode `arena`: its logs are committed,
-so a release that cannot write them fails the job. A run that checks no
-log fails. sea-mlir 0.11.1 writes the mode `arena` only: it runs (8
-logs) and the modes `rewrite-log` and `rewrite-log-arrays` are skipped.
-From sea-mlir 0.12.0 the modes `rewrite-log` and `rewrite-log-arrays`
-run too. `just test` checks the logs that 0.11.1 wrote, committed in
-`tests/sea-mlir/logs`;
-it fails when a program that names the mode `arena` has no committed
-log.
+with a printed notice, except the modes whose logs are committed
+(`arena`, `rewrite-log` and `rewrite-log-arrays`): a release that cannot
+write them fails the job. A run that checks no log fails. sea-mlir
+0.12.0 writes all three modes (18 logs: 8 `arena` on the direct path,
+10 elaborated); 0.11.1 writes the mode `arena` only, so testing it by
+hand (`-f sea-mlir-tag=v0.11.1`) now fails. `just test` checks the logs
+that 0.12.0 wrote, committed in `tests/sea-mlir/logs`; it fails when a
+program that names one of these modes has no committed log.
 
 To run the job's script locally:
 

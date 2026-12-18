@@ -1,0 +1,7 @@
+sea-terms 1
+0 atom bool "^bb0_0"
+1 atom bv8 "nd.0_0"
+2 num bv8 5
+10 = bool 1 2
+25 and bool 0 10
+assert 25

@@ -16,20 +16,20 @@ when it differs from the answer, for all modes or per mode
 keeps `select` of a memory, a foreign app).
 
 `logs/` holds the logs and term files that the `sea-vc` of the sea-mlir
-0.11.1 binary release wrote for them (`<program>.<mode>.log`,
-`.in.terms`, `.out.terms`). 0.11.1 writes the mode `arena` only; the
-option `--arena-log` is hidden (`sea-vc --help-hidden`). From 0.12.0
-`sea-vc` writes the modes `rewrite-log` and `rewrite-log-arrays` too
-(hidden options as well), and the workflow runs them. Memory programs
-are lowered to bit-vectors by `sea-vc` before the rewrite, so their logs
-have no pointer or array operators.
+0.12.0 binary release wrote for them (`<program>.<mode>.log`,
+`.in.terms`, `.out.terms`): 18 logs, all three modes. The options are
+hidden (`sea-vc --help-hidden`). In the mode `arena`, memory programs
+are lowered to bit-vectors before the rewrite, so those logs have no
+pointer or array operators; the modes `rewrite-log` and
+`rewrite-log-arrays` keep them (layers ptr-erasure and arrays) and are
+checked through `sea-arena-elab`. Releases before 0.12.0 write the mode
+`arena` only.
 
 `just test` checks the committed logs (`sea-mlir-compat.py --fixtures`)
-and fails when a program that names the mode `arena` has no log here.
-The workflow `sea-mlir.yml` writes them again with the latest sea-mlir
-release and checks them with the tools of the commit; a release whose
-`sea-vc` cannot write the mode `arena` fails it, the other modes are
-skipped with a notice. To rewrite
+and fails when a program that names one of the three modes has no log
+here. The workflow `sea-mlir.yml` writes them again with the latest
+sea-mlir release and checks them with the tools of the commit; a release
+whose `sea-vc` cannot write one of these modes fails it. To rewrite
 `logs/` from a release:
 
 ```sh
