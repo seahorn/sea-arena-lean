@@ -9,7 +9,8 @@
 # and run scripts/sea-mlir-compat.py: the release's sea-vc writes
 # certificate logs for the programs of tests/sea-mlir/programs, and the
 # freshly built tools check them. What a release cannot write (an option
-# its sea-vc does not list) is skipped with a notice.
+# its sea-vc does not list) is skipped with a notice, except the mode
+# arena, whose logs are committed: its loss fails.
 #
 # By hand, to test a release candidate:
 #   gh workflow run sea-mlir.yml -f sea-mlir-tag=v<version>
@@ -52,9 +53,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ -z "$SEA_MLIR_TAG" || "$SEA_MLIR_TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "bad tag: $SEA_MLIR_TAG"; exit 1; }
+          # Both the tarball and its .sha256 file.
           has_tarball() {
-            gh release view "$1" --repo seahorn/sea-mlir --json assets -q '.assets[].name' \
-              | grep -qE '^sea-mlir-[0-9][^/]*-linux-x86_64\.tar\.gz\.sha256$'
+            local names
+            names=$(gh release view "$1" --repo seahorn/sea-mlir --json assets -q '.assets[].name')
+            grep -qE '^sea-mlir-[0-9][^/]*-linux-x86_64\.tar\.gz$' <<< "$names" \
+              && grep -qE '^sea-mlir-[0-9][^/]*-linux-x86_64\.tar\.gz\.sha256$' <<< "$names"
           }
           if [ -n "$SEA_MLIR_TAG" ]; then
             tag=$SEA_MLIR_TAG
