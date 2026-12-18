@@ -51,6 +51,7 @@ ok-ac-laws: unbound
 ok-bind-empty: checked
 ok-bool-laws: unbound
 ok-bool-nary: unbound
+ok-bool-order-refl: unbound
 ok-bool-shared: unbound
 ok-bool-shared-absorb: unbound
 ok-bool-shared-open: unbound
@@ -85,6 +86,9 @@ rej-bool-iff-xor: e.class 19
 rej-bool-nary-drop: e.class 11
 rej-bool-nary-mid: e.class 11
 rej-bool-ne-true: e.class 21
+rej-bool-order-args: e.class 18
+rej-bool-order-nums: e.class 18
+rej-bool-order-polarity: e.class 18
 rej-bool-push-cond: e.class 20
 rej-bool-push-swap: e.class 20
 rej-bool-shared-ite: e.class 9

@@ -17,6 +17,8 @@ logs/bad-terms-name: direct terms.format - | no-fallback terms.format - | elab e
 logs/bad-terms-num: direct terms.format - | no-fallback terms.format - | elab elab-rejected
 logs/bad-terms-other: direct d.sort 3 | no-fallback d.sort 3 | elab elab-rejected
 logs/bad-terms-sort: direct d.sort 3 | no-fallback d.sort 3 | elab elab-rejected
+logs/ok-bool-order-refl: direct checked | no-fallback checked | elab checked
+logs/ok-bool-order-ri: direct checked | no-fallback outside fast.class 13 | elab checked
 logs/ok-cmp: direct checked | no-fallback checked | elab checked
 logs/ok-cmp-shared: direct checked | no-fallback checked | elab checked
 logs/ok-cong: direct checked | no-fallback checked | elab checked

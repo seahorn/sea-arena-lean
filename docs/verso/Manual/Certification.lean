@@ -309,9 +309,11 @@ _ite-push_: an equation over `ite`s equals the `ite` of the equations of
 the branches. The second is a decision tree of small depth: it splits on
 the Boolean atoms near the two sides and evaluates both under each
 assignment. A comparison of two terms counts as an atom unless a cited
-`ne` or `diff` fact decides it. A subterm that both sides share, such as
-a wide condition, is first kept as one atom; the tree opens it only when
-the step needs its structure.
+`ne` or `diff` fact decides it. An order (`bvult`, `bvsle` and the other
+six) of two arguments with one value, one class or one numeral, is false
+when strict and true otherwise; any other order is an atom. A subterm
+that both sides share, such as a wide condition, is first kept as one
+atom; the tree opens it only when the step needs its structure.
 
 _Example._ {term}`ite(c, 1, 2) = 1` is `c`.
 

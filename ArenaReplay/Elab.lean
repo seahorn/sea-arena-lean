@@ -312,12 +312,15 @@ def RN : UInt8 := 4
 structure Walk where
   roles : Std.HashMap UInt32 UInt8 := {}
   order : Array UInt32 := #[]
+  /-- bool: the orders whose two arguments are one class (`ordSame`); each
+  reads as a version over its first argument twice (`ordVersion`). -/
+  ordOne : Std.HashSet UInt32 := {}
 
 namespace Walk
 /-- Adds bits; true if bit I is new (the caller descends). -/
 def mark (w : Walk) (n : UInt32) (bits : UInt8) : Bool × Walk :=
   match w.roles.get? n with
-  | none => (bits &&& RI != 0, { roles := w.roles.insert n bits, order := w.order.push n })
+  | none => (bits &&& RI != 0, { w with roles := w.roles.insert n bits, order := w.order.push n })
   | some r => ((bits &&& RI != 0) && (r &&& RI == 0), { w with roles := w.roles.insert n (r ||| bits) })
 def markL (w : Walk) (n : UInt32) : Walk := (w.mark n RL).2
 end Walk
@@ -431,8 +434,19 @@ def boolOp (o : UInt8) : Bool :=
 def isEqN (s : St) (n : UInt32) : Bool :=
   (opOf s n == Op.eq || opOf s n == Op.iff) && arityOf s n == 2
 
+/-- An order (bvult .. bvsge) whose two arguments have one value: one
+class, or two classes of one constant (`V.bevOrd` decides it). -/
+def ordSame (s : St) (n : UInt32) : Bool :=
+  let o := opOf s n
+  Op.bvult ≤ o && o ≤ Op.bvsge && arityOf s n == 2 &&
+    (let x := cargOf s n 0
+     let y := cargOf s n 1
+     s.find x == s.find y || (s.classConst x).isSome && s.classConst x == s.classConst y)
+
 /-- bool: the interpreted nodes within depth 6 of a or b, their arguments
-as leaves; the ite trees ite_push walks. -/
+as leaves; an order whose arguments have one value as a structure over
+its two arguments, read as leaves (any other order is a leaf, as the
+atom of its class); the ite trees ite_push walks. -/
 def walkBool (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
   let mut w := w
   let mut frontier := #[a, b]
@@ -444,6 +458,11 @@ def walkBool (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
         w := w'
         if nw then
           for j in [0:arityOf s n] do next := next.push (cargOf s n j)
+      else if !hasConst s n && ordSame s n then
+        w := (w.mark n RI).2
+        w := (w.markL (cargOf s n 0)).markL (cargOf s n 1)
+        if cargOf s n 0 != cargOf s n 1 && s.find (cargOf s n 0) == s.find (cargOf s n 1) then
+          w := { w with ordOne := w.ordOne.insert n }
       else w := w.markL n
     frontier := next
   for n in frontier do
@@ -647,13 +666,24 @@ def walkArray (s : St) (a b : UInt32) (w : Walk) : Walk := Id.run do
     w := walkLin s (idx.filter fun n => widthOf s n == some wd) wd w
   return w
 
+/-- An order n whose two current arguments x, y are one class, as a
+version over x twice (the facts: n's d arguments equal x): both
+arguments read as one node, whatever the view makes of x and y elsewhere
+in the step (one of them may be read as a structure, the other as the
+class's leaf). -/
+def ordVersion (s : St) (el : El) (n : UInt32) : UInt32 × UInt32 × El := Id.run do
+  let x := cargOf s n 0
+  let (f0, el) := explain s el (dargOf s n 0) x
+  let (f1, el) := explain s el (dargOf s n 1) x
+  return newVersion s el n #[x, x] #[f0, f1]
+
 /-- The view triples of a class step from its walk: each node's handle and
 the fact node = handle, where they differ. A node whose class has a
 constant reads as the class's literal node (unless N); a node whose
 structure is read (I) reads as its current structure (`shallow`, or itself
-for eval); a leaf reads as the handle of its class's first leaf of the
-walk, so that leaves equal by the log are one node; a literal leaf comes
-first (it reads as itself, not as a node of its class that is also read
+for eval; an order of `ordOne` as `ordVersion`); a leaf reads as the
+handle of its class's first leaf of the walk, so that leaves equal by the
+log are one node; a literal leaf comes first (it reads as itself, not as a node of its class that is also read
 as a structure, N, which would hide the class's constant from the
 checker's keys). -/
 def viewOf (s : St) (el : El) (w : Walk) (cur keys : Bool) : Array UInt32 × El := Id.run do
@@ -679,7 +709,11 @@ def viewOf (s : St) (el : El) (w : Walk) (cur keys : Bool) : Array UInt32 × El 
       el := el'
       hd := hd.insert n (k, f)
     else if r &&& RI != 0 then
-      if cur then
+      if w.ordOne.contains n then
+        let (h, f, el') := ordVersion s el n
+        el := el'
+        hd := hd.insert n (h, f)
+      else if cur then
         let (h, f, el') := shallow s el n
         el := el'
         hd := hd.insert n (h, f)
