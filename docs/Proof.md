@@ -99,7 +99,7 @@ theorem check_sound_vcheck (F : Terms.Files) (byRef : Bool) (log : Array (Nat ×
     (h : check Procs.vcheck F byRef log = .ok r) (he : r.cs.stats.unchecked.isEmpty = true)
     (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
 has no hypothesis (the verdict `checked`). Since every class of
@@ -854,7 +854,7 @@ theorem check_sound_vcheckWith (sat : String → SatOracle) (cfg : FbCfg) (F : T
     (log : Array (Nat × EStep)) (r : Result)
     (h : check (Procs.vcheckWith sat cfg) F byRef log = .ok r) (tin tout : TermFile)
     (hin : ofFile F.inSteps F.inRoots = .ok tin) (hout : ofFile F.outSteps F.outRoots = .ok tout) :
-    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ Claim tin tout
+    TermFile.wf tin = true ∧ TermFile.wf tout = true ∧ ClaimUpTo2 tin tout r.hidden r.hiddenOut
 ```
 
 The eval step in `step_ok` (`V/Sound.lean`): when the evaluator's two
