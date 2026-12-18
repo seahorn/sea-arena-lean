@@ -78,19 +78,38 @@ never a wrong verdict), usage error or unreadable file (2). Phase times
 and sizes are printed as `time.*` and `solve.*` lines, flushed as they
 come.
 
-A model-checked `sat` of a formula that reads a foreign function (an
-`app` node among the nodes encoded: after the free definitions are
-dropped; the pointer operators of the layer `ptr-erasure` are not
-foreign, `ptr-segment` is) is the verdict `uninterpreted-sat` (exit 11),
-after a line `solve.uninterpreted: f,g` with the functions' names. Its
-claim is the one of `sat`, `V.solve_sat_sound`: the roots are true
-under the model, an interpretation of the format, in which a foreign
-function is any function. It is not a model of the functions' SMT-LIB
-meaning: `select(store(a, i, v), i) != v` (tests/solve/row.terms) is
-`uninterpreted-sat`, while it is unsat under the array axioms. A sat
-answer for the SMT-LIB query needs more (that the functions read can be
-given their meaning, as for `select` alone over distinct atoms). A
-formula without foreign functions gets `sat` (exit 10) as before.
+A model-checked `sat` is plain `sat` (exit 10) only when the formula
+relies on nothing foreign. Otherwise it is the verdict
+`uninterpreted-sat` (exit 11), when the nodes encoded (after the free
+definitions are dropped) include
+
+- a foreign function: an `app` node (the pointer operators of the layer
+  `ptr-erasure` are not foreign; `ptr-segment` is), or
+- an atom of sort `other` read by a node that is not a pointer
+  operator. A pointer operator reads its `other` arguments (the strides,
+  c and K of `ptr-index`, `offset`) only as integers, by their names
+  (`Sem.ptrConv`), so an atom that only pointer operators read is
+  interpreted; the same atom also read by `=`, `ite` or an `app` is not.
+
+Before the claim, one line per function and per atom, functions first,
+each group sorted by name:
+
+    solve.uninterpreted: function "select"
+    solve.uninterpreted: atom other "u,1"
+
+The name is always in the term format's quoting (docs/Format.md): `"`,
+the name with `"` as `\"`, `\` as `\\` and each byte outside printable
+ASCII as `\xHH` (lowercase hex), then `"`; the term reader reads it
+back, so a name with a comma, a space or a quote stays one field. The
+claim is the one of `sat`, `V.solve_sat_sound`: the roots are true under
+the model, an interpretation of the format, in which a foreign function
+is any function and U any nonempty set. It is not a model of the
+SMT-LIB query: `select(store(a, i, v), i) != v` (tests/solve/row.terms)
+is `uninterpreted-sat`, while it is unsat under the array axioms, and
+`u != v` over two atoms of sort `other` (tests/solve/sat-other-atoms.terms)
+needs a foreign sort with two values. A sat answer for the SMT-LIB query
+needs more (that the functions and values read can be given their
+meaning, as for `select` alone over distinct atoms).
 
 Options: `--no-expand` (constants only, no expansions), `--expand-depth
 D`, `--bool-share T`, `--free-defs P`, `--no-units`, `--units-rounds R`, `--no-equivs` (below), `--no-trim` (check the untrimmed proof),
@@ -429,7 +448,12 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   sat-app-nested (a foreign function of sort `other` read by another,
   at expanded arguments; two distinct atoms of sort `other`): the
   model of the foreign layer; with row (`select(store(a, i, v), i) !=
-  v`) they are `uninterpreted-sat`. bad-ptr-arrays (a
+  v`), sat-other-atoms (`u != v` over atoms of sort `other`, names with a
+  comma, a space, quotes, a backslash and a non-ASCII byte) and
+  sat-ptr-otheruse (the stride atoms also compared) they are
+  `uninterpreted-sat`, with their `solve.uninterpreted` lines compared
+  exactly; sat-ptr-nofree (atoms of sort `other` that only pointer
+  operators read) is `sat`. bad-ptr-arrays (a
   `select`) and bad-arrays-eq (`=` of two arrays) are refused
   (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal

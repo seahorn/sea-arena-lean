@@ -1,0 +1,8 @@
+sea-terms 2 bv
+0 atom bool "b"
+1 atom other "u,1"
+2 atom other "v \"q\" \\ \xc3\xa9"
+3 = bool 1 2
+4 not bool 3
+5 and bool 0 4
+assert 5

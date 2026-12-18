@@ -21,7 +21,11 @@ bit-vectors of the variables' width and a foreign function is read off the formu
 nodes; with one constant function and one value of sort other the model check fails. Their
 formulas read foreign functions, so the verdict is uninterpreted-sat (exit 11), as for row
 (select(store(a, i, v), i) != v: true with select and store uninterpreted, unsat under the array
-axioms); every app-free sat test expects plain sat (exit 10). The array refusals (bad-ptr-arrays,
+axioms); so is a formula in which a node other than a pointer operator reads an atom of sort other
+(sat-other-atoms: u != v; sat-ptr-otheruse: the stride atoms "1" and "0" also compared), while
+sat-ptr-nofree (pointer indices whose atoms of sort other only the pointer operators read, as
+integers) is plain sat. The solve.uninterpreted lines are compared exactly (UNINTERP): one per
+function or atom, the name in the term format's quoting. Every other sat test expects plain sat. The array refusals (bad-ptr-arrays,
 bad-arrays-eq) are refused at the line of the node.
 
 The clause bound pins the encoding's use of constants and expansions
@@ -112,6 +116,21 @@ for l in open(os.path.join(DIR, "expected.txt")):
     print(f"{'ok ' if ok and okn and okc else 'BAD'} {f}: {v} (rc {rc}, {cl} clauses"
           f"{'' if most is None else f', at most {most}'}); --no-expand: {vn} ({cln} clauses{'' if most_noexp is None else f', at most {most_noexp}'}); "
           f"corrupted: {vc} (rc {rcc})")
+# the lines that say what an uninterpreted-sat model relies on: exact, one per function or atom, the
+# names in the term format's quoting (a comma, a space, a quote, a backslash, a non-ASCII byte)
+UNINTERP = {
+    "row.terms": ['function "select"', 'function "store"', 'atom other "a"'],
+    "sat-other-atoms.terms": ['atom other "u,1"', 'atom other "v \\"q\\" \\\\ \\xc3\\xa9"'],
+    "sat-ptr-otheruse.terms": ['atom other "0"', 'atom other "1"'],
+    "sat-ptr-nofree.terms": [],
+}
+for f, want in UNINTERP.items():
+    p = subprocess.run(["timeout", "60", EXE, os.path.join(DIR, f)], capture_output=True, text=True)
+    got = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("solve.uninterpreted: ")]
+    good = got == want
+    n += 1
+    bad += 0 if good else 1
+    print(f"{'ok ' if good else 'BAD'} {f}: solve.uninterpreted lines {got}")
 # the CaDiCaL lookup, when CaDiCaL is to run: a SEA_ARENA_CADICAL that does not exist is an error (exit 2),
 # a good one is used and reported
 sat = os.path.join(DIR, "sat-bool.terms")

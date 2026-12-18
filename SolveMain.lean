@@ -31,11 +31,12 @@ checks each step; `--no-units`: off), runs CaDiCaL (untrusted), and
   (`extendModel`), and evaluates every node (`V.evalNodes`, `Sem.evalOp`
   per node). Accepted: `V.solve_sat_sound` (the roots are true under it).
   When the formula reads a foreign function (`app`; the pointer operators
-  are not foreign), the verdict is `uninterpreted-sat` (exit 11), with
-  the functions' names (`solve.uninterpreted`): the roots are true under
-  an interpretation of the format, in which those functions are any
-  functions, not necessarily their SMT-LIB meaning (`select` over `store`
-  without the array axioms).
+  are not foreign) or an atom of sort `other` other than as a pointer
+  operator's integer (`foreignUse`), the verdict is `uninterpreted-sat`
+  (exit 11), with one `solve.uninterpreted` line per function and atom
+  (`termQuote`): the roots are true under an interpretation of the
+  format, in which those are any functions and values, not necessarily
+  their SMT-LIB meaning (`select` over `store` without the array axioms).
 
 A failed LRAT check or model check is reported as such (verdict
 `unknown`, exit 1): either is a bug in an untrusted part (solver,
@@ -207,6 +208,42 @@ def flipArg {U : Type} : Arg U → Arg U
   | ⟨.bool, b⟩ => ⟨.bool, !b⟩
   | ⟨.bv w, x⟩ => ⟨.bv w, show BitVec w from ~~~(show BitVec w from x)⟩
   | a => a
+
+/-- A name in the term format's quoting (docs/Format.md): `"`, the name
+with `"` as `\"`, `\` as `\\` and every byte outside the printable
+ASCII range as `\xHH`, then `"`. The term reader reads it back. -/
+def termQuote (n : String) : String := Id.run do
+  let mut o := "\""
+  for b in n.toUTF8.toList do
+    if b == 34 then o := o ++ "\\\""
+    else if b == 92 then o := o ++ "\\\\"
+    else if b >= 32 && b <= 126 then o := o.push (Char.ofNat b.toNat)
+    else
+      let h := Nat.toDigits 16 b.toNat
+      o := o ++ "\\x" ++ String.ofList (if h.length < 2 then '0' :: h else h)
+  return o ++ "\""
+
+/-- What a model of the formula interprets beyond the format's fixed
+meaning, each sorted by name: the foreign functions it reads (`app`
+nodes among the encoded nodes; the pointer operators of ptr-erasure are
+`Op.ptr`, not foreign), and the atoms of sort `other` that an encoded
+node other than a pointer operator reads (a pointer operator reads its
+`other` arguments only as integers, by their names: `Sem.ptrConv`). A
+model of the format gives those any functions and values; the SMT-LIB
+query need not have such a model. -/
+def foreignUse (S : V.Store) (g : V.GS) : List String × List String := Id.run do
+  let mut fs : Std.HashSet String := {}
+  for m in g.apps do
+    if let some e := S[m]? then
+      if let .node (.app name) _ _ := e.term then fs := fs.insert name
+  let mut as : Std.HashSet String := {}
+  for n in g.seen do
+    let some e := S[n]? | continue
+    if let .node (.ptr _ _) _ _ := e.term then continue
+    for k in e.args do
+      if let some a := S[k]? then
+        if let .node (.atom name) .other _ := a.term then as := as.insert name
+  return (fs.toList.mergeSort (· < ·), as.toList.mergeSort (· < ·))
 
 /-- The code 2 v + polarity of literal j of clause c (the polarity byte
 read directly: `CNF.Clause.polarity` is not inlined). -/
@@ -419,7 +456,7 @@ structure Opts where
 
 def usage : String :=
   "usage: sea-arena-solve [--sat-limit SECONDS] [--no-trim] [--no-expand] [--expand-depth D] [--bool-share T] [--free-defs P] [--no-units] [--units-rounds R] [--no-equivs] [--keep-cnf PATH] [--test-corrupt] FILE.terms\n       sea-arena-solve --version\n" ++
-  "  verdict unsat (exit 20), sat (exit 10), uninterpreted-sat (exit 11: true with the foreign functions uninterpreted), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)\n"
+  "  verdict unsat (exit 20), sat (exit 10), uninterpreted-sat (exit 11: true with foreign functions or values of sort other uninterpreted), unknown (exit 0: the SAT limit; exit 1: a check failed), usage or unreadable file (exit 2)\n"
 
 def parseArgs : Opts → List String → Option (Opts × String)
   | o, "--sat-limit" :: n :: r => n.toNat?.bind fun k => parseArgs { o with satLimit := if k == 0 then none else some k } r
@@ -644,20 +681,15 @@ def main (argv : List String) : IO UInt32 := do
         | none => false
       let t7 ← IO.monoNanosNow
       say s!"time.model: {secs t6 t7}"
-      -- the foreign functions the formula reads (pointer operators are `Op.ptr`, not foreign):
-      -- the model gives them some functions, which need not be those of their SMT-LIB meaning
-      let ufSet := g.apps.foldl (init := (∅ : Std.HashSet String)) fun acc m => match S[m]? with
-        | some e => match e.term with
-          | .node (.app name) _ _ => acc.insert name
-          | _ => acc
-        | none => acc
-      let ufs := ufSet.toList.mergeSort (· < ·)
-      if ok && ufs.isEmpty then
+      -- what the model gives a meaning the SMT-LIB query need not have (`foreignUse`)
+      let (ufs, uas) := foreignUse S g
+      if ok && ufs.isEmpty && uas.isEmpty then
         say s!"claim: the roots of {path} are true under the model (V.solve_sat_sound)\nverdict: sat"
         rc := 10
       else if ok then
-        say s!"solve.uninterpreted: {",".intercalate ufs}"
-        say s!"claim: the roots of {path} are true under the model, the foreign functions uninterpreted (V.solve_sat_sound, the format's semantics)\nverdict: uninterpreted-sat"
+        for f in ufs do say s!"solve.uninterpreted: function {termQuote f}"
+        for a in uas do say s!"solve.uninterpreted: atom other {termQuote a}"
+        say s!"claim: the roots of {path} are true under the model, the foreign functions and values uninterpreted (V.solve_sat_sound, the format's semantics)\nverdict: uninterpreted-sat"
         rc := 11
       else
         say "error: [solve.model] the model does not satisfy the roots\nverdict: unknown"

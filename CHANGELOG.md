@@ -4,13 +4,15 @@
 
 - `sea-arena-solve`: a checked model of a formula that reads a foreign
   function (`app`; the pointer operators of the layer `ptr-erasure` are
-  not foreign) is the new verdict `uninterpreted-sat`, exit status 11,
-  after a line `solve.uninterpreted` with the functions' names. Its
-  claim is `V.solve_sat_sound` under the format's semantics, in which
-  those functions are any functions: `select(store(a, i, v), i) != v`
-  is `uninterpreted-sat`, unsat under the array axioms. A formula
-  without foreign functions is `sat` (exit 10) as before; the other
-  exit codes keep their meaning.
+  not foreign) or an atom of sort `other` other than as a pointer
+  operator's integer argument is the new verdict `uninterpreted-sat`,
+  exit status 11, after one line `solve.uninterpreted: function "f"` or
+  `solve.uninterpreted: atom other "u"` per name (the term format's
+  quoting). Its claim is `V.solve_sat_sound` under the format's
+  semantics, in which those are any functions and values:
+  `select(store(a, i, v), i) != v` is `uninterpreted-sat`, unsat under
+  the array axioms. A formula without them is `sat` (exit 10) as
+  before; the other exit codes keep their meaning.
 - `sea-arena-solve`: a `sat` model of a file with foreign functions
   (`app`) or values of sort `other` passes the model check. The model
   was `other` = `Unit` with every foreign function constant, so a
