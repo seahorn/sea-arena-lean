@@ -234,8 +234,8 @@ than a pointer operator reads (a pointer operator reads its `other`
 arguments only as integers, by their names: `Sem.ptrConv`). A model of
 the format gives those any functions and values; the SMT-LIB query need
 not have such a model. Conservative: `x = f(y)` with a dropped bv atom x
-still counts f. -/
-def foreignUse (S : V.Store) (roots : List Nat) : List String × List String := Id.run do
+still counts f. `none`: the walk ran out of fuel (an internal error). -/
+def foreignUse (S : V.Store) (roots : List Nat) : Option (List String × List String) := Id.run do
   let mut fs : Std.HashSet String := {}
   let mut as : Std.HashSet String := {}
   let mut seen : Std.HashSet Nat := Std.HashSet.ofList roots
@@ -260,7 +260,10 @@ def foreignUse (S : V.Store) (roots : List Nat) : List String × List String := 
         if !seen.contains k then
           seen := seen.insert k
           st := k :: st
-  return (fs.toList.mergeSort (· < ·), as.toList.mergeSort (· < ·))
+  -- a guard, not reached: the fuel covers every push. A walk that stops early must not
+  -- yield a partial answer (it could miss a foreign node and give plain sat)
+  if !st.isEmpty then return none
+  return some (fs.toList.mergeSort (· < ·), as.toList.mergeSort (· < ·))
 
 /-- The code 2 v + polarity of literal j of clause c (the polarity byte
 read directly: `CNF.Clause.polarity` is not inlined). -/
@@ -699,8 +702,12 @@ def main (argv : List String) : IO UInt32 := do
       let t7 ← IO.monoNanosNow
       say s!"time.model: {secs t6 t7}"
       -- what the model gives a meaning the SMT-LIB query need not have (`foreignUse`)
-      let (ufs, uas) := foreignUse S roots.toList
-      if ok && ufs.isEmpty && uas.isEmpty then
+      let fu := foreignUse S roots.toList
+      let (ufs, uas) := fu.getD ([], [])
+      if ok && fu.isNone then
+        say "error: [solve.internal] foreign-use walk incomplete\nverdict: unknown"
+        rc := 1
+      else if ok && ufs.isEmpty && uas.isEmpty then
         say s!"claim: the roots of {path} are true under the model (V.solve_sat_sound)\nverdict: sat"
         rc := 10
       else if ok then

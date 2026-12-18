@@ -161,15 +161,15 @@ names the theorem that the verdict rests on.
 
 A foreign function (an `app`, such as `select` and `store` before the
 Ackermann reduction of arrays, or `ptr-segment`) has no meaning in the
-format beyond congruence. A model gives it some function: the values
-the formula's nodes of that function take. A value of sort `other`
-(an atom, such as an array before the Ackermann reduction) is likewise
-any value. When a node reachable from the roots (free definitions
-included, whether or not they are encoded) is a foreign function, or
-reads an atom of sort `other` other than as a pointer operator's integer
-argument, a checked model is the verdict `uninterpreted-sat`, exit status `11`. A
-line `solve.uninterpreted` names each function and atom, in the term
-format's quoting:
+format beyond congruence. A model gives it some function: the values the
+formula's nodes of that function take. A value of sort `other` (an atom,
+such as an array before the Ackermann reduction) is likewise any value.
+When a node reachable from the roots (free definitions included, whether
+or not they are encoded) is a foreign function, or reads an atom of sort
+`other` other than as a pointer operator's integer argument, a checked
+model is the verdict `uninterpreted-sat`, exit status `11`. A line
+`solve.uninterpreted` names each function and atom, in the term format's
+quoting:
 
 ```fixture "foreign/row.terms"
 sea-terms 1

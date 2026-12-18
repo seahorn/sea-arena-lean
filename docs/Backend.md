@@ -447,23 +447,23 @@ Clause bounds in `tests/solve/expected.txt` pin the encoding:
   unsat-dupatom, unsat-dupatom-self (a repeated atom line), sat-chainrev
   (definitions chained against the file order).
 - sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment: the layer
-  `ptr-erasure` (every pointer operator of the table, integer
-  arguments in decimal and `0x` with a sign, an unused array atom;
-  `ptr-segment` through Ackermann's constraints). sat-app-other (two
-  `select`s of an atom of sort `other` at two pointer indices) and
-  sat-app-nested (a foreign function of sort `other` read by another,
-  at expanded arguments; two distinct atoms of sort `other`): the
-  model of the foreign layer; with row (`select(store(a, i, v), i) !=
-  v`), sat-other-atoms (`u != v` over atoms of sort `other`, names with a
+  `ptr-erasure` (every pointer operator of the table, integer arguments
+  in decimal and `0x` with a sign, an unused array atom; `ptr-segment`
+  through Ackermann's constraints). sat-app-other (two `select`s of an
+  atom of sort `other` at two pointer indices) and sat-app-nested (a
+  foreign function of sort `other` read by another, at expanded
+  arguments; two distinct atoms of sort `other`): the model of the
+  foreign layer; with row (`select(store(a, i, v), i) != v`),
+  sat-other-atoms (`u != v` over atoms of sort `other`, names with a
   comma, a space, quotes, a backslash and a non-ASCII byte) and
   sat-ptr-otheruse (the stride atoms also compared) they are
   `uninterpreted-sat`, with their `solve.uninterpreted` lines compared
-  exactly, with and without `--free-defs 0`; so are sat-ptr-freedef-other
-  (`"1" = "0"` over atoms of sort `other` as a free definition) and
-  sat-freedef-app (`x = f(y)` as a free definition); sat-ptr-nofree (atoms of sort `other` that only pointer
-  operators read) is `sat`. bad-ptr-arrays (a
-  `select`) and bad-arrays-eq (`=` of two arrays) are refused
-  (`terms.layer`).
+  exactly, with and without `--free-defs 0`; so are
+  sat-ptr-freedef-other (`"1" = "0"` over atoms of sort `other` as a
+  free definition) and sat-freedef-app (`x = f(y)` as a free
+  definition); sat-ptr-nofree (atoms of sort `other` that only pointer
+  operators read) is `sat`. bad-ptr-arrays (a `select`) and
+  bad-arrays-eq (`=` of two arrays) are refused (`terms.layer`).
 - Every run passes `--self-check`: the simplified CNF must equal
   `V.simplify` of the recorded steps, the CNF that
   `solve_unsat_sound_units` is about.

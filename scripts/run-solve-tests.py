@@ -12,24 +12,24 @@ instead of a verdict (bad-wide: limit.width) is a term file the reader refuses: 
 the error line must contain (bad-ptr-arrays, bad-arrays-eq: `.terms:4:`, the node's line).
 
 The pointer tests (sat-ptr, unsat-ptr, unsat-ptr-overlap, unsat-ptr-segment) run the layer
-ptr-erasure: the pointer nodes are expanded, and the clause bounds (700, 10, 900) pin that a
-pointer node has no variable or constraint of its own. sat-app-other (two selects of an
-atom of sort other at two pointer indices, the strides atoms of sort other) and sat-app-nested (a
-foreign function of sort other read by another one, at arguments that are expanded sums, and two
-distinct atoms of sort other) pin the model of the foreign layer: the carrier of other is the
-bit-vectors of the variables' width and a foreign function is read off the formula's foreign
-nodes; with one constant function and one value of sort other the model check fails. Their
-formulas read foreign functions, so the verdict is uninterpreted-sat (exit 11), as for row
-(select(store(a, i, v), i) != v: true with select and store uninterpreted, unsat under the array
-axioms); so is a formula in which a node other than a pointer operator reads an atom of sort other
-(sat-other-atoms: u != v; sat-ptr-otheruse: the stride atoms "1" and "0" also compared), while
-sat-ptr-nofree (pointer indices whose atoms of sort other only the pointer operators read, as
-integers) is plain sat. What counts is every node reachable from the roots, free definitions
-included: sat-ptr-freedef-other ("1" = "0" over atoms of sort other, a free definition) and
-sat-freedef-app (x = f(y), a free definition) are uninterpreted-sat with and without --free-defs 0.
-The solve.uninterpreted lines are compared exactly (UNINTERP, with and without --free-defs 0): one
-per function or atom, the name in the term format's quoting. Every other sat test expects plain sat. The array refusals (bad-ptr-arrays,
-bad-arrays-eq) are refused at the line of the node.
+ptr-erasure: the pointer nodes are expanded, and the clause bounds (700, 10, 900) pin that a pointer
+node has no variable or constraint of its own. sat-app-other (two selects of an atom of sort other
+at two pointer indices, the strides atoms of sort other) and sat-app-nested (a foreign function of
+sort other read by another one, at arguments that are expanded sums, and two distinct atoms of sort
+other) pin the model of the foreign layer: the carrier of other is the bit-vectors of the variables'
+width and a foreign function is read off the formula's foreign nodes; with one constant function and
+one value of sort other the model check fails. Their formulas read foreign functions, so the verdict
+is uninterpreted-sat (exit 11), as for row (select(store(a, i, v), i) != v: true with select and
+store uninterpreted, unsat under the array axioms); so is a formula in which a node other than a
+pointer operator reads an atom of sort other (sat-other-atoms: u != v; sat-ptr-otheruse: the stride
+atoms "1" and "0" also compared), while sat-ptr-nofree (pointer indices whose atoms of sort other
+only the pointer operators read, as integers) is plain sat. What counts is every node reachable from
+the roots, free definitions included: sat-ptr-freedef-other ("1" = "0" over atoms of sort other, a
+free definition) and sat-freedef-app (x = f(y), a free definition) are uninterpreted-sat with and
+without --free-defs 0. The solve.uninterpreted lines are compared exactly (UNINTERP, with and
+without --free-defs 0): one per function or atom, the name in the term format's quoting. Every other
+sat test expects plain sat. The array refusals (bad-ptr-arrays, bad-arrays-eq) are refused at the
+line of the node.
 
 The clause bound pins the encoding's use of constants and expansions
 (unsat-mulconst: x * 1 and x * 4 against x and x << 2 at 64 bits, a few
@@ -130,15 +130,20 @@ UNINTERP = {
     "sat-freedef-app.terms": ['function "f"'],
 }
 for f, want in UNINTERP.items():
-    good = True
     # with and without the free definitions: the lines name what the roots reach, whatever is dropped
+    runs = []
     for extra in ([], ["--free-defs", "0"]):
         p = subprocess.run(["timeout", "60", EXE] + extra + [os.path.join(DIR, f)], capture_output=True, text=True)
-        got = [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("solve.uninterpreted: ")]
-        good = good and got == want
+        runs.append((extra, [l.split(": ", 1)[1] for l in p.stdout.splitlines() if l.startswith("solve.uninterpreted: ")]))
+    miss = [(extra, got) for extra, got in runs if got != want]
+    good = not miss
     n += 1
     bad += 0 if good else 1
-    print(f"{'ok ' if good else 'BAD'} {f}: solve.uninterpreted lines {got}")
+    if good:
+        print(f"ok  {f}: solve.uninterpreted lines {want}")
+    else:
+        extra, got = miss[0]
+        print(f"BAD {f}: solve.uninterpreted lines {got} with {extra or 'the defaults'}, expected {want}")
 # the CaDiCaL lookup, when CaDiCaL is to run: a SEA_ARENA_CADICAL that does not exist is an error (exit 2),
 # a good one is used and reported
 sat = os.path.join(DIR, "sat-bool.terms")
