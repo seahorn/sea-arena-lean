@@ -10,6 +10,11 @@ writes a certificate log (`scripts/sea-mlir-compat.py`):
 | `rewrite-log` | `--simplify --rewrite-log=P` | version 1, or 2 with the layer ptr-erasure |
 | `rewrite-log-arrays` | `--simplify --simplify-arrays --simplify-ackermann --rewrite-log-arrays --rewrite-log=P` | version 2 with the layer arrays |
 
+`// expect-solve:` names the verdict of `sea-arena-solve` on the output
+when it differs from the answer, for all modes or per mode
+(`rewrite-log=uninterpreted-sat`: the output of mem-sat in that mode
+keeps `select` of a memory, a foreign app).
+
 `logs/` holds the logs and term files that the `sea-vc` of the sea-mlir
 0.11.1 binary release wrote for them (`<program>.<mode>.log`,
 `.in.terms`, `.out.terms`). 0.11.1 writes the mode `arena` only; the

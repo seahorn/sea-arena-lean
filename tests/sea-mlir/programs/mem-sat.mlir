@@ -2,6 +2,7 @@
 // rewrite-log: --lower
 // rewrite-log-arrays: --lower --ackermannize=off
 // expect: sat
+// expect-solve: rewrite-log=uninterpreted-sat
 // Two loads at the independent offsets i and j of one heap object can differ.
 !m = !sea.mem<!sea.ptr<64>, i8>
 sea.program @main {

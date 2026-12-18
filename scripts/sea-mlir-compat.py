@@ -23,6 +23,7 @@ The header of a program names its sea-vc flags per mode and its answer:
     // rewrite-log-arrays: --lower ...  ... --simplify-arrays
                                         --simplify-ackermann --rewrite-log-arrays
     // expect: sat | unsat
+    // expect-solve: VERDICT | MODE=VERDICT ...   (optional)
 
 A mode runs only when `sea-vc --help-hidden` lists its options; otherwise
 the script prints `skip <mode>: <reason>` once (and a GitHub notice when
@@ -43,7 +44,14 @@ Per log, the checks are:
   the direct path);
 - every mode: `sea-arena-elab`, then `sea-arena-vcheck` on the
   elaborated log, says checked;
-- `sea-arena-solve` on the output term file gives the expected answer.
+- `sea-arena-solve` on the output term file gives exactly the expected
+  verdict, with its exit code (sat 10, uninterpreted-sat 11, unsat 20).
+  The expected verdict is the program's answer unless `expect-solve`
+  names another, for all modes or per mode: `uninterpreted-sat` when the
+  output keeps foreign apps (`select` of a memory in the mode
+  rewrite-log). A sea-arena-solve whose usage does not list
+  uninterpreted-sat (older than that verdict) gives `sat` there; it is
+  accepted with a notice.
 
 Prints one line per log, `ok` or `FAIL` with the reason; exit 1 when one
 failed.
@@ -88,9 +96,13 @@ def notice(msg):
         print("::notice::" + msg)
 
 
+SOLVE_EXIT = {"sat": 10, "uninterpreted-sat": 11, "unsat": 20}
+
+
 def header(path):
-    """{mode: [flag]} and the expected answer of a program."""
-    modes, expect = {}, None
+    """{mode: [flag]}, the expected answer of a program and {mode: the
+    verdict of sea-arena-solve} where `expect-solve` names one."""
+    modes, expect, solve = {}, None, {}
     for line in open(path):
         m = re.match(r"^// ([a-z-]+): ?(.*)$", line)
         if not m:
@@ -100,11 +112,24 @@ def header(path):
         k, v = m.group(1), m.group(2).strip()
         if k == "expect":
             expect = v
+        elif k == "expect-solve":
+            for w in v.split():
+                mode, _, verdict = w.rpartition("=")
+                if verdict not in SOLVE_EXIT or (mode and mode not in MODES):
+                    sys.exit("%s: bad expect-solve entry %r" % (path, w))
+                for m in ([mode] if mode else MODES):
+                    solve[m] = verdict
         elif k in MODES:
             modes[k] = shlex.split(v)
     if expect not in ("sat", "unsat"):
         sys.exit("%s: no `// expect: sat|unsat` line" % path)
-    return modes, expect
+    return modes, expect, solve
+
+
+def solve_knows_uninterpreted(b):
+    """Whether sea-arena-solve's usage lists the verdict uninterpreted-sat."""
+    _, out = run([os.path.join(b, "sea-arena-solve")])
+    return "uninterpreted-sat" in out
 
 
 def lists(helptext, opt):
@@ -136,7 +161,7 @@ def why(out):
     return m.group(0) if m else out.strip().splitlines()[-1] if out.strip() else "no output"
 
 
-def check_log(b, prefix, mode, expect, tmp):
+def check_log(b, prefix, mode, expect, tmp, solve_expect, uninterp):
     """The failures of one log (prefix.log, .in.terms, .out.terms) and the
     direct path's verdict."""
     fails = []
@@ -163,9 +188,17 @@ def check_log(b, prefix, mode, expect, tmp):
         _, out = run([vc] + io + [elab])
         if verdict(out) != "checked":
             fails.append("elab + vcheck: %s (%s)" % (verdict(out), why(out)))
-    _, out = run([os.path.join(b, "sea-arena-solve"), prefix + ".out.terms"])
-    if verdict(out) != expect:
-        fails.append("sea-arena-solve: %s, expected %s (%s)" % (verdict(out), expect, why(out)))
+    want = solve_expect.get(mode, expect)
+    if want == "uninterpreted-sat" and not uninterp:
+        print("note %s: sea-arena-solve does not know uninterpreted-sat; sat accepted"
+              % os.path.basename(prefix))
+        want = "sat"
+    code, out = run([os.path.join(b, "sea-arena-solve"), prefix + ".out.terms"])
+    if verdict(out) != want:
+        fails.append("sea-arena-solve: %s, expected %s (%s)" % (verdict(out), want, why(out)))
+    elif code != SOLVE_EXIT[want]:
+        fails.append("sea-arena-solve: verdict %s with exit %d, expected %d"
+                     % (want, code, SOLVE_EXIT[want]))
     return fails, direct
 
 
@@ -189,9 +222,13 @@ def main():
     progs = {f[:-5]: header(os.path.join(PROGRAMS, f))
              for f in sorted(os.listdir(PROGRAMS)) if f.endswith(".mlir")}
     checked = failed = 0
+    uninterp = solve_knows_uninterpreted(b)
+    if not uninterp and any("uninterpreted-sat" in sv.values() for _, _, sv in progs.values()):
+        notice("sea-arena-solve does not list the verdict uninterpreted-sat: "
+               "sat is accepted where a program expects it")
 
     if a.fixtures:
-        for prog, (modes, _) in progs.items():
+        for prog, (modes, _, _) in progs.items():
             for mode in FIXTURE_MODES:
                 if mode in modes and not os.path.exists(os.path.join(FIXTURES, "%s.%s.log" % (prog, mode))):
                     print("FAIL %s.%s: no committed log in tests/sea-mlir/logs" % (prog, mode))
@@ -202,7 +239,8 @@ def main():
             prog, _, mode = f[:-4].rpartition(".")
             if prog not in progs or mode not in MODES:
                 sys.exit("%s: not <program>.<mode>.log of tests/sea-mlir/programs" % f)
-            fails, direct = check_log(b, os.path.join(FIXTURES, f[:-4]), mode, progs[prog][1], tmp)
+            fails, direct = check_log(b, os.path.join(FIXTURES, f[:-4]), mode, progs[prog][1], tmp,
+                                      progs[prog][2], uninterp)
             report(f[:-4], fails, direct)
             checked += 1
             failed += bool(fails)
@@ -222,7 +260,7 @@ def main():
             missing = [o for o in need if not lists(helptext, o)]
             avail[mode] = not missing
             if missing:
-                n = sum(mode in m for m, _ in progs.values())
+                n = sum(mode in m for m, _, _ in progs.values())
                 if mode in FIXTURE_MODES:
                     print("FAIL %s (%d logs): this sea-vc does not list %s, which earlier releases "
                           "wrote (tests/sea-mlir/logs)" % (mode, n, ", ".join(missing)))
@@ -231,7 +269,7 @@ def main():
                     notice("skip %s (%d logs): this sea-vc does not list %s" % (mode, n, ", ".join(missing)))
         out = os.path.abspath(a.out) if a.out else tmp
         os.makedirs(out, exist_ok=True)
-        for prog, (modes, expect) in progs.items():
+        for prog, (modes, expect, solve) in progs.items():
             for mode, flags in modes.items():
                 if not avail[mode]:
                     continue
@@ -251,7 +289,7 @@ def main():
                     fails.append("sea-vc: exit %d, no result line (%s)" % (code, why(vout)))
                 elif m.group(1) != expect:
                     fails.append("sea-vc: result %s, expected %s" % (m.group(1), expect))
-                more, direct = check_log(b, prefix, mode, expect, tmp)
+                more, direct = check_log(b, prefix, mode, expect, tmp, solve, uninterp)
                 fails += more
                 report(name, fails, direct)
                 checked += 1

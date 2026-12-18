@@ -146,7 +146,10 @@ check it (`tests/sea-mlir/README.md`):
 - `sea-arena-elab`, then `sea-arena-vcheck`, must say `checked` for
   every log;
 - `sea-arena-solve` on the output term file must give the program's
-  answer, which `sea-vc` must give too.
+  answer, which `sea-vc` must give too, with its exit code; a program
+  names another verdict in its header (`uninterpreted-sat` where the
+  output keeps foreign apps). A sea-arena-solve that does not know
+  uninterpreted-sat gives `sat` there; that is accepted with a notice.
 
 The job tests the latest release; while the latest has no Linux tarball
 yet (its assets are uploaded after the release is created), it tests the
