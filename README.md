@@ -56,119 +56,6 @@ A forged `y = 3` fails fact 2: `lin` rejects it, and so does the SAT
 fallback. The real files are JSON lines (`docs/Format.md`) and the
 manual shows them in full.
 
-## 🐚 How the tools fit
-
-```mermaid
-flowchart TD
-  q(["q.terms"]) --> rw["rewriter (sea-mlir)"]
-  rw --> log(["q.log: the certificate"])
-  rw --> files(["q.in.terms, q.out.terms"])
-  log --> vd["sea-arena-vcheck --arena<br/>direct path"]
-  files --> vd
-  log --> el["sea-arena-elab<br/>elaborator"]
-  vd -. "exit 5 or layers" .-> el
-  files --> el
-  el --> elab(["q.elab"])
-  elab --> vg["sea-arena-vcheck<br/>general path"]
-  files --> vg
-  vd --> ok["verdict: checked<br/>the claim and its theorem"]
-  vg --> ok
-  classDef untrusted fill:#ffffff,stroke:#6b7480,stroke-width:2px,stroke-dasharray:6 4,color:#16191e
-  classDef verified fill:#12597a,stroke:#0a2f45,color:#ffffff
-  classDef file fill:#f1f3f5,stroke:#8b919b,color:#16191e
-  classDef result fill:#fff4e0,stroke:#d9731a,color:#16191e
-  class rw,el untrusted
-  class vd,vg verified
-  class q,files,log,elab file
-  class ok result
-```
-
-Dashed boxes are untrusted, filled boxes are verified. The rewriter
-writes the input and output queries as term files and a log of its
-steps. `sea-arena-vcheck --arena` (the direct path) checks the log line
-by line against the current structure: each equality by a decision
-procedure of its class (`ac`, `lin`, `slice`, `bool`, `subst`, `cmp`,
-`eval`), with a SAT fallback whose LRAT proof is checked, and no
-congruence closure. It needs the log to state every equality before
-relying on it, as the arena rewriter's logs do. Other logs, and logs with
-the layers `arrays` or `ptr-erasure`, take the general path: the
-untrusted elaborator re-derives the missing equalities by congruence
-closure and writes an elaborated log, which `sea-arena-vcheck` checks.
-
-## 🦀 Arrays and pointers: the certified chain
-
-```mermaid
-flowchart TD
-  rw["sea-mlir simplifier<br/>arrays, Ackermann"] --> f(["q.in.terms, q.log,<br/>q.out.terms<br/>layers: bv, ptr-erasure,<br/>arrays"])
-  f --> el["sea-arena-elab"]
-  el --> vg["sea-arena-vcheck<br/>classes, array included;<br/>pointers by definition;<br/>ack check"]
-  f -- "q.in.terms, q.out.terms" --> vg
-  vg --> c["∃Y. out ⇔ ∃X. in<br/>V.check_sound_vcheckWith"]
-  f -- "q.out.terms<br/>(no arrays left)" --> s["sea-arena-solve<br/>bit-blast (Std);<br/>pointers by definition"]
-  s -- CNF --> cad["CaDiCaL"]
-  cad -- "LRAT proof or model" --> chk["LRAT check (Std)<br/>or model check"]
-  chk --> u["q.out.terms unsat<br/>V.solve_unsat_sound"]
-  c --> fin["q.in.terms unsat<br/>V.unsat_of_claimUpTo2"]
-  u --> fin
-  classDef untrusted fill:#ffffff,stroke:#6b7480,stroke-width:2px,stroke-dasharray:6 4,color:#16191e
-  classDef verified fill:#12597a,stroke:#0a2f45,color:#ffffff
-  classDef file fill:#f1f3f5,stroke:#8b919b,color:#16191e
-  classDef result fill:#fff4e0,stroke:#d9731a,color:#16191e
-  class rw,el,cad untrusted
-  class vg,s,chk verified
-  class f file
-  class c,u,fin result
-```
-
-sea-mlir's simplifier (the term rewriter of its verifier) writes the
-same log format, with two layers on top of bit-vectors. Under
-`ptr-erasure` a pointer operation means its bit-vector erasure: a pointer
-index is a sum, a pointer compare is an equality. The classes `lin`,
-`bool` and `slice` and the SAT fallback read the pointer operators by
-these definitions, so no pointer rule needs a proof of its own. Under
-`arrays` the semantics has `select`, `store` and constant arrays, and
-the class `array` decides read-over-write and write-over-write steps.
-The last step of such a log is often Ackermann's reduction (`ack`): each
-read of a base array becomes a fresh cell value, with a lemma
-`i = j → v_i = v_j` for each pair of reads whose indices are not decided
-distinct. `sea-arena-vcheck` checks that step (`V.ack_sound`). The
-output then has no arrays, and `sea-arena-solve` decides it.
-
-What a checked log claims depends on its steps:
-
-| the log has | claim | theorem |
-|---|---|---|
-| only equalities | `Claim`: input ⇔ output under every interpretation | `V.check_sound_claim`, `V.checkD_sound_claim` |
-| drops (`w`: a definition replaced by `true`) | `ClaimUpTo X`: output ⇔ ∃X. input, X the dropped atoms | `V.check_sound_upTo`, `V.checkD_sound` |
-| an Ackermann step (`ack`) | `ClaimUpTo2 X Y`: ∃Y. output ⇔ ∃X. input, X also the arrays, Y the cell values | `V.check_sound` |
-
-Each claim holds in both directions, so the input and the output are
-equisatisfiable, and with nothing hidden they have the same models.
-`sea-arena-vcheck` prints the hidden atoms (`hidden:`, `hidden-out:`)
-and the claim. An unsatisfiable output gives an unsatisfiable input
-(`V.unsat_of_claim`, `V.unsat_of_claimUpTo`, `V.unsat_of_claimUpTo2`).
-A satisfiable output gives a satisfiable input by the claim, but no
-model of the input is built.
-
-## 🐢 Why the result is certified
-
-<p align="center">
-  <img src="docs/assets/trust.svg" alt="Trusted: the semantics of the term format (terms, operators, arrays, the pointer operators by their erasure), the claims Claim, ClaimUpTo and ClaimUpTo2, the reader of term files and ofFile, Lean's kernel and three axioms, Lean's compiler and runtime, the executables' plumbing, the composition of the two runs by hand (that the file sea-arena-solve decided is the checked output file). Proved in Lean: V.checkD and V.check, the classes, the checks of drops and of the Ackermann step, the SAT fallback, the binding to the term files, sea-arena-solve's encoding, LRAT check and model check. Not trusted: sea-mlir's rewriters, the elaborator, the log readers, CaDiCaL and its proof parser, the LRAT trimmer and the CNF simplification search. Tested, not proved: that the pointer meaning is sea-mlir's pointer erasure. Not covered: that q.in.terms is the query you meant to ask." width="760">
-</p>
-
-The theorems quantify over every log and every SAT oracle, so whatever
-the rewriter, the elaborator or CaDiCaL produce, an accepted log proves
-its claim. What is left to trust is the statement (what a term file
-means and what the claims say), the reader that turns a term file into
-terms, the executables' plumbing (reading files, printing the verdict and
-the hidden atoms), the composition of the two runs by hand (that the
-file sea-arena-solve decided is the checked output file), and Lean
-itself. `just axioms` fails unless the main theorems use
-only `propext`, `Classical.choice` and `Quot.sound`. The executables run
-the compiled code the theorems are about, so the Lean compiler and
-runtime are trusted, as for `bv_decide`. `docs/Proof.md` has the
-details.
-
 ## 🐠 Quick start
 
 Install [elan](https://github.com/leanprover/elan); it fetches the
@@ -208,6 +95,75 @@ layers ptr-erasure and arrays) are not in a release yet. The logs in
 `tests/` and `docs/verso/examples/` are checked in, so every check here
 runs without sea-mlir; CI also checks the logs of the latest sea-mlir
 release (`tests/sea-mlir`, `docs/Release.md`).
+
+## 🐢 Why the result is certified
+
+The theorems quantify over every log and every SAT oracle, so whatever
+the rewriter, the elaborator or CaDiCaL produce, an accepted log proves
+its claim. What is left to trust is the statement (what a term file
+means and what the claims say), the reader that turns a term file into
+terms, the executables' plumbing (reading files, printing the verdict and
+the hidden atoms), the composition of the two runs by hand (that the
+file sea-arena-solve decided is the checked output file), and Lean
+itself. `just axioms` fails unless the main theorems use
+only `propext`, `Classical.choice` and `Quot.sound`. The executables run
+the compiled code the theorems are about, so the Lean compiler and
+runtime are trusted, as for `bv_decide`. `docs/Proof.md` has the
+details.
+
+## 🐚 How it fits together
+
+<p align="center">
+  <img src="docs/assets/overview.svg" alt="The pipeline. q.terms goes to the arena rewriter of sea-mlir (untrusted), which writes the log q.log and the term files q.in.terms and q.out.terms. sea-arena-vcheck (proved in Lean) checks the log, directly or after the untrusted elaborator sea-arena-elab (the general path), and concludes the claim ∃Y.out ≡ ∃X.in. sea-arena-solve (proved in Lean) decides q.out.terms by bit-blasting with a checked LRAT proof or model: a certified sat or unsat. The claim and an unsat output give an unsat input. Layers: bv, ptr-erasure, arrays, ack." width="780">
+</p>
+<p align="center">
+  <img src="docs/assets/trust-strip.svg" alt="Proved in Lean: the log checker and its rule classes, drops and the Ackermann step, the SAT fallback and its LRAT check, the solver encoding and model check. Trusted: the term semantics and the claims, the term-file reader and plumbing, Lean's kernel, compiler and runtime, composing the two runs. Untrusted, output checked: sea-mlir's rewriters, the elaborator and log readers, CaDiCaL and the LRAT trimmer, the CNF simplification search." width="780">
+</p>
+
+Blue boxes are proved in Lean, green ones are trusted statements,
+dashed ones are untrusted. The rewriter
+writes the input and output queries as term files and a log of its
+steps. `sea-arena-vcheck --arena` (the direct path) checks the log line
+by line against the current structure: each equality by a decision
+procedure of its class (`ac`, `lin`, `slice`, `bool`, `subst`, `cmp`,
+`eval`), with a SAT fallback whose LRAT proof is checked, and no
+congruence closure. It needs the log to state every equality before
+relying on it, as the arena rewriter's logs do. Other logs, and logs with
+the layers `arrays` or `ptr-erasure`, take the general path: the
+untrusted elaborator re-derives the missing equalities by congruence
+closure and writes an elaborated log, which `sea-arena-vcheck` checks.
+
+### Arrays and pointers
+
+sea-mlir's simplifier (the term rewriter of its verifier) writes the
+same log format, with two layers on top of bit-vectors. Under
+`ptr-erasure` a pointer operation means its bit-vector erasure: a pointer
+index is a sum, a pointer compare is an equality. The classes `lin`,
+`bool` and `slice` and the SAT fallback read the pointer operators by
+these definitions, so no pointer rule needs a proof of its own. Under
+`arrays` the semantics has `select`, `store` and constant arrays, and
+the class `array` decides read-over-write and write-over-write steps.
+The last step of such a log is often Ackermann's reduction (`ack`): each
+read of a base array becomes a fresh cell value, with a lemma
+`i = j → v_i = v_j` for each pair of reads whose indices are not decided
+distinct. `sea-arena-vcheck` checks that step (`V.ack_sound`). The
+output then has no arrays, and `sea-arena-solve` decides it.
+
+What a checked log claims depends on its steps:
+
+| the log has | claim | theorem |
+|---|---|---|
+| only equalities | `Claim`: input ⇔ output under every interpretation | `V.check_sound_claim`, `V.checkD_sound_claim` |
+| drops (`w`: a definition replaced by `true`) | `ClaimUpTo X`: output ⇔ ∃X. input, X the dropped atoms | `V.check_sound_upTo`, `V.checkD_sound` |
+| an Ackermann step (`ack`) | `ClaimUpTo2 X Y`: ∃Y. output ⇔ ∃X. input, X also the arrays, Y the cell values | `V.check_sound` |
+
+Each claim holds in both directions, so the input and the output are
+equisatisfiable, and with nothing hidden they have the same models.
+`sea-arena-vcheck` prints the hidden atoms (`hidden:`, `hidden-out:`)
+and the claim. An unsatisfiable output gives an unsatisfiable input
+(`V.unsat_of_claim`, `V.unsat_of_claimUpTo`, `V.unsat_of_claimUpTo2`).
+A satisfiable output gives a satisfiable input by the claim, but no
+model of the input is built.
 
 ## Documentation
 
