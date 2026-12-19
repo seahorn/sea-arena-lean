@@ -1,4 +1,4 @@
-{"t":"arena","version":1,"rules":"fnv1a64:7a5557513da47a33"}
+{"t":"arena","version":1,"rules":"fnv1a64:76680a628ef581de"}
 {"t":"d","id":0,"op":"atom","sort":"bool","text":"^bb0_0","args":[]}
 {"t":"d","id":1,"op":"num","sort":"bv64","val":"134512640","args":[]}
 {"t":"d","id":2,"op":"atom","sort":"bv64","text":"nd.1_0","args":[]}

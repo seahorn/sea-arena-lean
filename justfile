@@ -4,7 +4,7 @@
 # sea-arena-lean: checkers of the arena rewriter's certificate logs.
 
 # The reference checker, for developers with a sea-mlir checkout (it comes
-# with sea-mlir's arena rewriter, not yet in a sea-mlir release): $ARENA_CHECK,
+# with sea-mlir's arena rewriter): $ARENA_CHECK,
 # else $SEA_MLIR/utils/arena-check.py; empty when neither is set (the recipes
 # that need it stop with a message; `just test` skips the differential).
 checker := env_var_or_default("ARENA_CHECK", if env_var_or_default("SEA_MLIR", "") != "" { env_var("SEA_MLIR") + "/utils/arena-check.py" } else { "" })

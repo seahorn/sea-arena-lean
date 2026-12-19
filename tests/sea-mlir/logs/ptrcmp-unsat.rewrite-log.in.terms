@@ -1,0 +1,22 @@
+sea-terms 2 bv ptr-erasure
+0 atom bool "^bb0_0"
+1 num bv64 134512640
+2 app bv64 "ptr-from-int" 1
+3 atom bv64 "nd.1_0"
+4 atom other "1"
+5 atom other "0"
+6 app bv64 "ptr-index" 2 3 4 5 5
+7 atom bv64 "nd.2_0"
+8 app bv64 "ptr-index" 2 7 4 5 5
+9 app bool "ptr-eq" 6 8
+10 num bv1 1
+11 num bv1 0
+12 ite bv1 9 10 11
+13 = bool 3 7
+14 ite bv1 13 10 11
+15 = bool 12 14
+16 ite bv1 15 10 11
+17 = bool 16 10
+18 not bool 17
+19 and bool 0 18
+assert 19

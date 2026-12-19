@@ -9,8 +9,9 @@
 # and run scripts/sea-mlir-compat.py: the release's sea-vc writes
 # certificate logs for the programs of tests/sea-mlir/programs, and the
 # freshly built tools check them. What a release cannot write (an option
-# its sea-vc does not list) is skipped with a notice, except the mode
-# arena, whose logs are committed: its loss fails.
+# its sea-vc does not list) is skipped with a notice, except the modes
+# whose logs are committed (arena, rewrite-log, rewrite-log-arrays):
+# their loss fails. Releases before 0.12.0 write the mode arena only.
 #
 # By hand, to test a release candidate:
 #   gh workflow run sea-mlir.yml -f sea-mlir-tag=v<version>

@@ -13,10 +13,11 @@ what the tools accept; where a tool does less than a format allows, the
 section "Limits of these tools" says so.
 
 The producer of the term files and of the arena logs is the arena
-rewriter of [sea-mlir](https://github.com/seahorn/sea-mlir). The arena
-rewriter will be in a later sea-mlir release; until then the term files
-and logs in this repository (`tests/`, `docs/verso/examples/`) are
-checked in. The elaborated log is written by `sea-arena-elab`, in this
+rewriter of [sea-mlir](https://github.com/seahorn/sea-mlir). sea-mlir 0.12.0
+ships it with the driver `sea-terms` and `sea-vc --rewrite-log`
+(`sea-vc --arena-log` is in 0.11.1 already). The term files and logs in this repository (`tests/`,
+`docs/verso/examples/`) are checked in, so the tools here can be run
+without sea-mlir. The elaborated log is written by `sea-arena-elab`, in this
 repository.
 
 | input | header | read by |

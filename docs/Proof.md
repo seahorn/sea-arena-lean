@@ -300,8 +300,9 @@ matter.
 
 Each section names the function of sea-mlir's Python reference checker,
 `arena-check.py`, that the procedure follows. The reference is part of
-sea-mlir's arena rewriter, which will be in a later sea-mlir release;
-the procedures are stated here in full and do not depend on it.
+sea-mlir's arena rewriter; sea-mlir 0.12.0 installs it as
+`sea-arena-check`. The procedures are stated here in full and do not
+depend on it.
 
 ### ac(op) (`V/AC.lean`, `ac_sound : ∀ o, ClassSound (acProc o)`)
 

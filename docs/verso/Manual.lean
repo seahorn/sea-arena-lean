@@ -33,8 +33,8 @@ wrong answer.
 
 The rewriter is the arena rewriter of
 [sea-mlir](https://github.com/seahorn/sea-mlir), a DAG-aware term rewriter
-for bit-vector queries, written in C++ and not trusted; it will be in a
-later sea-mlir release. sea-mlir's simplifier, the term rewriter of its
+for bit-vector queries, written in C++ and not trusted; sea-mlir 0.12.0
+ships it. sea-mlir's simplifier, the term rewriter of its
 verifier, writes the same certificates for queries with pointers and
 arrays. sea-arena-lean has three tools for the certificates and one for
 the queries themselves:
